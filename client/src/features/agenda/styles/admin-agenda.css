@@ -1,0 +1,196 @@
+/* Agenda de la administradora (de demo/css/styles.css: "Agenda de la administradora" y "Vista semanal"). */
+.agenda-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.agenda-bar .alerts {
+  margin-bottom: 0;
+}
+.agenda-bar .seg {
+  align-self: flex-end;
+  flex: none;
+}
+a.alert-chip {
+  text-decoration: none;
+}
+.action-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+}
+.action-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 14px;
+  border-radius: 14px;
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+  color: var(--ink);
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.action-item:hover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.action-item > .ico {
+  color: var(--accent);
+  flex: none;
+}
+.action-item strong {
+  display: block;
+}
+.action-item small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+.gap-list {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.gap-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: var(--radius-sm);
+}
+
+.wk-scroll {
+  overflow-x: auto;
+}
+.wk {
+  display: grid;
+  grid-template-columns: 78px repeat(7, minmax(92px, 1fr));
+  gap: 6px;
+  min-width: 720px;
+}
+.wk-corner {
+  min-height: 1px;
+}
+.wk-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px;
+  border-radius: 10px;
+  border: 0;
+  background: var(--surface-2);
+  cursor: pointer;
+  color: var(--ink);
+}
+.wk-day:hover {
+  background: var(--accent-soft);
+}
+.wk-day span {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.wk-day strong {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+}
+.wk-day.is-today span {
+  color: var(--now);
+}
+.wk-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+.wk-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  min-height: 70px;
+}
+.wk-cell.past .chip-past {
+  background: var(--surface);
+}
+.wk-closed {
+  margin: auto;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  width: 100%;
+  padding: 4px 7px;
+  border-radius: 8px;
+  border: 1.5px solid transparent;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  line-height: 1.25;
+  overflow: hidden;
+}
+.chip b {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.chip-free {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.chip-res {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.chip-res.is-pending {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-color: var(--warn);
+}
+.chip-block {
+  background: var(--own-soft);
+  color: var(--own);
+}
+.chip-gap {
+  background: transparent;
+  border: 1.5px dashed var(--muted);
+  color: var(--muted);
+}
+.chip-past {
+  background: transparent;
+  border: 1.5px solid var(--line);
+  color: var(--muted);
+  cursor: default;
+}
+.chip:not(.chip-past):hover {
+  filter: brightness(0.96);
+}
+
+@container app (max-width: 720px) {
+  .agenda-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .wk-scroll {
+    margin-inline: -4px;
+  }
+}

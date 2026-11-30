@@ -1,0 +1,116 @@
+import { createMailer } from '../adapters/mail.adapter.js';
+import { createStorage } from '../adapters/storage.adapter.js';
+import { createMercadoPagoClient } from '../adapters/mercadopago.adapter.js';
+import { createMpOAuthClient } from '../adapters/mp-oauth.adapter.js';
+import { createMpAccountService } from '../services/mp-account.service.js';
+import { createRefundsService } from '../services/refunds.service.js';
+import { createCatalogService } from '../services/catalog.service.js';
+import { createInvoicesService } from '../services/invoices.service.js';
+import { createBackupService } from '../services/backup.service.js';
+import { createNotificationsService } from '../services/notifications.service.js';
+import { createAuthService } from '../services/auth.service.js';
+import { createUsersService } from '../services/users.service.js';
+import { createSettingsService } from '../services/settings.service.js';
+import { createBoxesService } from '../services/boxes.service.js';
+import { createAvailabilityService } from '../services/availability.service.js';
+import { createBookingsService } from '../services/bookings.service.js';
+import { createCancellationsService } from '../services/cancellations.service.js';
+import { createPaymentsService } from '../services/payments.service.js';
+import { createWaitlistService } from '../services/waitlist.service.js';
+import { createStatsService } from '../services/stats.service.js';
+import { createJobsService } from '../services/jobs.service.js';
+
+/**
+ * Arma los services y sus dependencias. Los tests pueden reemplazar piezas: el mailer, el reloj
+ * (clock devuelve el instante actual; así se prueban reglas que dependen de la fecha), el
+ * almacenamiento de archivos (fotos y copias) o el adaptador de Mercado Pago (null = pagos simulados; sin pasarlo,
+ * se cobra con la cuenta que conectó la administradora o con MP_ACCESS_TOKEN). mpOAuth y mpFactory
+ * reemplazan lo que habla con Mercado Pago para conectar la cuenta.
+ */
+export function createServices({
+  env,
+  logger,
+  mailer = createMailer(env, logger),
+  clock = () => new Date(),
+  storage = createStorage(env),
+  mp,
+  mpOAuth = createMpOAuthClient(env),
+  mpFactory = (accessToken) => createMercadoPagoClient({ accessToken }),
+  arca = {},
+}) {
+  const notifier = createNotificationsService({ mailer, logger });
+  const mpAccountService = createMpAccountService({
+    env,
+    logger,
+    clock,
+    notifier,
+    oauth: mpOAuth,
+    factory: mpFactory,
+    fixed: mp,
+  });
+  const hooks = {}; // reacciones a cambios: hooks.slotFreed avisa a la lista de espera
+  const settingsService = createSettingsService();
+  const availabilityService = createAvailabilityService({ settingsService, clock, hooks });
+  const refundsService = createRefundsService({ logger, notifier, clock, mpGateway: mpAccountService });
+  const bookingsService = createBookingsService({
+    settingsService,
+    availabilityService,
+    notifier,
+    clock,
+    hooks,
+  });
+  const waitlistService = createWaitlistService({ availabilityService, notifier, logger });
+  hooks.slotFreed = waitlistService.onSlotFreed; // cada vez que se libera un turno
+
+  const backupService = createBackupService({ env, logger, mailer, notifier, clock, storage });
+
+  return {
+    clock,
+    hooks,
+    mailer,
+    notifier,
+    authService: createAuthService({ env, notifier, settingsService }),
+    usersService: createUsersService({ notifier, clock }),
+    settingsService,
+    boxesService: createBoxesService(),
+    availabilityService,
+    bookingsService,
+    waitlistService,
+    statsService: createStatsService({ settingsService, availabilityService, bookingsService, clock }),
+    mpAccountService,
+    refundsService,
+    catalogService: createCatalogService({ storage }),
+    invoicesService: createInvoicesService({ env, logger, notifier, clock, settingsService, arca }),
+    backupService,
+    jobsService: createJobsService({
+      availabilityService,
+      mpAccountService,
+      refundsService,
+      notifier,
+      hooks,
+      logger,
+      clock,
+      backupService,
+    }),
+    paymentsService: createPaymentsService({
+      env,
+      logger,
+      settingsService,
+      availabilityService,
+      bookingsService,
+      notifier,
+      mpGateway: mpAccountService,
+      refundsService,
+      clock,
+    }),
+    cancellationsService: createCancellationsService({
+      refundsService,
+      settingsService,
+      availabilityService,
+      bookingsService,
+      notifier,
+      hooks,
+      clock,
+    }),
+  };
+}

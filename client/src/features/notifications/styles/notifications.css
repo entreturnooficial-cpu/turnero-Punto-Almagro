@@ -1,0 +1,92 @@
+/* Campanita y mails enviados (de demo/css/styles.css: "Notificaciones y mails"). */
+.bell {
+  position: relative;
+}
+.notif-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.notif-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+}
+.notif-list li:last-child {
+  border-bottom: 0;
+}
+.notif-list li.unread > span {
+  font-weight: 700;
+}
+.notif-list li.unread > span::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--now);
+  margin-right: 8px;
+  vertical-align: middle;
+}
+.notif-list small {
+  color: var(--muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.mail-note {
+  margin-bottom: 12px;
+}
+.mail-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.mail {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.mail summary {
+  cursor: pointer;
+  padding: 11px 14px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  list-style: none;
+}
+.mail summary::-webkit-details-marker {
+  display: none;
+}
+.mail[open] summary {
+  border-bottom: 1px solid var(--line);
+}
+.mail-to {
+  grid-column: 1 / -1;
+  font-size: 0.76rem;
+  color: var(--muted);
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+.mail summary strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mail summary small {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.mail pre {
+  margin: 0;
+  padding: 14px;
+  background: var(--surface);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font);
+  font-size: 0.9rem;
+  border-radius: 0 0 12px 12px;
+}

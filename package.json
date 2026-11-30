@@ -1,0 +1,36 @@
+{
+  "name": "turnero-onzari",
+  "private": true,
+  "type": "module",
+  "description": "Sistema de alquiler de boxes del consultorio de la Dra. Yanina Onzari",
+  "workspaces": [
+    "server",
+    "client"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "concurrently -n api,web -c cyan,magenta \"npm run dev -w server\" \"npm run dev -w client\"",
+    "dev:api": "npm run dev -w server",
+    "dev:web": "npm run dev -w client",
+    "share": "npx --yes cloudflared tunnel --url http://localhost:5173",
+    "seed": "npm run seed -w server",
+    "test": "npm test -w server && npm test -w client",
+    "test:e2e": "playwright test",
+    "build": "npm run build -w client",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "setup": "npm run setup -w server"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.1",
+    "concurrently": "^10.0.7",
+    "eslint": "^10.15.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.14.0",
+    "prettier": "^3.10.1"
+  }
+}

@@ -1,0 +1,210 @@
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { Icon } from '../../../shared/ui/Icon.jsx';
+import { ErrorState, PageLoader } from '../../../shared/ui/feedback.jsx';
+import { useToast } from '../../../shared/ui/useToast.js';
+import { useTitle } from '../../../shared/hooks/useTitle.js';
+import { MONTHS, hoursLabel, money, today } from '../../../shared/utils/format.js';
+import { invoicesApi } from '../api/invoices.api.js';
+
+/** El mes anterior (lo que normalmente se factura). */
+function lastMonth() {
+  const [y, m] = today().split('-').map(Number);
+  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+}
+const monthLabel = (period) => {
+  const [y, m] = period.split('-').map(Number);
+  return `${MONTHS[m - 1].toLowerCase()} de ${y}`;
+};
+
+const MODE = {
+  apagado: ['Apagada', 'off'],
+  prueba: ['Modo prueba (no vale fiscalmente)', 'test'],
+  real: ['Facturación real', ''],
+};
+
+const STATUS = {
+  emitida: ['Emitida', 'ok'],
+  pendiente: ['Sin emitir', 'muted'],
+  incierta: ['Se está confirmando con ARCA', 'warn'],
+  rechazada: ['Rechazada por ARCA', 'danger'],
+  revisar: ['Revisar', 'warn'],
+};
+
+function InvoiceState({ row }) {
+  if (row.missing) return <span className="badge warn">{row.missing}</span>;
+  if (!row.invoice) return <span className="badge muted">Sin emitir</span>;
+  const [text, tone] = STATUS[row.invoice.status] ?? [row.invoice.status, 'muted'];
+  return (
+    <span className="invoice-result">
+      <span className={`badge ${tone}`}>{text}</span>
+      {row.invoice.number && (
+        <small className="muted">
+          N.º {String(row.invoice.pointOfSale).padStart(5, '0')}-{String(row.invoice.number).padStart(8, '0')}
+          {row.invoice.cae ? ` · CAE ${row.invoice.cae}` : ''}
+        </small>
+      )}
+      {row.invoice.notes && row.invoice.status !== 'emitida' && (
+        <small className="muted">{row.invoice.notes}</small>
+      )}
+      {row.changed && (
+        <small className="warn-text">El monto cambió después de facturar: revisalo con tu contador.</small>
+      )}
+    </span>
+  );
+}
+
+function runMessage(r) {
+  if (r.error) return r.error.mensaje;
+  const parts = [];
+  if (r.emitidas.length) parts.push(`${r.emitidas.length} emitida${r.emitidas.length === 1 ? '' : 's'}`);
+  if (r.faltan.length) parts.push(`${r.faltan.length} con datos incompletos`);
+  if (r.rechazadas.length)
+    parts.push(`${r.rechazadas.length} rechazada${r.rechazadas.length === 1 ? '' : 's'}`);
+  if (r.inciertas.length) parts.push(`${r.inciertas.length} por confirmar`);
+  if (r.revisar.length) parts.push(`${r.revisar.length} para revisar`);
+  if (r.sinIntentar.length) parts.push(`${r.sinIntentar.length} quedaron para la próxima`);
+  return parts.length ? `Listo: ${parts.join(', ')}.` : 'No había nada nuevo para facturar.';
+}
+
+/**
+ * Facturación: una Factura C por profesional y por mes, con lo que pagó por sus turnos cumplidos.
+ * El modo (apagado / prueba / real) lo define el servidor con ARCA_MODE.
+ */
+export function InvoicesPage() {
+  useTitle('Facturación');
+  const toast = useToast();
+  const [period, setPeriod] = useState(lastMonth);
+  const q = useQuery({ queryKey: ['invoices', period], queryFn: () => invoicesApi.overview(period) });
+  const run = useMutation({
+    mutationFn: () => invoicesApi.run(period),
+    onSuccess: (r) => {
+      q.refetch();
+      toast(runMessage(r), { kind: r.error ? 'error' : 'ok' });
+    },
+    onError: (err) => toast(err.message, { kind: 'error' }),
+  });
+  const test = useMutation({
+    mutationFn: invoicesApi.test,
+    onSuccess: (r) =>
+      toast(
+        r.mode === 'apagado'
+          ? 'La facturación está apagada en el servidor.'
+          : r.ok
+            ? `Conexión con ARCA correcta. Último comprobante del punto de venta ${r.pointOfSale}: ${r.lastNumber}.`
+            : `ARCA respondió con un problema: ${r.error?.mensaje}`,
+        { kind: r.ok ? 'ok' : 'error' },
+      ),
+    onError: (err) => toast(err.message, { kind: 'error' }),
+  });
+
+  const data = q.data;
+  const mode = data?.mode ?? 'apagado';
+  const [modeText, modeTone] = MODE[mode] ?? MODE.apagado;
+  const rows = data?.rows ?? [];
+  const total = rows.reduce((s, r) => s + r.amount, 0);
+  const pending = rows.filter((r) => !r.missing && r.invoice?.status !== 'emitida').length;
+
+  return (
+    <>
+      <section className="page-head">
+        <div>
+          <h1>Facturación</h1>
+          <p className="muted">
+            Una Factura C por profesional y por mes.{' '}
+            <span className={`invoice-mode ${modeTone}`}>{modeText}</span>
+          </p>
+        </div>
+        <div className="head-actions">
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => test.mutate()}
+            disabled={test.isPending}
+          >
+            {test.isPending ? (
+              <span className="spinner" aria-hidden="true" />
+            ) : (
+              <Icon name="refresh" size={18} />
+            )}
+            Probar la conexión con ARCA
+          </button>
+        </div>
+      </section>
+
+      <section className="panel stack">
+        <div className="invoice-month">
+          <label className="field">
+            <span>Mes</span>
+            <input
+              type="month"
+              value={period}
+              max={today().slice(0, 7)}
+              onChange={(e) => e.target.value && setPeriod(e.target.value)}
+            />
+          </label>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={mode === 'apagado' || !pending || run.isPending}
+            onClick={() => run.mutate()}
+          >
+            {run.isPending && <span className="spinner" aria-hidden="true" />}
+            Facturar todo el mes
+          </button>
+        </div>
+        {mode === 'apagado' && (
+          <p className="small muted">
+            Para prenderla hace falta el certificado de ARCA en el servidor. Mientras tanto podés ver qué se
+            facturaría. Los datos del consultorio se cargan en{' '}
+            <Link to="/admin/ajustes">Ajustes → Facturación</Link>.
+          </p>
+        )}
+        {q.isPending && <PageLoader />}
+        {q.error && <ErrorState error={q.error} onRetry={q.refetch} />}
+        {data &&
+          (rows.length ? (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Profesional</th>
+                    <th>Horas</th>
+                    <th>Monto</th>
+                    <th>Factura</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => (
+                    <tr key={r.tenant.id}>
+                      <td>
+                        <strong>{r.tenant.name}</strong>
+                        <div className="small muted">
+                          {r.tenant.cuit ? `CUIT ${r.tenant.cuit}` : 'Sin CUIT'}
+                        </div>
+                      </td>
+                      <td>{hoursLabel(Math.round(r.hours * 60))}</td>
+                      <td>{money(r.amount)}</td>
+                      <td>
+                        <InvoiceState row={r} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <th colSpan={2}>Total de {monthLabel(period)}</th>
+                    <th>{money(total)}</th>
+                    <th />
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          ) : (
+            <p className="empty">No hay turnos cobrados en {monthLabel(period)}.</p>
+          ))}
+      </section>
+    </>
+  );
+}

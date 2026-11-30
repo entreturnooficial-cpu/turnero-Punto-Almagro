@@ -1,0 +1,31 @@
+import { Router } from 'express';
+import { validate } from '../middlewares/validate.middleware.js';
+import { requireAuth, requireRole } from '../middlewares/auth.middleware.js';
+import { settingsPatchBody } from '../validations/settings.validation.js';
+
+/** /api/settings: todos leen; solo la administradora cambia. */
+export function settingsController({ settingsService }) {
+  const router = Router();
+  router.use(requireAuth);
+
+  router.get('/', async (_req, res) => {
+    res.json({ settings: await settingsService.get() });
+  });
+
+  /** El texto de una versión del reglamento (para ver qué aceptó una reserva). */
+  router.get('/terms/:version', async (req, res) => {
+    const version = Number(req.params.version);
+    const text = Number.isInteger(version) && version > 0 ? await settingsService.termsText(version) : null;
+    if (!text)
+      return res
+        .status(404)
+        .json({ error: { code: 'NOT_FOUND', message: 'No encontramos esa versión del reglamento.' } });
+    res.json({ version, text });
+  });
+
+  router.patch('/', requireRole('admin'), validate({ body: settingsPatchBody }), async (req, res) => {
+    res.json({ settings: await settingsService.update(req.valid.body) });
+  });
+
+  return router;
+}

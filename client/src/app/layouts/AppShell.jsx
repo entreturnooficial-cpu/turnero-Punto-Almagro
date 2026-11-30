@@ -1,0 +1,77 @@
+import { NavLink, Outlet, useLocation } from 'react-router';
+import { Brand } from '../../shared/ui/Brand.jsx';
+import { Icon } from '../../shared/ui/Icon.jsx';
+import { AccountMenu, useSession } from '../../features/auth/index.js';
+import { useStats } from '../../features/stats/index.js';
+import { NotificationBell } from '../../features/notifications/index.js';
+import { NAV } from '../navigation.js';
+
+/**
+ * Marco de la app logueada: barra superior con las secciones (en la compu), barra de pestañas
+ * abajo (en el celular) y el contenido de la sección. Un inquilino sin aprobar no ve secciones.
+ */
+export function AppShell() {
+  const { user } = useSession();
+  const { pathname } = useLocation();
+  // Contador del menú de la administradora (solicitudes de acceso nuevas).
+  const stats = useStats({ enabled: user?.role === 'admin' });
+  const badges = {
+    pendingUsers: stats.data?.pendingUsers.length ?? 0,
+  };
+  // Al salir, la sesión pasa a null un instante antes de que RequireAuth redirija.
+  if (!user) return null;
+  const approved = user.role === 'admin' || user.status === 'aprobado';
+  const nav = approved ? NAV[user.role] : [];
+  const count = (item) => (item.badge && badges[item.badge] ? badges[item.badge] : 0);
+
+  return (
+    <>
+      <header className="topbar">
+        <div className="topbar-inner">
+          <Brand />
+          {nav.length > 0 && (
+            <nav className="nav" aria-label="Secciones">
+              {nav.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  className={({ isActive }) => `nav-btn${isActive ? ' active' : ''}`}
+                >
+                  <Icon name={item.icon} size={18} />
+                  {item.label}
+                  {count(item) > 0 && <span className="nav-count">{count(item)}</span>}
+                </NavLink>
+              ))}
+            </nav>
+          )}
+          <div className="user-area">
+            <NotificationBell isAdmin={user.role === 'admin'} />
+            <AccountMenu user={user} />
+          </div>
+        </div>
+      </header>
+
+      <main className="container enter" key={pathname}>
+        <Outlet />
+      </main>
+
+      {nav.length > 0 && (
+        <nav className="tabbar" aria-label="Secciones">
+          {nav.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              className={({ isActive }) => `tab${isActive ? ' active' : ''}`}
+            >
+              <span className="tab-ico">
+                <Icon name={item.icon} size={22} />
+                {count(item) > 0 && <span className="nav-count">{count(item)}</span>}
+              </span>
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
+      )}
+    </>
+  );
+}

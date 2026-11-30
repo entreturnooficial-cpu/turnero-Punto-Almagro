@@ -1,0 +1,403 @@
+/* Reserva en dos pasos (de demo/css/styles.css: "Reserva en pasos" y "Reserva: repetir semanalmente"). */
+.bk-modal {
+  width: min(500px, 100%);
+}
+.bk-step {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  animation: step-in 0.22s ease-out;
+}
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.steps li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.steps li::before {
+  content: '';
+  height: 4px;
+  border-radius: 4px;
+  background: var(--busy);
+  transition: background 0.3s;
+}
+.steps li.is-done::before,
+.steps li.is-current::before {
+  background: var(--accent);
+}
+.steps li.is-current {
+  color: var(--accent-strong);
+}
+
+.ticket {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--box, var(--accent));
+}
+.ticket > div:first-child {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.ticket-box {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.ticket strong {
+  font-size: 1rem;
+}
+.ticket-total {
+  text-align: right;
+  flex: none;
+}
+.ticket-total small {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.ticket-total strong {
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  color: var(--accent-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+.q {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  font-weight: 700;
+}
+.opts {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.opt {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  text-align: left;
+  padding: 16px;
+  border-radius: 14px;
+  border: 2px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s,
+    transform 0.1s;
+}
+.opt:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+.opt:active:not(:disabled) {
+  transform: scale(0.99);
+}
+.opt:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+.opt.selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  opacity: 1;
+}
+.opt-ico {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+.opt.selected .opt-ico {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.opt-text {
+  flex: 1;
+  min-width: 0;
+}
+.opt-text strong {
+  display: block;
+  font-size: 1rem;
+}
+.opt-text small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.84rem;
+}
+.opt-amount {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.3rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-strong);
+}
+.opt-flag {
+  position: absolute;
+  top: -10px;
+  right: 14px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 2px 9px;
+  border-radius: 999px;
+  letter-spacing: 0.03em;
+}
+
+.recap {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+}
+.recap dt {
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+.recap dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+.policy {
+  font-size: 0.88rem;
+  border-radius: 12px;
+  background: var(--surface-2);
+  padding: 12px 14px;
+}
+.policy summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--accent);
+}
+.policy ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  color: var(--muted);
+}
+.inline-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--accent);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.back-link {
+  align-self: flex-start;
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  color: var(--muted);
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.back-link:hover {
+  color: var(--accent);
+}
+
+.paying {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 40px 0;
+  text-align: center;
+}
+.done {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  padding: 8px 0;
+}
+.done h3 {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+}
+.done .ticket {
+  width: 100%;
+  text-align: left;
+}
+.done-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  width: 100%;
+}
+.done-actions .btn {
+  flex: 1;
+}
+
+.repeat {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.repeat-label {
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+.series {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.series > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+  animation: pop 0.25s ease-out backwards;
+}
+.series .ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.series .no {
+  background: var(--busy);
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.terms {
+  padding-left: 20px;
+  margin: 0;
+}
+.terms li {
+  margin-bottom: 6px;
+}
+.sub {
+  font-size: 1rem;
+  margin: 16px 0 8px;
+}
+
+/* Las tres opciones de "repetir" en una sola fila, también en el celular. */
+.repeat .seg {
+  display: flex;
+  flex-wrap: nowrap;
+}
+.repeat .seg > button {
+  flex: 1;
+  padding: 7px 6px;
+  white-space: nowrap;
+}
+
+@container app (max-width: 720px) {
+  .bk-modal {
+    width: 100%;
+  }
+  .back-link {
+    min-height: 44px;
+    padding-inline: 8px;
+  }
+}
+@container app (max-width: 420px) {
+  .ticket-total strong {
+    font-size: 1.2rem;
+  }
+  .opt {
+    padding: 14px;
+    gap: 12px;
+  }
+  .opt-amount {
+    font-size: 1.1rem;
+  }
+}
+
+/* Máquinas que se suman al turno */
+.machines-pick {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.machines-pick legend {
+  font-weight: 700;
+  font-size: 0.9rem;
+  margin-bottom: 6px;
+}
+.machine-opt {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line);
+  cursor: pointer;
+}
+.machine-opt input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  flex: none;
+}
+.machine-opt img {
+  width: 40px;
+  height: 40px;
+  object-fit: cover;
+  border-radius: 8px;
+  flex: none;
+}
+.machine-opt strong {
+  display: block;
+}
+.machine-opt small {
+  display: block;
+  color: var(--muted);
+}
+.machine-opt.busy {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

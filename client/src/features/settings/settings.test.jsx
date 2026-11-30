@@ -1,0 +1,75 @@
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { mockApi, renderApp } from '../../test/renderApp.jsx';
+import { settings } from '../../test/fixtures.js';
+import { adminApi } from '../../test/admin-fixtures.js';
+
+afterEach(() => vi.unstubAllGlobals());
+
+const patchBody = (fetch, path) => {
+  const call = fetch.mock.calls.find(([url, o]) => o.method === 'PATCH' && url.endsWith(path));
+  return call && JSON.parse(call[1].body);
+};
+
+describe('ajustes', () => {
+  it('guarda horarios, precios, días y la descripción de un box', async () => {
+    const fetch = mockApi(
+      adminApi({
+        'PATCH /settings': (b) => [200, { settings: { ...settings, ...b } }],
+        'PATCH /boxes/b1': (b) => [200, { box: { id: 'b1', name: 'Box 1', ...b } }],
+      }),
+    );
+    renderApp('/admin/ajustes');
+    const user = userEvent.setup();
+    const price = await screen.findByLabelText('Precio por hora ($)');
+    await user.clear(price);
+    await user.type(price, '12000');
+    await user.click(screen.getByRole('checkbox', { name: 'Sáb' })); // lo saca
+    const desc = screen.getAllByLabelText('Qué tiene')[0];
+    await user.clear(desc);
+    await user.type(desc, 'Camilla nueva.');
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
+    expect(patchBody(fetch, '/settings')).toMatchObject({
+      pricePerHour: 12000,
+      openDays: [1, 2, 3, 4, 5],
+      openMin: 480,
+      closeMin: 1200,
+    });
+    expect(patchBody(fetch, '/settings')).not.toHaveProperty('cbu');
+    expect(screen.queryByLabelText('CBU o CVU')).not.toBeInTheDocument();
+    expect(patchBody(fetch, '/boxes/b1')).toEqual({ desc: 'Camilla nueva.' });
+    expect(fetch.mock.calls.some(([url, o]) => o.method === 'PATCH' && url.endsWith('/boxes/b2'))).toBe(
+      false,
+    );
+  });
+
+  it('avisa antes de mandar si la seña no es un porcentaje válido', async () => {
+    const fetch = mockApi(adminApi());
+    renderApp('/admin/ajustes');
+    const user = userEvent.setup();
+    const seña = await screen.findByLabelText('Seña (%)');
+    await user.clear(seña);
+    await user.type(seña, '150');
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(fetch.mock.calls.some(([, o]) => o.method === 'PATCH')).toBe(false);
+  });
+
+  it('muestra el error de la API', async () => {
+    mockApi(
+      adminApi({
+        'PATCH /settings': () => [
+          400,
+          { error: { message: 'El horario de atención es más corto que un turno.' } },
+        ],
+      }),
+    );
+    renderApp('/admin/ajustes');
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Guardar cambios' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'El horario de atención es más corto que un turno.',
+    );
+  });
+});

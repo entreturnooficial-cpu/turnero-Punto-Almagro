@@ -1,0 +1,162 @@
+# Turnero Onzari
+
+Sistema de reservas online para alquilar los **3 boxes** del consultorio de la Dra. Yanina Onzari a otros profesionales.
+
+- **Inquilinos:** piden acceso, ven los horarios libres, reservan y pagan **solo por Mercado Pago** y gestionan sus reservas.
+- **Administradora (Yanina):** aprueba cuentas, maneja la agenda, sigue los saldos y las devoluciones, ve el resumen del mes y configura todo.
+
+El repositorio tiene dos cosas:
+
+| Carpeta | Qué es |
+|---|---|
+| `server/` + `client/` | **El sistema real**: API en Node + Express + MongoDB y front en React + Vite. |
+| `demo/` | La demo original para presentar (HTML/CSS/JS sin dependencias). Es la referencia del diseño y de las reglas de negocio. |
+
+## Cómo correr el sistema
+
+**Requisitos:** Node 22 o más nuevo y una base de MongoDB Atlas (el plan gratis alcanza). Para los tests no hace falta Atlas.
+
+1. `npm install` en la raíz (instala `server` y `client`, que son *npm workspaces*).
+2. Copiá `server/.env.example` como `server/.env` y completá `MONGODB_URI` y `JWT_SECRET`. Dejá `MONGODB_DB=turnero-onzari-dev`: es la base de prueba (ver abajo).
+   - En Atlas: **Database → Connect → Drivers**. Si la cadena `mongodb+srv://` da error de DNS (`querySrv ECONNREFUSED`), usá la cadena estándar (`mongodb://host1,host2,host3/...?replicaSet=...&tls=true`).
+   - El resto de las variables es opcional (ver abajo).
+3. `npm run seed` carga los datos de ejemplo: ajustes, los 3 boxes, reservas y bloqueos de la semana actual y estos usuarios (contraseña `demo1234`). **Borra lo que había en esas colecciones:** solo para desarrollo.
+
+   | Usuario | Mail | Para probar |
+   |---|---|---|
+   | Yanina | yanina@demo.com | Panel de administradora |
+   | Laura, Martín, Sofía | laura@demo.com… | Inquilinos aprobados |
+   | Carolina | carolina@demo.com | Cuenta esperando aprobación |
+
+4. `npm run dev` levanta la API (`http://localhost:4000`) y el front (`http://localhost:5173`). Abrí el front: Vite le pasa las llamadas a `/api` al servidor, así la cookie de sesión funciona sin configurar CORS.
+
+### Base de prueba y base de producción
+
+Las dos viven en el mismo cluster de Atlas; las separa el nombre de la base (`MONGODB_DB`):
+
+| | Dónde se configura | `MONGODB_DB` | `NODE_ENV` |
+|---|---|---|---|
+| Prueba (desarrollo) | `server/.env` de cada uno | `turnero-onzari-dev` | sin definir (development) |
+| Producción | Variables de entorno del hosting | `turnero-onzari` | `production` |
+
+- Fuera de producción, la API y `npm run seed` **no arrancan** si el nombre de la base no dice `dev`, `test` o `prueba`: así nadie usa la de producción por error desde su compu. El seed, además, nunca borra una base que no sea de prueba (salvo con `--force`).
+- Al arrancar, la API muestra a qué base se conectó (`Base de datos conectada: turnero-onzari-dev`).
+- **Recomendado en Atlas** (Security → Database Access): un usuario para desarrollo con permiso `readWrite` solo sobre `turnero-onzari-dev`, y otro para producción con `readWrite` solo sobre `turnero-onzari`. Cada `.env` local usa el de desarrollo; el hosting, el de producción. Así, aunque alguien cambie el nombre de la base, su usuario no puede tocar la otra.
+- En **Security → Network Access** tienen que estar autorizadas las IP desde donde se conecta (tu compu y el hosting). Si `npm run dev` dice que no puede conectarse a MongoDB, casi siempre es eso.
+
+### Variables opcionales (sin ellas todo funciona en desarrollo)
+
+| Servicio | Variables | Sin configurar |
+|---|---|---|
+| Mercado Pago (Checkout Pro) | `MP_CLIENT_ID`, `MP_CLIENT_SECRET`, `MP_TOKEN_KEY`, `MP_WEBHOOK_SECRET`, `PUBLIC_API_URL` | La conexión de la cuenta y los pagos son de prueba: una pantalla (`/pago/simulado`) aprueba o rechaza el pago. |
+| Cloudflare R2 (fotos y copias de seguridad) | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` | Se guardan en `server/uploads/`. |
+| Resend (mails) | `RESEND_API_KEY`, `MAIL_FROM` | Los mails se muestran en la consola y quedan registrados: Yanina los ve en la campanita → **Mails enviados**. |
+| ARCA (facturación) | `ARCA_MODE`, `ARCA_CERT`, `ARCA_KEY` (y `ARCA_TEST_*` para homologación) | `ARCA_MODE=apagado`: la página de Facturación muestra qué se facturaría, sin emitir. |
+| Copia de seguridad | `BACKUP_PUBLIC_KEYS`, `SUPPORT_EMAIL` | No se hace la copia diaria. |
+
+**Mercado Pago de la administradora:** Yanina conecta su propia cuenta desde **Ajustes → Mercado Pago** (OAuth: autoriza en Mercado Pago y no pasa ninguna clave). La plata de las reservas entra directo en su cuenta. Los pases se guardan cifrados con `MP_TOKEN_KEY` y se renuevan solos antes de vencer; si Mercado Pago deja de aceptarlos, la cuenta queda "caída", le llega un mail y las reservas por Mercado Pago se frenan hasta que la vuelva a conectar. La aplicación de Mercado Pago (`MP_CLIENT_ID`/`MP_CLIENT_SECRET`) tiene que tener como URL de redireccionamiento `https://<la API>/api/payments/mp/oauth/callback`. `MP_ACCESS_TOKEN` queda como alternativa: una cuenta fija, que se usa solo si no hay ninguna conectada.
+
+Con las credenciales **de prueba** de Mercado Pago se usa el checkout real de sandbox. Para que MP avise los pagos hace falta una URL pública (`PUBLIC_API_URL`); sin ella, la pantalla de vuelta del pago le pregunta a MP igual.
+
+### Comandos
+
+| Comando | Qué hace |
+|---|---|
+| `npm run dev` | API + front con recarga automática (`dev:api` o `dev:web` para uno solo) |
+| `npm run seed` | Reinicia los datos de ejemplo en la base de `MONGODB_URI` |
+| `npm test` | Tests del servidor (MongoDB en memoria, con reloj fijo) y del front (Vitest + Testing Library) |
+| `npm run test:e2e` | Tests de punta a punta con Playwright (ver abajo) |
+| `npm run build` | Compila el front para producción (`client/dist`) |
+| `npm run lint` | Revisa el código con ESLint |
+| `npm run setup` | **Producción, una sola vez:** crea la administradora, los 3 boxes y la categoría inicial, sin datos de ejemplo |
+| `npm run backup:keygen -w server` | Genera el par de claves de la copia de seguridad (la privada queda protegida con una frase) |
+| `npm run backup:open -w server -- <copia> <clave>` | Abre una copia (`--restore` la carga en la base de `MONGODB_DB`) |
+| `npm run format` | Da formato con Prettier |
+
+## Qué hace
+
+**Inquilinos**
+- Piden acceso con su categoría (define el precio por hora), CUIT y condición frente al IVA, aceptan el aviso de datos personales (Ley 25.326, queda registrado con fecha, versión e IP) y **confirman el mail** con un link. Después esperan la aprobación de Yanina. Recuperan la contraseña por mail.
+- **Reservar:** agenda por día con los boxes en columnas y los bloques del tamaño real de cada horario. Los libres muestran el precio; los de otros, "Ocupado" sin datos ajenos. Se cambia de día con la tira de la semana, las flechas o deslizando el dedo.
+- **Reserva en 2 pasos:** cuánto pagar (seña o total, y si se repite 4 u 8 semanas) y confirmar aceptando los términos. Se paga **siempre por Mercado Pago** (no hay transferencias ni comprobantes). El turno queda guardado el plazo para pagar mientras se paga.
+- **Lista de espera:** en un horario ocupado, "Avisame si se libera".
+- Al reservar pueden anotar el servicio que van a dar y sumar **máquinas** (se cobran por hora y no se pueden usar en dos boxes a la vez). Se reserva hasta N semanas adelante y el turno queda guardado el plazo para pagar que fije Yanina.
+- **Mis reservas:** cancelar viendo la devolución, **cambiar de día** (las veces y con la anticipación que fije Yanina; lo pagado sigue valiendo), pagar por Mercado Pago el saldo o lo pendiente y agregar el turno a Google Calendar.
+- **Reglamento:** boxes y máquinas con fotos, horarios, su precio por hora, términos y política de cancelación.
+- **Campanita** con los avisos (los mismos que llegan por mail).
+
+**Administradora**
+- **Agenda** por día o por semana: ve quién reservó, bloquea horarios en los que usa el consultorio (uno o varios boxes, y si quiere **todas las semanas**; de un bloqueo semanal puede liberar un solo día), publica ratos libres, reserva para un inquilino y cambia turnos de día.
+- **Pagos:** saldos por cobrar (si alguien le paga un saldo en mano, lo registra como efectivo). **Devoluciones:** las de Mercado Pago las hace el sistema solo (si no hay saldo, reintenta y avisa por mail); las de efectivo se marcan a mano. Un pago de más o que llega tarde se devuelve solo.
+- **Inquilinos:** aprueba, rechaza o suspende cuentas; ve la categoría, cuánto debe cada uno, la CUIT, el IVA y si aceptó el aviso de datos, y puede cambiar la categoría o los datos fiscales.
+- **Resumen:** ingresos del mes, saldos por cobrar, ocupación de la semana, ingresos por box, próximos 7 días y envío de recordatorios.
+- **Facturación:** una Factura C de ARCA por profesional y por mes, con lo que pagó por sus turnos. "Facturar todo el mes" y "Probar la conexión con ARCA".
+- **Ajustes:** duración de turnos, horarios, días, precio general, seña, datos bancarios, política de cancelación (y si la seña no se devuelve nunca), reglas de reserva (semanas adelante, plazo para pagar, turnos con saldo, cambios de día), términos (con historial de versiones), aviso de datos personales, datos de facturación, categorías, máquinas, fotos, boxes y la cuenta de Mercado Pago.
+
+**Automático:** se liberan las reservas no pagadas al vencer el plazo para pagar, sale un recordatorio el día anterior a las 10, las devoluciones de Mercado Pago se procesan cada 2 minutos, se renueva el acceso a Mercado Pago y a las 03:20 se hace una **copia de seguridad cifrada** de la base.
+
+**Política de cancelación (configurable)**
+
+| | 7 días o más de anticipación | Menos de 7 días |
+|---|---|---|
+| Dejó seña | Se devuelve la seña | No se devuelve |
+| Pagó el total | Se devuelve el 100 % | Se devuelve el 50 % |
+
+Si cancela la administradora, se devuelve todo lo abonado.
+
+## Estructura
+
+```
+server/                 API (detalle en server/README.md, con la colección de Postman)
+  src/                  controllers → services → DAO (Mongoose), DTOs, adapters (MP, mail, archivos)
+  test/                 Vitest + supertest con MongoDB en memoria
+client/                 Front en React 19 + Vite (arquitectura por funcionalidad)
+  src/app/              Rutas, guards por rol y estado de cuenta, marco de la app
+  src/features/         Una carpeta por funcionalidad, cada una con api/, hooks/, components/, pages/, styles/ e index.js
+    auth/               Ingresar, pedir acceso, recuperar contraseña, estado de la cuenta
+    agenda/             Agenda por día y semana, lista de espera y herramientas de la administradora
+    booking/            Reserva en 2 pasos (pago por Mercado Pago)
+    payments/           Vuelta de Mercado Pago, pago de prueba y la pantalla Pagos
+    reservations/       Mis reservas y el detalle de cada reserva
+    tenants/            Inquilinos y su ficha
+    stats/              Resumen
+    settings/, boxes/   Ajustes y boxes
+    rules/              Reglamento
+    notifications/      Campanita y mails enviados
+  src/shared/           Cliente de la API, componentes (Modal, Toast, íconos), estilos y utilidades
+demo/                   Demo original (referencia de diseño y reglas)
+docs/                   Especificaciones y mejoras acordadas
+e2e/                    Tests de punta a punta (Playwright)
+```
+
+Cada funcionalidad expone lo que usan las demás desde su `index.js`; el resto queda adentro.
+
+## Tests de punta a punta
+
+`npm run test:e2e` levanta una API propia con MongoDB **en memoria** y los datos de ejemplo (no toca Atlas ni el `.env`), un front en otro puerto, y recorre los flujos principales en Chromium (escritorio y celular): registro y aprobación, reserva con pago de prueba por Mercado Pago, cancelación, bloqueo con deshacer, publicación de horarios y lista de espera. La primera vez puede hacer falta `npx playwright install chromium`.
+
+## La demo
+
+Para presentar sin instalar nada: abrí `demo/index.html` en Chrome, Edge o Firefox (en Windows, doble clic en `demo/Abrir demo.bat`). Funciona sin internet; los pagos, los mails y los datos son simulados y quedan en el navegador. Abajo a la derecha está el botón **Presentación** (cambiar de usuario, recorrido guiado, mails enviados, calculadora de ganancias y vista celular).
+
+## Cómo trabajar en equipo
+
+1. Cada socio necesita una cuenta de GitHub. El dueño del repositorio los invita en **Settings → Collaborators**.
+2. Para cambios más grandes, trabajá en una rama nueva y abrí un *pull request* para que otro lo revise antes de unirlo.
+3. Antes de subir: `npm run lint` y `npm test`.
+
+## Puesta en producción (yanina.entreturno.com)
+
+| Pieza | Dónde | Dirección |
+|---|---|---|
+| Front (`client/`) | Vercel (carpeta raíz del proyecto: `client`, ya trae `vercel.json`) | `https://yanina.entreturno.com` |
+| API (`server/`) | Railway (o Render), comando `npm start` en `server` | `https://api.yanina.entreturno.com` |
+| Base | El mismo cluster de Atlas, base `turnero-onzari` | |
+
+Los dos están bajo `entreturno.com`, así que la cookie de sesión funciona con `COOKIE_SAMESITE=lax`.
+
+**Variables del front (Vercel):** `VITE_API_URL=https://api.yanina.entreturno.com/api`.
+
+**Variables de la API (Railway):** `NODE_ENV=production`, `MONGODB_URI` (usuario de producción), `MONGODB_DB=turnero-onzari`, `JWT_SECRET` (nuevo, largo), `CLIENT_URL=https://yanina.entreturno.com`, `PUBLIC_API_URL=https://api.yanina.entreturno.com`, `COOKIE_SAMESITE=lax`, las de Mercado Pago, Resend, R2, ARCA y copia de seguridad (ver `server/.env.example`).
+
+**Una sola vez:** con las variables de producción, `npm run setup` (por ejemplo desde la consola de Railway) crea la cuenta de Yanina, los boxes y la categoría inicial. Después ella completa todo desde Ajustes.

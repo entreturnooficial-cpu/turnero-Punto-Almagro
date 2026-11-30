@@ -1,0 +1,83 @@
+/* Boxes y reglamento (de demo/css/styles.css: "Reglamento"). */
+.info-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.info-box {
+  padding: 18px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--box, var(--accent));
+}
+.info-box h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.facts > div {
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.facts small {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  opacity: 0.8;
+}
+.facts strong {
+  display: block;
+  font-size: 0.98rem;
+}
+.prose {
+  padding: 24px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  max-width: 75ch;
+}
+.prose h2 {
+  font-size: 1.05rem;
+  margin: 22px 0 8px;
+}
+.prose h2:first-child {
+  margin-top: 0;
+}
+.prose ul,
+.prose ol {
+  padding-left: 20px;
+  margin: 0;
+}
+.prose li {
+  margin-bottom: 6px;
+}
+.prose > p {
+  margin-top: 14px;
+}
+
+@container app (max-width: 960px) {
+  .facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container app (max-width: 720px) {
+  .info-grid {
+    grid-template-columns: 1fr;
+  }
+  .prose {
+    padding: 18px;
+  }
+}

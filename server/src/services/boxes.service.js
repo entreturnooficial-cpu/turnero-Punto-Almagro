@@ -1,0 +1,35 @@
+import { boxDao } from '../DAO/mongo/box-mongo.dao.js';
+import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
+import { availabilityDao } from '../DAO/mongo/availability-mongo.dao.js';
+import { conflict, notFound } from '../handlers/errors/custom-error.js';
+
+export function createBoxesService() {
+  const list = ({ includeInactive = false } = {}) => boxDao.findAll({ includeInactive });
+
+  async function get(id) {
+    const box = await boxDao.findById(id);
+    if (!box) throw notFound('No encontramos ese box.');
+    return box;
+  }
+
+  async function create(data) {
+    return boxDao.create({ order: await boxDao.nextOrder(), ...data });
+  }
+
+  async function update(id, patch) {
+    await get(id);
+    return boxDao.update(id, patch);
+  }
+
+  /** Solo se borra un box sin historia; si tiene reservas o bloqueos, se desactiva. */
+  async function remove(id) {
+    const box = await get(id);
+    const used =
+      (await reservationDao.existsForBox(box._id)) || (await availabilityDao.existsBlockForBox(box._id));
+    if (used) throw conflict('Este box tiene reservas o bloqueos. Desactivalo en lugar de borrarlo.');
+    await availabilityDao.deleteWindowsForBox(box._id);
+    await boxDao.deleteById(box._id);
+  }
+
+  return { list, get, create, update, remove };
+}

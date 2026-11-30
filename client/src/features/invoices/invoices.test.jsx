@@ -1,0 +1,81 @@
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { mockApi, renderApp } from '../../test/renderApp.jsx';
+import { NOW } from '../../test/fixtures.js';
+import { adminApi } from '../../test/admin-fixtures.js';
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const rows = [
+  {
+    tenant: { id: 'u1', name: 'Laura Gómez', cuit: '27123456780', ivaCondition: 'monotributo' },
+    amount: 80000,
+    hours: 8,
+    reservations: ['r1', 'r2'],
+    missing: null,
+    invoice: null,
+  },
+  {
+    tenant: { id: 'u2', name: 'Martín Ruiz', cuit: '', ivaCondition: '' },
+    amount: 40000,
+    hours: 4,
+    reservations: ['r3'],
+    missing: 'Falta la CUIT',
+    invoice: null,
+  },
+];
+
+describe('facturación', () => {
+  it('muestra el mes anterior, quién tiene datos incompletos y factura todo', async () => {
+    const fetch = mockApi(
+      adminApi({
+        'GET /invoices': (_b, q) => [200, { mode: 'prueba', period: q.get('period'), rows }],
+        'POST /invoices/run': (b) => [
+          200,
+          {
+            ambiente: 'prueba',
+            period: b.period,
+            emitidas: [{}],
+            rechazadas: [],
+            inciertas: [],
+            revisar: [],
+            faltan: [{}],
+            sinIntentar: [],
+          },
+        ],
+      }),
+    );
+    renderApp('/admin/facturacion');
+    const user = userEvent.setup();
+    expect(await screen.findByRole('heading', { name: 'Facturación' })).toBeInTheDocument();
+    expect(await screen.findByText('Laura Gómez')).toBeInTheDocument();
+    expect(screen.getByLabelText('Mes')).toHaveValue('2026-10');
+    expect(screen.getByText('Falta la CUIT')).toBeInTheDocument();
+    expect(screen.getByText('Modo prueba (no vale fiscalmente)')).toBeInTheDocument();
+    const total = screen.getByText(/Total de octubre de 2026/).closest('tr');
+    expect(within(total).getByText('$120.000')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Facturar todo el mes' }));
+    expect(await screen.findByText('Listo: 1 emitida, 1 con datos incompletos.')).toBeInTheDocument();
+    const call = fetch.mock.calls.find(([url, o]) => o.method === 'POST' && url.endsWith('/invoices/run'));
+    expect(JSON.parse(call[1].body)).toEqual({ period: '2026-10' });
+  });
+
+  it('con ARCA apagado no deja facturar y explica qué falta', async () => {
+    mockApi(
+      adminApi({ 'GET /invoices': (_b, q) => [200, { mode: 'apagado', period: q.get('period'), rows }] }),
+    );
+    renderApp('/admin/facturacion');
+    expect(await screen.findByText('Laura Gómez')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Facturar todo el mes' })).toBeDisabled();
+    expect(screen.getByText(/hace falta el certificado de ARCA/)).toBeInTheDocument();
+  });
+});

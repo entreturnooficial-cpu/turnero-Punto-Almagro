@@ -1,0 +1,7 @@
+# Use this workspace to collaborate
+workspace:
+  id: 6c1f8fd2-86af-4120-8956-c2f80578c9da
+
+localResources:
+  collections:
+    - ../turnero-onzari.postman_collection.json

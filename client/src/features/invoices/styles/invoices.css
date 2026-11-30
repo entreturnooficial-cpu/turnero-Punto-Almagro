@@ -1,0 +1,33 @@
+.invoice-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.invoice-mode.off {
+  background: var(--line);
+  color: var(--muted);
+}
+.invoice-mode.test {
+  background: var(--warn-soft, var(--accent-soft));
+  color: var(--warn, var(--accent-strong));
+}
+.invoice-month {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.invoice-month .field {
+  max-width: 200px;
+}
+.invoice-result {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

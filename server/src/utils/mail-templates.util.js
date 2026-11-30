@@ -1,0 +1,209 @@
+import { fmtDate, fmtDateShort, range } from './time.util.js';
+import { money } from './money.util.js';
+
+/*
+ * Textos de los avisos y mails. Salen de notify(...) en demo/js/store.js para que el sistema real
+ * diga exactamente lo mismo que la demo que vio Yanina.
+ */
+
+export const registroRecibido = (u) => [
+  'Recibimos tu solicitud',
+  `Hola ${u.name}:\n\nRecibimos tu solicitud para alquilar boxes en el consultorio. La Dra. Onzari se va a comunicar con vos para coordinar una entrevista.\n\nCuando tu cuenta esté aprobada, te avisamos por este medio.`,
+];
+
+export const nuevaSolicitud = (u) => [
+  `Nueva solicitud de acceso: ${u.name}`,
+  `${u.name} (${u.profession}) pidió acceso para alquilar boxes.\nTeléfono: ${u.phone}\nMail: ${u.email}\n\nPodés aprobarla o rechazarla desde la sección Inquilinos.`,
+];
+
+export const cambioDeEstado = {
+  aprobado: (u) => [
+    '¡Tu cuenta fue aprobada!',
+    `Hola ${u.name}:\n\nTu cuenta ya está habilitada. Desde ahora podés entrar y reservar los boxes disponibles.`,
+  ],
+  rechazado: (u) => [
+    'Tu solicitud no fue aprobada',
+    `Hola ${u.name}:\n\nPor el momento tu solicitud no fue aprobada. Ante cualquier duda, comunicate con la administración.`,
+  ],
+  suspendido: (u) => [
+    'Tu cuenta fue suspendida',
+    `Hola ${u.name}:\n\nTu cuenta fue suspendida y no vas a poder hacer nuevas reservas. Comunicate con la administración para más información.`,
+  ],
+};
+
+export const restablecerClave = (u, link) => [
+  'Restablecé tu contraseña',
+  `Hola ${u.name}:\n\nPediste restablecer tu contraseña. Entrá a este link para elegir una nueva (vence en 1 hora):\n${link}\n\nSi no fuiste vos, ignorá este mail: tu contraseña no cambia.`,
+];
+
+export const claveCambiada = (u) => [
+  'Cambiaste tu contraseña',
+  `Hola ${u.name}:\n\nTu contraseña se cambió correctamente. Si no fuiste vos, comunicate enseguida con la administración.`,
+];
+
+/* ---------- Reservas ---------- */
+
+/** "Box 2 · Martes 1 de diciembre · 08:00 a 12:00" (reservationText de la demo). Necesita el box poblado. */
+export const reservationText = (r) => `${r.box.name} · ${fmtDate(r.date)} · ${range(r.start, r.end)}`;
+
+export const reservaCancelada = (t, r, refund, byAdmin) => [
+  `Reserva cancelada · ${fmtDateShort(r.date)}`,
+  `Hola ${t.name}:\n\n${byAdmin ? 'La administración canceló tu reserva:' : 'Cancelaste tu reserva:'}\n${reservationText(r)}\n\n${refund.rule}\n${
+    refund.amount > 0 ? `Te vamos a devolver ${money(refund.amount)}.` : 'No corresponde devolución.'
+  }`,
+];
+
+export const cancelacionParaAdmin = (t, r, refund) => [
+  `Cancelación: ${t.name}`,
+  `${t.name} canceló ${reservationText(r)}.\n${refund.rule}\nDevolución a realizar: ${money(refund.amount)}.`,
+];
+
+export const devolucionHecha = (t, r) => [
+  `Te devolvimos ${money(r.cancel.refund)}`,
+  `Hola ${t.name}:\n\nYa te devolvimos ${money(r.cancel.refund)} por la reserva cancelada:\n${reservationText(r)}\n\nPuede tardar unos días en verse reflejado.`,
+];
+
+/* ---------- Pagos (book y payBalance de la demo) ---------- */
+
+const listOf = (rs) => rs.map((r) => `• ${reservationText(r)}`).join('\n');
+const titleWhen = (rs) => (rs.length > 1 ? `${rs.length} turnos` : fmtDateShort(rs[0].date));
+const pagoText = (rs, each) =>
+  `${rs[0].payType === 'total' ? 'Pago total' : 'Seña'} de ${money(each * rs.length)}${rs.length > 1 ? ` (${rs.length} turnos)` : ''}`;
+const saldoText = (r) =>
+  r.total - r.paid > 0 ? `\nSaldo a abonar antes de cada turno: ${money(r.total - r.paid)}` : '';
+
+export const reservaConfirmadaMP = (t, rs, each) => [
+  `${rs.length > 1 ? 'Reservas confirmadas · ' : 'Reserva confirmada · '}${titleWhen(rs)}`,
+  `Hola ${t.name}:\n\n${rs.length > 1 ? 'Tus reservas quedaron confirmadas:' : 'Tu reserva quedó confirmada:'}\n${listOf(rs)}\n\n${pagoText(rs, each)} por Mercado Pago.${saldoText(rs[0])}\n\nRecordá dejar el box limpio y ordenado al terminar.`,
+];
+
+export const nuevaReservaParaAdmin = (t, rs, each) => [
+  `Nueva reserva: ${t.name}`,
+  `${t.name} reservó:\n${listOf(rs)}\n\n${pagoText(rs, each)} por Mercado Pago.${saldoText(rs[0])}`,
+];
+
+export const saldoRegistrado = (t, r, amount) => [
+  'Pago del saldo registrado',
+  `Hola ${t.name}:\n\nRegistramos el pago del saldo (${money(amount)}) de tu reserva:\n${reservationText(r)}\n\nYa está todo abonado.`,
+];
+
+export const saldoPagadoParaAdmin = (t, r, amount) => [
+  `Saldo pagado: ${t.name}`,
+  `${t.name} pagó el saldo de ${money(amount)} por Mercado Pago.\n${reservationText(r)}`,
+];
+
+/** Pago acreditado tarde: el turno se liberó y lo tomó otra persona. Hay que devolver la plata. */
+export const pagoSinTurno = (t, amount) => [
+  'Tu pago llegó cuando el turno ya se había liberado',
+  `Hola ${t.name}:\n\nRecibimos tu pago de ${money(amount)} por Mercado Pago, pero llegó después de que venciera el tiempo para pagar y el turno ya lo reservó otra persona.\n\nTe vamos a devolver el total. Disculpá las molestias.`,
+];
+
+export const pagoSinTurnoParaAdmin = (t, amount, paymentId) => [
+  `Devolver pago sin turno: ${t.name}`,
+  `${t.name} pagó ${money(amount)} por Mercado Pago (pago N.º ${paymentId}), pero el turno ya lo había tomado otra persona.\n\nEl sistema le devuelve el total por Mercado Pago (lo ves en Pagos → Devoluciones).`,
+];
+
+/* ---------- Lista de espera, reservas de la admin y recordatorios ---------- */
+
+export const seLiberoHorario = (u, box, date, slot) => [
+  '¡Se liberó un horario que esperabas!',
+  `Hola ${u.name}:\n\nSe liberó ${box.name} el ${fmtDate(date)} de ${range(slot.start, slot.end)}.\n\nEntrá a reservarlo antes de que lo tome otra persona.`,
+];
+
+const METHOD = { mp: 'Mercado Pago', efectivo: 'efectivo' };
+
+export const teReservaronUnTurno = (t, r) => [
+  `Te reservaron un turno · ${fmtDateShort(r.date)}`,
+  `Hola ${t.name}:\n\nLa Dra. Onzari te reservó este turno:\n${reservationText(r)}\n\n${
+    r.paid ? `Abonado: ${money(r.paid)} en ${METHOD[r.method]}.` : 'Todavía no está abonado.'
+  }${r.total - r.paid > 0 ? `\nSaldo: ${money(r.total - r.paid)}.` : ''}\n\nLo vas a ver en "Mis reservas".`,
+];
+
+export const recordatorioManana = (t, r) => [
+  'Recordatorio: mañana tenés turno',
+  `Hola ${t.name}:\n\nTe recordamos tu turno de mañana:\n${reservationText(r)}${
+    r.total - r.paid > 0 ? `\nTenés un saldo pendiente de ${money(r.total - r.paid)}.` : ''
+  }\n\n¡Te esperamos!`,
+];
+
+export const mpCuentaCaida = () => [
+  'Volvé a conectar tu Mercado Pago',
+  'Hola:\n\nMercado Pago dejó de aceptar la conexión con el consultorio (por ejemplo, porque se quitó el permiso a la aplicación). Mientras tanto, las reservas no se pueden pagar por Mercado Pago.\n\nEntrá a Ajustes → Mercado Pago y tocá "Conectar mi Mercado Pago".',
+];
+
+/* ---------- Cambios de día ---------- */
+
+const slotText = (s) => `${s.box?.name ?? 'Box'} · ${fmtDate(s.date)} · ${range(s.start, s.end)}`;
+
+export const reservaCambiadaDeDia = (t, before, after, byAdmin) => [
+  `Tu turno cambió de día · ${fmtDateShort(after.date)}`,
+  `Hola ${t.name}:
+
+${byAdmin ? 'La administración cambió tu turno:' : 'Cambiaste tu turno:'}
+Antes: ${slotText(before)}
+Ahora: ${slotText(after)}
+
+Lo que pagaste sigue valiendo.`,
+];
+
+export const reservaCambiadaParaAdmin = (t, before, after) => [
+  `Cambio de día: ${t.name}`,
+  `${t.name} cambió su turno.
+Antes: ${slotText(before)}
+Ahora: ${slotText(after)}`,
+];
+
+/* ---------- Devoluciones ---------- */
+
+export const devolucionMpHecha = (t, amount, text) => [
+  `Te devolvimos ${money(amount)}`,
+  `Hola ${t.name}:
+
+Te devolvimos ${money(amount)} por Mercado Pago${text ? ` (${text})` : ''}. Puede tardar unos días en verse en tu cuenta o tu tarjeta.`,
+];
+
+export const devolucionTrabadaParaAdmin = (list) => [
+  'Hay devoluciones de Mercado Pago que no se pudieron hacer',
+  `Mercado Pago no pudo hacer ${list.length === 1 ? 'una devolución' : `${list.length} devoluciones`}:
+${list.map((r) => `• ${money(r.amount)} a ${r.tenant?.name ?? 'una profesional'}: ${r.lastError ?? 'sin respuesta'}`).join('\n')}
+
+Suele ser porque la cuenta no tiene saldo disponible. El sistema lo vuelve a intentar solo; también podés entrar a Pagos → Devoluciones y tocar "Intentar ahora" o, si la hiciste vos, "Ya la devolví yo".`,
+];
+
+export const pagoSobrante = (t, amount, why) => [
+  `Te devolvemos ${money(amount)}`,
+  `Hola ${t.name}:
+
+Recibimos un pago de ${money(amount)} por Mercado Pago que no correspondía (${why}). Te lo devolvemos entero; puede tardar unos días en verse.`,
+];
+
+/* ---------- Cuenta: confirmar el mail ---------- */
+
+export const confirmarMail = (u, link) => [
+  'Confirmá tu mail',
+  `Hola ${u.name}:
+
+Para terminar de pedir acceso al consultorio, confirmá tu mail con este link (vence en 24 horas):
+${link}
+
+Si no fuiste vos, ignorá este mensaje.`,
+];
+
+/* ---------- Facturas ---------- */
+
+export const facturaEmitida = (t, inv) => [
+  `Factura del alquiler de ${inv.periodLabel}`,
+  `Hola ${t.name}:
+
+Se emitió la factura C N.º ${String(inv.pointOfSale).padStart(5, '0')}-${String(inv.number).padStart(8, '0')} por ${money(inv.amount)}, del alquiler de boxes de ${inv.periodLabel}.
+CAE: ${inv.cae} (vence el ${inv.caeDue}).`,
+];
+
+/* ---------- Copia de seguridad ---------- */
+
+export const copiaFallo = (detail) => [
+  'La copia de seguridad no se pudo hacer',
+  `La copia de seguridad diaria no se pudo hacer: ${detail}
+
+El sistema la vuelve a intentar mañana. Si se repite, revisá el almacenamiento (R2) y la llave de las copias.`,
+];

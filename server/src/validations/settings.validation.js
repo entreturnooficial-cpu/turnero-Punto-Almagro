@@ -1,0 +1,61 @@
+import { z } from 'zod';
+import { SLOT_HOURS_OPTIONS, PAY_WINDOW_OPTIONS } from '../utils/constants/settings.constants.js';
+import { isValidCuit } from '../utils/cuit.util.js';
+
+const minutes = (label) =>
+  z
+    .number({ error: `${label}: ingresá una hora válida.` })
+    .int()
+    .min(0)
+    .max(24 * 60)
+    .refine((m) => m % 30 === 0, `${label}: usá horas en punto o y media.`);
+const pct = (label) =>
+  z
+    .number({ error: `${label}: ingresá un número.` })
+    .min(0)
+    .max(100, `${label}: máximo 100 %.`);
+
+export const settingsPatchBody = z
+  .object({
+    pricePerHour: z.number({ error: 'Ingresá el precio por hora.' }).int().min(0).max(10_000_000),
+    slotHours: z.number().refine((h) => SLOT_HOURS_OPTIONS.includes(h), {
+      message: 'La duración del turno tiene que ser de 1, 2, 3, 4 o 6 horas.',
+    }),
+    openMin: minutes('Apertura'),
+    closeMin: minutes('Cierre'),
+    openDays: z
+      .array(z.number().int().min(0).max(6))
+      .min(1, 'Elegí al menos un día de atención.')
+      .transform((d) => [...new Set(d)].sort()),
+    depositPct: pct('Seña'),
+    cancelDays: z.number().int().min(0).max(60),
+    lateRefundPct: pct('Devolución tardía'),
+    terms: z.string().trim().min(1, 'Los términos no pueden quedar vacíos.').max(10_000),
+    bookingWeeksAhead: z.number().int().min(1, 'Elegí al menos una semana.').max(52),
+    payWindowMin: z.number().refine((m) => PAY_WINDOW_OPTIONS.includes(m), {
+      message: 'El plazo para pagar tiene que ser de 10, 15, 30 o 60 minutos.',
+    }),
+    maxBalances: z.number().int().min(0).max(20).nullable(),
+    depositNonRefundable: z.boolean(),
+    rescheduleMax: z.number().int().min(0).max(5),
+    rescheduleDaysBefore: z.number().int().min(0).max(60),
+    privacyText: z.string().trim().min(50, 'El aviso de datos personales es demasiado corto.').max(20_000),
+    billing: z
+      .object({
+        cuit: z
+          .string()
+          .trim()
+          .refine(
+            (c) => c === '' || isValidCuit(c),
+            'Revisá la CUIT del consultorio: el último número no coincide.',
+          ),
+        businessName: z.string().trim().max(120),
+        address: z.string().trim().max(200),
+        pointOfSale: z.number().int().min(1).max(99998).nullable(),
+        activityStart: z.union([z.literal(''), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]),
+      })
+      .partial()
+      .strict(),
+  })
+  .partial()
+  .strict();

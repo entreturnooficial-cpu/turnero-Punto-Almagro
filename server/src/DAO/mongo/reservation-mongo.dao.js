@@ -1,0 +1,278 @@
+import { Reservation } from './models/reservation.model.js';
+
+const BOX = { path: 'box', select: 'name' };
+const TENANT = { path: 'tenant', select: 'name email phone profession' };
+const TENANT_SHORT = { path: 'tenant', select: 'name profession' };
+
+/** Filtro de "ocupa el horario" (equivale a isActive de utils/reservation.util.js). */
+const active = (instant) => ({
+  $or: [{ status: 'confirmada' }, { status: 'pendiente_pago', holdUntil: { $gt: instant } }],
+});
+
+class ReservationMongoDao {
+  /* ---------- Lecturas para la agenda ---------- */
+
+  findActiveByBoxDate(boxId, date, instant, session = null) {
+    return Reservation.find({ box: boxId, date, ...active(instant) }).session(session);
+  }
+
+  findActiveInRange(from, to, instant, { withTenant = false } = {}) {
+    const q = Reservation.find({ date: { $gte: from, $lte: to }, ...active(instant) });
+    return withTenant ? q.populate(TENANT_SHORT) : q;
+  }
+
+  /** Reserva activa que se superpone con el rango (para no bloquear encima). */
+  findActiveClash(boxId, date, start, end, instant, session = null) {
+    return Reservation.findOne({
+      box: boxId,
+      date,
+      ...active(instant),
+      start: { $lt: end },
+      end: { $gt: start },
+    })
+      .populate('tenant', 'name')
+      .session(session);
+  }
+
+  countActiveHolds(tenantId, instant) {
+    return Reservation.countDocuments({
+      tenant: tenantId,
+      status: 'pendiente_pago',
+      holdUntil: { $gt: instant },
+    });
+  }
+
+  existsForBox(boxId) {
+    return Reservation.exists({ box: boxId });
+  }
+
+  /* ---------- Altas ---------- */
+
+  createMany(list, session = null) {
+    return Reservation.create(list, { session, ordered: true });
+  }
+
+  populateBox(docs) {
+    return Reservation.populate(docs, BOX);
+  }
+
+  /* ---------- Consultas ---------- */
+
+  findById(id) {
+    return Reservation.findById(id).populate(BOX).populate(TENANT);
+  }
+
+  findByIds(ids, session = null) {
+    return Reservation.find({ _id: { $in: ids } })
+      .populate(BOX)
+      .sort({ date: 1, start: 1 })
+      .session(session);
+  }
+
+  findByTenant(tenantId) {
+    return Reservation.find({ tenant: tenantId }).populate(BOX).sort({ date: 1, start: 1 });
+  }
+
+  findMany({ status, boxId, tenantId, from, to }, limit = 500) {
+    const filter = {};
+    if (status) filter.status = status;
+    if (boxId) filter.box = boxId;
+    if (tenantId) filter.tenant = tenantId;
+    if (from || to) filter.date = { ...(from && { $gte: from }), ...(to && { $lte: to }) };
+    return Reservation.find(filter).populate(BOX).populate(TENANT).sort({ date: 1, start: 1 }).limit(limit);
+  }
+
+  /** Las reservas de una serie semanal en un estado (con box y tenant). */
+  findGroup(groupId, status) {
+    return Reservation.find({ groupId, status }).populate(BOX).populate(TENANT).sort({ date: 1 });
+  }
+
+  findInDateRange(from, to) {
+    return Reservation.find({ date: { $gte: from, $lte: to } });
+  }
+
+  findWithBalance(fromDate) {
+    return Reservation.find({
+      status: 'confirmada',
+      $expr: { $lt: ['$paid', '$total'] },
+      date: { $gte: fromDate },
+    })
+      .populate(BOX)
+      .populate(TENANT_SHORT)
+      .sort({ date: 1, start: 1 });
+  }
+
+  findPendingRefunds() {
+    return Reservation.find({ status: 'cancelada', 'cancel.refund': { $gt: 0 }, 'cancel.refunded': false })
+      .populate(BOX)
+      .populate(TENANT_SHORT)
+      .sort({ 'cancel.at': 1 });
+  }
+
+  findUpcoming(from, to) {
+    return Reservation.find({ date: { $gte: from, $lte: to }, status: 'confirmada' })
+      .populate(BOX)
+      .populate(TENANT_SHORT)
+      .sort({ date: 1, start: 1 });
+  }
+
+  /* ---------- Cambios de estado (condicionales: si otro pedido cambió la reserva, no hacen nada) ---------- */
+
+  cancel(id, fromStatus, cancelData) {
+    return Reservation.findOneAndUpdate(
+      { _id: id, status: fromStatus },
+      { $set: { status: 'cancelada', cancel: cancelData }, $unset: { holdUntil: 1 } },
+      { returnDocument: 'after' },
+    ).populate(BOX);
+  }
+
+  markRefunded(id) {
+    return Reservation.findOneAndUpdate(
+      { _id: id, status: 'cancelada', 'cancel.refunded': false },
+      { $set: { 'cancel.refunded': true } },
+      { returnDocument: 'after' },
+    )
+      .populate(BOX)
+      .populate(TENANT);
+  }
+
+  /** Pago aprobado por Mercado Pago para la seña o el total. */
+  confirmPaid(ids, amountEach, payment, session = null) {
+    return Reservation.updateMany(
+      { _id: { $in: ids } },
+      {
+        $set: { status: 'confirmada' },
+        $unset: { holdUntil: 1 },
+        $inc: { paid: amountEach },
+        $push: { payments: payment },
+      },
+      { session },
+    );
+  }
+
+  /** Suma un pago aprobado (por ejemplo, el saldo por MP). */
+  addPayment(id, payment) {
+    return Reservation.updateOne(
+      { _id: id },
+      { $inc: { paid: payment.amount }, $push: { payments: payment } },
+    );
+  }
+
+  /** Saldo registrado a mano: solo si nadie lo cambió desde que se leyó. */
+  settleBalance(id, expectedPaid, total, payment) {
+    return Reservation.findOneAndUpdate(
+      { _id: id, status: 'confirmada', paid: expectedPaid },
+      { $set: { paid: total }, $push: { payments: payment } },
+      { returnDocument: 'after' },
+    ).populate(BOX);
+  }
+
+  /* ---------- Tareas automáticas ---------- */
+
+  findExpiredHolds(instant) {
+    return Reservation.find({ status: 'pendiente_pago', holdUntil: { $lte: instant } });
+  }
+
+  expire(id, instant) {
+    return Reservation.findOneAndUpdate(
+      { _id: id, status: 'pendiente_pago', holdUntil: { $lte: instant } },
+      { $set: { status: 'vencida' } },
+    );
+  }
+
+  findNeedingReminder(date) {
+    return Reservation.find({ date, status: 'confirmada', reminderSentAt: null })
+      .populate(BOX)
+      .populate('tenant', 'name email');
+  }
+
+  claimReminder(id, instant) {
+    return Reservation.findOneAndUpdate(
+      { _id: id, reminderSentAt: null },
+      { $set: { reminderSentAt: instant } },
+    );
+  }
+
+  /* ---------- Reglas nuevas: bloqueos semanales, máquinas, saldos y cambios de día ---------- */
+
+  /** Reservas activas de un box desde una fecha que se superponen con ese horario (cualquier día). */
+  findActiveFromDate(boxId, fromDate, start, end, instant, session = null) {
+    return Reservation.find({
+      box: boxId,
+      date: { $gte: fromDate },
+      ...active(instant),
+      start: { $lt: end },
+      end: { $gt: start },
+    })
+      .populate('tenant', 'name')
+      .session(session);
+  }
+
+  /** ¿Alguna de esas máquinas está en otra reserva activa que se superpone? */
+  findMachineClash(machineIds, date, start, end, instant, session = null, excludeId = null) {
+    return Reservation.findOne({
+      'machines.machine': { $in: machineIds },
+      date,
+      ...active(instant),
+      start: { $lt: end },
+      end: { $gt: start },
+      ...(excludeId && { _id: { $ne: excludeId } }),
+    }).session(session);
+  }
+
+  /** Reservas de una profesional que todavía deben algo (confirmadas con saldo, o señadas esperando el pago). */
+  findOwing(tenantId, instant) {
+    return Reservation.find({
+      tenant: tenantId,
+      $or: [
+        { status: 'confirmada', $expr: { $lt: ['$paid', '$total'] } },
+        { status: 'pendiente_pago', payType: 'sena' },
+      ],
+    }).then((list) =>
+      list.filter((r) => r.status !== 'pendiente_pago' || !r.holdUntil || r.holdUntil > instant),
+    );
+  }
+
+  /** Cuánto debe cada profesional (saldos de turnos confirmados), y cuánto de eso es de turnos que ya pasaron. */
+  debts(today) {
+    return Reservation.aggregate([
+      { $match: { status: 'confirmada', $expr: { $lt: ['$paid', '$total'] } } },
+      {
+        $group: {
+          _id: '$tenant',
+          debt: { $sum: { $subtract: ['$total', '$paid'] } },
+          overdue: { $sum: { $cond: [{ $lt: ['$date', today] }, { $subtract: ['$total', '$paid'] }, 0] } },
+          count: { $sum: 1 },
+        },
+      },
+    ]);
+  }
+
+  /** Cambiar de día: mueve la reserva si sigue en el estado y la fecha que se leyó (si no, null). */
+  moveTo(id, from, to, entry, policyFrom, countIt, session = null) {
+    return Reservation.findOneAndUpdate(
+      {
+        _id: id,
+        status: 'confirmada',
+        box: from.box,
+        date: from.date,
+        start: from.start,
+      },
+      {
+        $set: { box: to.box, date: to.date, start: to.start, end: to.end, policyFrom, reminderSentAt: null },
+        $push: { reschedules: entry },
+        ...(countIt && { $inc: { rescheduleCount: 1 } }),
+      },
+      { session, returnDocument: 'after' },
+    );
+  }
+
+  /** Reservas confirmadas de un mes (para facturar). */
+  findConfirmedInMonth(ym) {
+    return Reservation.find({ status: 'confirmada', date: { $gte: ym + '-01', $lte: ym + '-31' } })
+      .populate('tenant', 'name email cuit ivaCondition')
+      .sort({ date: 1, start: 1 });
+  }
+}
+
+export const reservationDao = new ReservationMongoDao();

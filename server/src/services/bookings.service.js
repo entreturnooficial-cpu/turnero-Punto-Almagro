@@ -1,0 +1,342 @@
+import { randomUUID } from 'node:crypto';
+import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
+import { availabilityDao } from '../DAO/mongo/availability-mongo.dao.js';
+import { userDao } from '../DAO/mongo/user-mongo.dao.js';
+import { catalogDao, legalDao } from '../DAO/mongo/catalog-mongo.dao.js';
+import { ReservationDto } from '../DTOs/reservation.dto.js';
+import { isSlotFree, quote } from '../utils/agenda.util.js';
+import { addDays, daysUntil, fmtDate, isPast, startOfWeek } from '../utils/time.util.js';
+import {
+  teReservaronUnTurno,
+  reservaCambiadaDeDia,
+  reservaCambiadaParaAdmin,
+} from '../utils/mail-templates.util.js';
+import { MAX_UNPAID_HOLDS } from '../utils/constants/reservation.constants.js';
+import { AppError, badRequest, conflict, forbidden, notFound } from '../handlers/errors/custom-error.js';
+
+export const privacyRequired = () =>
+  new AppError(409, 'PRIVACY_REQUIRED', 'Para reservar, leé y aceptá el aviso de datos personales.');
+
+export function createBookingsService({ settingsService, availabilityService, notifier, clock, hooks = {} }) {
+  const toDto = (r) => new ReservationDto(r, availabilityService.now());
+
+  /** Precio por hora de una profesional: el de su categoría, o el general de los ajustes. */
+  async function priceFor(tenant, settings) {
+    const id = tenant.category?._id ?? tenant.category;
+    const category = id ? await catalogDao.findCategory(id) : null;
+    return {
+      pricePerHour: category?.pricePerHour ?? settings.pricePerHour,
+      categoryName: category?.name ?? '',
+    };
+  }
+
+  /** Último día que se puede reservar: el domingo de la semana N contando desde esta. */
+  const lastBookableDate = (settings) =>
+    addDays(startOfWeek(availabilityService.now().date), (settings.bookingWeeksAhead ?? 8) * 7 + 6);
+
+  function assertWithinHorizon(settings, dates) {
+    const last = lastBookableDate(settings);
+    const far = dates.find((d) => d > last);
+    if (far)
+      throw badRequest(`Todavía no se puede reservar tan adelante: se puede hasta el ${fmtDate(last)}.`);
+  }
+
+  /** Máquinas pedidas: activas, sin repetir; devuelve lo que se guarda en la reserva. */
+  async function machinesFor(machineIds = []) {
+    if (!machineIds.length) return [];
+    const found = await catalogDao.findMachines([...new Set(machineIds)]);
+    if (found.length !== new Set(machineIds).size)
+      throw badRequest('Alguna de las máquinas ya no está disponible.');
+    return found.map((m) => ({ machine: m._id, name: m.name, pricePerHour: m.pricePerHour }));
+  }
+
+  async function assertMachinesFree(machines, date, start, end, session, excludeId = null) {
+    if (!machines.length) return;
+    const clash = await reservationDao.findMachineClash(
+      machines.map((m) => m.machine),
+      date,
+      start,
+      end,
+      clock(),
+      session,
+      excludeId,
+    );
+    if (clash) {
+      const taken = machines.find((m) => clash.machines.some((x) => String(x.machine) === String(m.machine)));
+      throw conflict(`${taken?.name ?? 'Una máquina'} ya está reservada el ${fmtDate(date)} en ese horario.`);
+    }
+  }
+
+  /**
+   * Regla de saldos (maxBalances): cuántos turnos puede tener una profesional sin terminar de pagar.
+   *  - null: sin tope.
+   *  - Con tope, si tiene el saldo de un turno que ya pasó, no reserva nada hasta pagarlo.
+   *  - 0: uno a la vez (mientras haya uno señado sin terminar de pagar, no reserva otro, ni pagándolo entero).
+   *  - N: al llegar al tope puede seguir reservando, pero pagando el total.
+   */
+  async function assertBalances(tenant, settings, payType, count) {
+    const limit = settings.maxBalances;
+    if (limit === null || limit === undefined) return;
+    const owing = await reservationDao.findOwing(tenant._id, clock());
+    const now = availabilityService.now();
+    if (owing.some((r) => r.status === 'confirmada' && isPast(r.date, r.end, now))) {
+      throw conflict(
+        'Tenés el saldo de un turno que ya pasó sin pagar. Pagalo en Mis reservas para volver a reservar.',
+      );
+    }
+    if (limit === 0) {
+      if (owing.length)
+        throw conflict('Tenés un turno sin terminar de pagar. Pagalo en Mis reservas para reservar otro.');
+      if (payType === 'sena' && count > 1) {
+        throw conflict('Con seña se reserva un turno por vez. Para fijarlo varias semanas, pagalo completo.');
+      }
+      return;
+    }
+    if (payType === 'sena' && owing.length + count > limit) {
+      throw conflict(
+        'Llegaste al tope de turnos con saldo pendiente: pagá este turno completo o saldá uno antes.',
+      );
+    }
+  }
+
+  async function assertPrivacy(tenant, settings) {
+    if (!(await legalDao.findConsent(tenant._id, settings.privacyVersion ?? 1))) throw privacyRequired();
+  }
+
+  /**
+   * Reserva de una profesional: uno o varios días (reserva fija semanal) del mismo box y horario.
+   * El precio sale del servidor (categoría + máquinas). El turno queda retenido payWindowMin minutos
+   * hasta que se pague por Mercado Pago.
+   */
+  async function book(
+    tenant,
+    { boxId, dates, start, end, payType, method, termsVersion, service = '', machineIds = [] },
+  ) {
+    const settings = await settingsService.get();
+    if (termsVersion !== settings.termsVersion) {
+      throw conflict('Los términos y condiciones cambiaron. Volvé a leerlos y aceptalos para reservar.');
+    }
+    await assertPrivacy(tenant, settings);
+    await availabilityService.activeBox(boxId);
+    assertWithinHorizon(settings, dates);
+    const holds = await reservationDao.countActiveHolds(tenant._id, clock());
+    if (holds + dates.length > MAX_UNPAID_HOLDS) {
+      throw conflict('Tenés reservas sin pagar. Terminá de pagarlas o cancelalas antes de reservar otras.');
+    }
+    await assertBalances(tenant, settings, payType, dates.length);
+    const machines = await machinesFor(machineIds);
+    const price = await priceFor(tenant, settings);
+    const q = quote(settings, start, end, { pricePerHour: price.pricePerHour, machines });
+    const toPay = payType === 'total' ? q.total : q.deposit;
+    const groupId = dates.length > 1 ? randomUUID() : undefined;
+    const locks = dates.flatMap((date) => [
+      { boxId, date },
+      ...machines.map((m) => ({ boxId: m.machine, date })), // una máquina tampoco puede estar en dos reservas
+    ]);
+
+    const created = await availabilityDao.withBoxDayLocks(locks, async (session) => {
+      for (const date of dates) {
+        const input = await availabilityService.dayInput(boxId, date, { session, settings });
+        if (!isSlotFree(input, start, end)) {
+          throw conflict(`El horario del ${fmtDate(date)} ya no está disponible. Elegí otro.`);
+        }
+        await assertMachinesFree(machines, date, start, end, session);
+      }
+      const holdUntil = new Date(clock().getTime() + (settings.payWindowMin ?? 15) * 60 * 1000);
+      return reservationDao.createMany(
+        dates.map((date) => ({
+          tenant: tenant._id,
+          box: boxId,
+          date,
+          start,
+          end,
+          payType,
+          method,
+          total: q.total,
+          deposit: q.deposit,
+          pricePerHour: price.pricePerHour,
+          categoryName: price.categoryName,
+          service: service.trim(),
+          machines,
+          paid: 0,
+          status: 'pendiente_pago',
+          holdUntil,
+          groupId,
+          termsVersionAccepted: settings.termsVersion,
+          payments: [],
+        })),
+        session,
+      );
+    });
+    await reservationDao.populateBox(created);
+    return { reservations: created.map(toDto), amountDue: toPay * created.length };
+  }
+
+  /** Máquinas activas y si están libres en ese horario (para la reserva). */
+  async function machinesAvailability({ date, start, end }) {
+    const list = await catalogDao.listMachines();
+    return Promise.all(
+      list.map(async (m) => ({
+        ...m.toJSON(),
+        available: !(await reservationDao.findMachineClash([m._id], date, start, end, clock())),
+      })),
+    );
+  }
+
+  async function mine(tenant) {
+    return (await reservationDao.findByTenant(tenant._id)).map(toDto);
+  }
+
+  async function list(filters) {
+    return (await reservationDao.findMany(filters)).map(toDto);
+  }
+
+  /** Busca una reserva que el usuario puede ver: la suya, o cualquiera si es la admin. */
+  async function getFor(viewer, id) {
+    const r = await reservationDao.findById(id);
+    if (!r) throw notFound('No encontramos esa reserva.');
+    if (viewer.role !== 'admin' && String(r.tenant._id) !== String(viewer._id)) {
+      throw forbidden('Esa reserva no es tuya.');
+    }
+    return r;
+  }
+
+  /**
+   * Reserva cargada por la administradora para un inquilino (adminBook de la demo): por ejemplo,
+   * alguien que pagó en efectivo. Queda confirmada; si no cobró todo, queda el saldo.
+   */
+  async function adminBook({ tenantId, boxId, date, start, end, charge, method, service = '' }) {
+    const tenant = await userDao.findById(tenantId);
+    if (!tenant || tenant.role !== 'tenant') throw notFound('No encontramos a ese inquilino.');
+    if (tenant.status !== 'aprobado') throw badRequest('Ese inquilino no tiene la cuenta aprobada.');
+    const settings = await settingsService.get();
+    await availabilityService.activeBox(boxId);
+    const price = await priceFor(tenant, settings);
+    const q = quote(settings, start, end, { pricePerHour: price.pricePerHour });
+    const paid = charge === 'total' ? q.total : charge === 'sena' ? q.deposit : 0;
+    const [r] = await availabilityDao.withBoxDayLocks([{ boxId, date }], async (session) => {
+      const input = await availabilityService.dayInput(boxId, date, { session, settings });
+      if (!isSlotFree(input, start, end)) throw conflict('Ese horario ya no está libre.');
+      return reservationDao.createMany(
+        [
+          {
+            tenant: tenant._id,
+            box: boxId,
+            date,
+            start,
+            end,
+            payType: charge === 'total' ? 'total' : 'sena',
+            method,
+            total: q.total,
+            deposit: q.deposit,
+            pricePerHour: price.pricePerHour,
+            categoryName: price.categoryName,
+            service: service.trim(),
+            paid,
+            status: 'confirmada',
+            byAdmin: true,
+            payments: paid ? [{ kind: charge, method, amount: paid, status: 'aprobado', at: clock() }] : [],
+          },
+        ],
+        session,
+      );
+    });
+    await reservationDao.populateBox([r]);
+    await notifier.notify(tenant, ...teReservaronUnTurno(tenant, r));
+    return toDto(r);
+  }
+
+  /**
+   * Cambiar un turno de día (o de horario/box). La profesional: solo turnos confirmados, rescheduleMax
+   * veces, hasta rescheduleDaysBefore días antes, con la misma duración. La administradora mueve
+   * cualquier turno activo sin gastarle el cambio. Lo pagado sigue valiendo y las máquinas se mueven.
+   * Para la devolución, los días se cuentan desde la fecha más temprana que tuvo por cambios de ella.
+   */
+  async function reschedule(viewer, id, { boxId, date, start, end }) {
+    const r = await getFor(viewer, id);
+    const isAdmin = viewer.role === 'admin';
+    const settings = await settingsService.get();
+    const now = availabilityService.now();
+    if (r.status !== 'confirmada') {
+      throw badRequest('Ese turno ya no se puede cambiar de día.');
+    }
+    if (isPast(r.date, r.start, now)) throw badRequest('Ese turno ya empezó: no se puede cambiar.');
+    if (end - start !== r.end - r.start)
+      throw badRequest('El turno nuevo tiene que durar lo mismo que el que tenés.');
+    const fromBox = r.box._id ?? r.box;
+    if (String(fromBox) === String(boxId) && r.date === date && r.start === start) {
+      throw badRequest('Es el mismo día y horario que ya tenés.');
+    }
+    if (isPast(date, start, now)) throw badRequest('Ese horario ya pasó.');
+    if (!isAdmin) {
+      const max = settings.rescheduleMax ?? 0;
+      if (!max) throw badRequest('En este consultorio los turnos no se cambian de día.');
+      if ((r.rescheduleCount ?? 0) >= max) {
+        throw badRequest(
+          max === 1 ? 'Ese turno ya lo cambiaste de día.' : 'Ya usaste los cambios de día de ese turno.',
+        );
+      }
+      const days = settings.rescheduleDaysBefore ?? 0;
+      if (daysUntil(r.date, r.start, now) < days) {
+        throw badRequest(`Ya es tarde para cambiar ese turno de día: se puede hasta ${days} días antes.`);
+      }
+      assertWithinHorizon(settings, [date]);
+    }
+    await availabilityService.activeBox(boxId);
+    const machines = (r.machines ?? []).map((m) => ({
+      machine: m.machine,
+      name: m.name,
+      pricePerHour: m.pricePerHour,
+    }));
+    const locks = [
+      { boxId: fromBox, date: r.date },
+      { boxId, date },
+      ...machines.map((m) => ({ boxId: m.machine, date })),
+    ];
+    const from = { box: fromBox, date: r.date, start: r.start, end: r.end };
+    const to = { box: boxId, date, start, end };
+    const prevPolicy = r.policyFrom?.date
+      ? { date: r.policyFrom.date, start: r.policyFrom.start }
+      : { date: r.date, start: r.start };
+    const earlier = (a, b) => (a.date < b.date || (a.date === b.date && a.start <= b.start) ? a : b);
+    const policyFrom = isAdmin ? r.policyFrom : earlier(prevPolicy, { date, start });
+
+    const moved = await availabilityDao.withBoxDayLocks(locks, async (session) => {
+      const input = await availabilityService.dayInput(boxId, date, { session, settings });
+      input.reservations = input.reservations.filter((x) => String(x._id) !== String(r._id));
+      if (!isSlotFree(input, start, end))
+        throw conflict(`El horario del ${fmtDate(date)} ya no está disponible. Elegí otro.`);
+      await assertMachinesFree(machines, date, start, end, session, r._id);
+      return reservationDao.moveTo(
+        r._id,
+        from,
+        to,
+        { from, to, by: isAdmin ? 'admin' : 'tenant', at: clock() },
+        policyFrom,
+        !isAdmin,
+        session,
+      );
+    });
+    if (!moved) throw conflict('La reserva cambió mientras la movías. Revisala de nuevo.');
+    await reservationDao.populateBox([moved]);
+    const tenant = r.tenant;
+    const before = { ...from, box: r.box };
+    await notifier.notify(tenant, ...reservaCambiadaDeDia(tenant, before, moved, isAdmin));
+    if (!isAdmin) await notifier.notifyAdmins(...reservaCambiadaParaAdmin(tenant, before, moved));
+    await hooks.slotFreed?.(fromBox, r.date);
+    return toDto(moved);
+  }
+
+  return {
+    book,
+    adminBook,
+    reschedule,
+    machinesAvailability,
+    mine,
+    list,
+    getFor,
+    toDto,
+    priceFor,
+    lastBookableDate,
+  };
+}

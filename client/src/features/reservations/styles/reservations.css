@@ -1,0 +1,196 @@
+/* Mis reservas (de demo/css/styles.css: "Mis reservas" y la confirmación de cancelar). */
+.res-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.res-card {
+  display: flex;
+  gap: 16px;
+  padding: 16px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+/* Historial: se atenúa solo la fecha para no bajar el contraste del texto. */
+.res-card.faded .res-date {
+  opacity: 0.6;
+}
+.res-date {
+  flex: none;
+  width: 60px;
+  border-radius: 13px;
+  background: var(--surface-2);
+  border-top: 4px solid var(--box, var(--accent));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 0;
+  align-self: flex-start;
+}
+.res-date span {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.res-date strong {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  line-height: 1.05;
+}
+.res-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.res-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.when {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--accent);
+}
+.res-info h3 {
+  font-size: 1.02rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.hold-note {
+  color: var(--warn);
+  font-weight: 600;
+}
+.paid {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.82rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  margin-top: 2px;
+}
+.paid-bar {
+  display: flex;
+  flex: 1 1 120px;
+  min-width: 120px;
+  max-width: 220px;
+  height: 6px;
+  background: var(--busy);
+  border-radius: 6px;
+  overflow: hidden;
+}
+.paid-bar i {
+  display: block;
+  flex: none;
+  height: 100%;
+  background: var(--accent);
+  border-radius: 6px;
+  animation: grow 0.6s ease-out;
+  transform-origin: left;
+}
+.res-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.refund-box {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.refund-box strong {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+.pay-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  text-align: center;
+  padding: 4px 0;
+}
+.pay-amount {
+  font-family: var(--font-display);
+  font-size: 2.2rem;
+  font-weight: 700;
+  color: var(--accent-strong);
+  font-variant-numeric: tabular-nums;
+}
+
+@container app (max-width: 720px) {
+  .res-card {
+    gap: 12px;
+    padding: 14px;
+  }
+  .res-actions .btn {
+    flex: 1 1 auto;
+    min-height: 44px;
+  }
+}
+
+/* Cambiar de día */
+.move-options {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-height: 50vh;
+  overflow-y: auto;
+  margin-top: 10px;
+}
+.move-day strong {
+  display: block;
+  font-size: 0.9rem;
+  margin-bottom: 6px;
+}
+.move-slots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.move-slot {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1.5px solid var(--line);
+  cursor: pointer;
+  font-size: 0.86rem;
+}
+.move-slot input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.move-slot.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  font-weight: 700;
+}
+.move-slot:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.res-extra {
+  font-size: 0.82rem;
+  color: var(--muted);
+}

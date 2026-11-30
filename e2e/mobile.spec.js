@@ -1,0 +1,92 @@
+/* global document, window -- el código de page.evaluate corre en el navegador */
+import { test, expect, USERS, loginByApi, loginByForm } from './support/fixtures.js';
+import { dialog, openTenantAgenda } from './support/pages.js';
+
+/**
+ * Sin scroll horizontal: ni el documento ni #app (el contenedor que se desplaza en la app logueada)
+ * son más anchos que la ventana. Ojo: en un celular (isMobile), si algo se desborda Chrome agranda
+ * el viewport de layout y window.innerWidth crece hasta el ancho del contenido (la página se ve
+ * alejada), así que scrollWidth <= innerWidth solo no alcanza: también se compara con clientWidth,
+ * que queda en el ancho del dispositivo.
+ */
+async function expectNoHorizontalScroll(page) {
+  const m = await page.evaluate(() => {
+    const app = document.getElementById('app');
+    return {
+      scrollWidth: document.documentElement.scrollWidth,
+      innerWidth: Math.min(window.innerWidth, document.documentElement.clientWidth),
+      appScroll: app?.scrollWidth ?? 0,
+      appClient: app?.clientWidth ?? 0,
+    };
+  });
+  expect(
+    m.scrollWidth,
+    `documento: scrollWidth ${m.scrollWidth} > innerWidth ${m.innerWidth}`,
+  ).toBeLessThanOrEqual(m.innerWidth);
+  expect(m.appScroll, `#app: scrollWidth ${m.appScroll} > clientWidth ${m.appClient}`).toBeLessThanOrEqual(
+    m.appClient,
+  );
+}
+
+test.use({ reducedMotion: 'reduce' }); // la hoja aparece sin la animación de entrada
+
+test('celular: ingresar, agenda sin scroll horizontal y la reserva se abre como hoja', async ({
+  page,
+  freeDay,
+}) => {
+  await page.goto('/ingresar');
+  await expect(page.getByRole('heading', { name: 'Ingresar' })).toBeVisible();
+  await expectNoHorizontalScroll(page);
+
+  await loginByForm(page, USERS.laura);
+  await expect(page.getByRole('heading', { name: 'Reservá tu box' })).toBeVisible();
+
+  await openTenantAgenda(page, freeDay);
+  await expectNoHorizontalScroll(page);
+  // En el celular la navegación es la barra de pestañas de abajo.
+  const tabs = page.getByRole('navigation', { name: 'Secciones' });
+  await expect(tabs).toHaveCount(1);
+  await expect(tabs.getByRole('link', { name: 'Mis reservas' })).toBeVisible();
+
+  await page.getByRole('button', { name: /^Reservar Box 2 de 08:00 a 12:00/ }).tap();
+  const sheet = dialog(page, 'Reservar turno');
+  await expect(sheet).toBeVisible();
+
+  // Hoja: ocupa todo el ancho y queda pegada abajo de la pantalla.
+  const viewport = page.viewportSize();
+  await expect
+    .poll(async () => {
+      const box = await sheet.boundingBox();
+      return box && [Math.round(box.x), Math.round(box.width), Math.round(box.y + box.height)];
+    })
+    .toEqual([0, viewport.width, viewport.height]);
+  await expectNoHorizontalScroll(page);
+
+  // Se cierra con la X.
+  await sheet.getByRole('button', { name: 'Cerrar' }).tap();
+  await expect(sheet).toBeHidden();
+});
+
+test('celular: las pantallas de la administradora no tienen scroll horizontal', async ({ page }) => {
+  await loginByApi(page, USERS.yanina);
+  for (const [path, title] of [
+    ['/admin/agenda', 'Agenda de boxes'],
+    ['/admin/agenda?vista=semana', 'Agenda de boxes'],
+    ['/admin/pagos', 'Pagos'],
+    ['/admin/resumen', null],
+    ['/admin/ajustes', null],
+  ]) {
+    await page.goto(path);
+    const h1 = page.getByRole('heading', { level: 1 });
+    await (title ? expect(h1).toHaveText(title) : expect(h1).toBeVisible());
+    await expect(page.getByRole('status', { name: /^Cargando/ })).toHaveCount(0);
+    await expectNoHorizontalScroll(page);
+  }
+});
+
+test('celular: Inquilinos no tiene scroll horizontal', async ({ page }) => {
+  await loginByApi(page, USERS.yanina);
+  await page.goto('/admin/inquilinos');
+  await expect(page.getByRole('table')).toBeVisible();
+  await expectNoHorizontalScroll(page);
+});

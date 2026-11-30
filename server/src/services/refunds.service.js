@@ -1,0 +1,218 @@
+import { randomUUID } from 'node:crypto';
+import { refundDao } from '../DAO/mongo/catalog-mongo.dao.js';
+import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
+import { userDao } from '../DAO/mongo/user-mongo.dao.js';
+import { badRequest, conflict, notFound } from '../handlers/errors/custom-error.js';
+import * as T from '../utils/mail-templates.util.js';
+
+const MIN = 60 * 1000;
+const LOCK_MS = 90 * 1000; // una vuelta por vez: si se corta, a los 90 segundos la toma otra
+const WEEK_MS = 7 * 24 * 60 * MIN;
+const isSimulated = (paymentId) => String(paymentId ?? '').startsWith('sim-');
+
+/**
+ * Devoluciones. Las de lo pagado por Mercado Pago las hace el sistema con la API de Mercado Pago,
+ * con la misma cuenta con la que se cobró y una clave fija por devolución (repetirla no devuelve dos
+ * veces). Si Mercado Pago no puede (por ejemplo, la cuenta no tiene saldo), se reintenta a los 10
+ * minutos las primeras veces y después cada 6 horas, y se avisa a la administración. Lo pagado por
+ * efectivo (lo registró la administradora) queda para que ella lo devuelva y lo marque.
+ */
+export function createRefundsService({ logger, notifier, clock, mpGateway }) {
+  /**
+   * Arma las devoluciones de una cancelación: primero contra los pagos de Mercado Pago (del más
+   * nuevo al más viejo, sin pasarse de lo cobrado en cada uno) y el resto, a mano.
+   */
+  async function planForCancellation(r, amount) {
+    if (!(amount > 0)) return [];
+    const already = await refundDao.findForReservation(r._id);
+    const usedByPayment = new Map();
+    for (const x of already) {
+      if (x.mpPaymentId && x.status !== 'fallida') {
+        usedByPayment.set(x.mpPaymentId, (usedByPayment.get(x.mpPaymentId) ?? 0) + x.amount);
+      }
+    }
+    const mpPayments = (r.payments ?? [])
+      .filter((p) => p.method === 'mp' && p.status === 'aprobado' && p.mpPaymentId)
+      .sort((a, b) => new Date(b.at) - new Date(a.at));
+    const tenantId = r.tenant?._id ?? r.tenant;
+    const plan = [];
+    let left = amount;
+    for (const p of mpPayments) {
+      if (left <= 0) break;
+      const room = p.amount - (usedByPayment.get(p.mpPaymentId) ?? 0);
+      const part = Math.min(left, room);
+      if (part <= 0) continue;
+      plan.push({
+        reservation: r._id,
+        tenant: tenantId,
+        amount: part,
+        reason: 'cancelacion',
+        method: 'mp',
+        mpPaymentId: p.mpPaymentId,
+        mpAccount: p.mpAccount ?? null,
+        idempotencyKey: randomUUID(),
+      });
+      left -= part;
+    }
+    if (left > 0) {
+      plan.push({
+        reservation: r._id,
+        tenant: tenantId,
+        amount: left,
+        reason: 'cancelacion',
+        method: 'manual',
+        idempotencyKey: randomUUID(),
+      });
+    }
+    const created = await refundDao.createMany(plan);
+    // Intento inmediato (si falla, queda para el trabajo que reintenta).
+    for (const x of created.filter((c) => c.method === 'mp')) await processOne(x._id).catch(() => {});
+    return created;
+  }
+
+  /** Un pago que no correspondía (repetido, tardío con el turno tomado…): se devuelve entero. */
+  async function surplus({ payment, tenantId, mpAccount, why }) {
+    const paymentId = String(payment.id);
+    if (await refundDao.existsSurplus(paymentId)) return null;
+    const [created] = await refundDao.createMany([
+      {
+        tenant: tenantId,
+        amount: Number(payment.transaction_amount),
+        reason: 'sobrante',
+        method: 'mp',
+        mpPaymentId: paymentId,
+        mpAccount: mpAccount ?? null,
+        idempotencyKey: randomUUID(),
+      },
+    ]);
+    const tenant = await userDao.findById(tenantId);
+    if (tenant) await notifier.notify(tenant, ...T.pagoSobrante(tenant, created.amount, why));
+    await processOne(created._id).catch(() => {});
+    return created;
+  }
+
+  /** Si todas las devoluciones de la reserva salieron, queda marcada como devuelta. */
+  async function closeReservationIfDone(reservationId) {
+    if (!reservationId) return;
+    if ((await refundDao.findOpenForReservation(reservationId)).length) return;
+    await reservationDao.markRefunded(reservationId);
+  }
+
+  /** Hace una devolución automática ya tomada. */
+  async function execute(refund) {
+    const tenant = await userDao.findById(refund.tenant);
+    try {
+      let mpRefundId = null;
+      if (!isSimulated(refund.mpPaymentId)) {
+        const mp = await mpGateway.client();
+        if (!mp) throw new Error('No hay una cuenta de Mercado Pago conectada');
+        if (refund.mpAccount && mp.accountId && refund.mpAccount !== mp.accountId) {
+          throw new Error(
+            'El pago se cobró con otra cuenta de Mercado Pago: hacé la devolución desde esa cuenta',
+          );
+        }
+        const res = await mp.refundPayment(refund.mpPaymentId, refund.amount, refund.idempotencyKey);
+        mpRefundId = res?.id ?? null;
+      }
+      const done = await refundDao.markDone(refund._id, { mpRefundId, doneAt: clock(), doneBy: 'sistema' });
+      if (tenant)
+        await notifier.notify(
+          tenant,
+          ...T.devolucionMpHecha(
+            tenant,
+            refund.amount,
+            refund.reason === 'sobrante' ? 'un pago que no correspondía' : 'por la reserva cancelada',
+          ),
+        );
+      await closeReservationIfDone(refund.reservation);
+      return done;
+    } catch (err) {
+      const attempts = refund.attempts ?? 1;
+      const wait = attempts <= 3 ? 10 * MIN : 6 * 60 * MIN;
+      const lastError = String(
+        err?.message ?? err?.cause?.[0]?.description ?? 'Mercado Pago no respondió',
+      ).slice(0, 200);
+      logger.warn(
+        { refundId: String(refund._id), attempts, lastError },
+        'No se pudo hacer una devolución de Mercado Pago',
+      );
+      return refundDao.markFailed(refund._id, {
+        lastError,
+        nextAttemptAt: new Date(clock().getTime() + wait),
+      });
+    }
+  }
+
+  async function processOne(id) {
+    const claimed = await refundDao.claimOne(id, clock(), LOCK_MS);
+    return claimed ? execute(claimed) : null;
+  }
+
+  /** Trabajo periódico: hace las devoluciones pendientes y avisa (una vez por semana) las trabadas. */
+  async function processDue({ max = 20 } = {}) {
+    let done = 0;
+    for (let i = 0; i < max; i++) {
+      const claimed = await refundDao.claimDue(clock(), LOCK_MS);
+      if (!claimed) break;
+      const r = await execute(claimed);
+      if (r?.status === 'hecha') done++;
+    }
+    const stuck = (await refundDao.findOpen()).filter(
+      (r) =>
+        r.method === 'mp' &&
+        r.status === 'fallida' &&
+        (!r.adminNotifiedAt || clock() - r.adminNotifiedAt > WEEK_MS),
+    );
+    if (stuck.length) {
+      await notifier.notifyAdmins(...T.devolucionTrabadaParaAdmin(stuck));
+      for (const r of stuck) await refundDao.markNotified(r._id, clock());
+    }
+    return done;
+  }
+
+  /** Pagos → "Intentar ahora". */
+  async function retryNow(id) {
+    const refund = await refundDao.findById(id);
+    if (!refund) throw notFound('No encontramos esa devolución.');
+    if (refund.method !== 'mp' || refund.status === 'hecha')
+      throw badRequest('Esa devolución no se hace por Mercado Pago.');
+    const result = await processOne(id);
+    if (!result)
+      throw conflict('El sistema la está intentando en este momento. Probá de nuevo en un par de minutos.');
+    return result;
+  }
+
+  /** Pagos → "Ya la devolví" (manual) o "Ya la devolví yo" (una automática que no salió). */
+  async function markDone(id) {
+    const refund = await refundDao.findById(id);
+    if (!refund) throw notFound('No encontramos esa devolución.');
+    if (refund.status === 'hecha') return refund;
+    if (refund.method === 'mp' && refund.status !== 'fallida') {
+      throw badRequest('Esa devolución la está haciendo el sistema por Mercado Pago.');
+    }
+    const done = await refundDao.markDone(id, { doneAt: clock(), doneBy: 'admin' });
+    const tenant = await userDao.findById(refund.tenant);
+    if (tenant)
+      await notifier.notify(
+        tenant,
+        ...T.devolucionMpHecha(tenant, refund.amount, '').map((x, i) =>
+          i === 1 ? x.replace(' por Mercado Pago', '') : x,
+        ),
+      );
+    await closeReservationIfDone(refund.reservation);
+    return done;
+  }
+
+  /** Las devoluciones de una reserva cancelada que la administradora marca juntas (compatibilidad). */
+  async function markReservationDone(reservationId) {
+    for (const r of await refundDao.findOpenForReservation(reservationId)) {
+      if (r.method === 'manual' || r.status === 'fallida')
+        await refundDao.markDone(r._id, { doneAt: clock(), doneBy: 'admin' });
+    }
+    await closeReservationIfDone(reservationId);
+  }
+
+  const listOpen = () => refundDao.findOpen();
+
+  return { planForCancellation, surplus, processDue, retryNow, markDone, markReservationDone, listOpen };
+}

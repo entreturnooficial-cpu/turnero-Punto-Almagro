@@ -1,0 +1,150 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router';
+import { Icon } from '../../../shared/ui/Icon.jsx';
+import { ErrorState, PageLoader } from '../../../shared/ui/feedback.jsx';
+import { useToast } from '../../../shared/ui/useToast.js';
+import { fmtDateShort, money, shortRange } from '../../../shared/utils/format.js';
+import { ReservationDetailDialog } from '../../reservations/index.js';
+import { useSendReminders, useStats } from '../hooks/useStats.js';
+import { useTitle } from '../../../shared/hooks/useTitle.js';
+
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+function Kpi({ label, value, sub, to }) {
+  const navigate = useNavigate();
+  const inner = (
+    <>
+      <span>{label}</span>
+      <strong>{value}</strong>
+      {sub && <small>{sub}</small>}
+    </>
+  );
+  return to ? (
+    <button type="button" className="kpi" onClick={() => navigate(to)}>
+      {inner}
+    </button>
+  ) : (
+    <div className="kpi">{inner}</div>
+  );
+}
+
+/** Resumen del mes: ingresos, reservas, ocupación, pendientes, ingresos por box y próximos 7 días. */
+export function SummaryPage() {
+  useTitle('Resumen');
+  const stats = useStats();
+  const reminders = useSendReminders();
+  const toast = useToast();
+  const [detail, setDetail] = useState(null);
+  const navigate = useNavigate();
+  const st = stats.data;
+
+  const send = () =>
+    reminders.mutate(undefined, {
+      onSuccess: (n) =>
+        n
+          ? toast(n === 1 ? 'Se envió 1 recordatorio.' : `Se enviaron ${n} recordatorios.`)
+          : toast('No hay recordatorios para mandar: mañana no hay turnos confirmados o ya se avisaron.', {
+              kind: 'info',
+            }),
+      onError: (err) => toast(err.message, { kind: 'error' }),
+    });
+
+  const max = Math.max(1, ...(st?.byBox ?? []).map((x) => x.income));
+
+  return (
+    <>
+      <section className="page-head">
+        <div>
+          <h1>Resumen</h1>
+          {st && <p className="muted">Cómo viene {st.monthLabel}.</p>}
+        </div>
+        <div className="head-actions">
+          <button type="button" className="btn btn-ghost" onClick={() => navigate('/admin/facturacion')}>
+            <Icon name="list" size={18} />
+            Facturación
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={send} disabled={reminders.isPending}>
+            {reminders.isPending ? (
+              <span className="spinner" aria-hidden="true" />
+            ) : (
+              <Icon name="bell" size={18} />
+            )}
+            Enviar recordatorios de mañana
+          </button>
+        </div>
+      </section>
+
+      {stats.isPending && <PageLoader />}
+      {stats.error && <ErrorState error={stats.error} onRetry={stats.refetch} />}
+      {st && (
+        <>
+          <div className="kpis">
+            <Kpi
+              label={`Ingresos de ${st.monthLabel}`}
+              value={money(st.income)}
+              sub="Pagos confirmados, sin devoluciones"
+            />
+            <Kpi label="Reservas del mes" value={st.count} />
+            <Kpi
+              label="Saldos por cobrar"
+              value={money(st.debtTotal ?? 0)}
+              sub={
+                st.overdueDebt ? `${money(st.overdueDebt)} de turnos que ya pasaron` : 'De turnos confirmados'
+              }
+              to="/admin/inquilinos"
+            />
+            <Kpi
+              label="Ocupación de esta semana"
+              value={`${st.occupancy}%`}
+              sub="Horas reservadas sobre horas ofrecidas"
+              to="/admin/agenda?vista=semana"
+            />
+            <Kpi
+              label="Solicitudes nuevas"
+              value={st.pendingUsers.length}
+              sub={plural(st.pendingUsers.length, 'profesional esperando', 'profesionales esperando')}
+              to={st.pendingUsers.length ? '/admin/inquilinos' : undefined}
+            />
+          </div>
+          <div className="two-col">
+            <article className="panel">
+              <h2 className="card-title">Ingresos por box</h2>
+              {st.byBox.map((x, i) => (
+                <div key={x.box.id} className="bar-row" style={{ '--box': `var(--box${(i % 3) + 1})` }}>
+                  <span>
+                    <i className="box-dot" />
+                    {x.box.name}
+                  </span>
+                  <div className="bar" role="img" aria-label={`${x.box.name}: ${money(x.income)}`}>
+                    <i style={{ width: `${Math.round((x.income / max) * 100)}%` }} />
+                  </div>
+                  <strong>{money(x.income)}</strong>
+                </div>
+              ))}
+            </article>
+            <article className="panel">
+              <h2 className="card-title">Próximos 7 días</h2>
+              {st.next.length ? (
+                <ul className="next-list">
+                  {st.next.map((r) => (
+                    <li key={r.id}>
+                      <button type="button" className="link-btn plain" onClick={() => setDetail(r.id)}>
+                        {fmtDateShort(r.date)} · {shortRange(r.start, r.end)}
+                      </button>
+                      <span>
+                        {r.box?.name} · {r.tenant?.name}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="muted">No hay reservas en los próximos días.</p>
+              )}
+            </article>
+          </div>
+        </>
+      )}
+      {detail && <ReservationDetailDialog id={detail} onClose={() => setDetail(null)} />}
+    </>
+  );
+}

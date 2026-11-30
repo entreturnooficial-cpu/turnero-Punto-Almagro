@@ -1,0 +1,52 @@
+import { z } from 'zod';
+import { objectId, isoDate, minute, endAfterStart } from './common.validation.js';
+import { RESERVATION_STATUS, PAY_TYPES, MAX_WEEKS } from '../utils/constants/reservation.constants.js';
+
+export const bookBody = z
+  .object({
+    boxId: objectId,
+    dates: z
+      .array(isoDate, { error: 'Elegí al menos una fecha.' })
+      .min(1, 'Elegí al menos una fecha.')
+      .max(MAX_WEEKS, `Podés reservar hasta ${MAX_WEEKS} fechas juntas.`)
+      .refine((d) => new Set(d).size === d.length, 'Hay fechas repetidas.'),
+    start: minute,
+    end: minute,
+    payType: z.enum(PAY_TYPES, { error: 'Elegí si pagás la seña o el total.' }),
+    // Solo Mercado Pago (se acepta el campo por compatibilidad).
+    method: z.literal('mp', { error: 'Las reservas se pagan por Mercado Pago.' }).default('mp'),
+    acceptTerms: z.literal(true, { error: 'Tenés que aceptar los términos y condiciones para reservar.' }),
+    termsVersion: z.number().int().min(1),
+    service: z.string().trim().max(120, 'Contá en pocas palabras qué vas a hacer.').optional(),
+    machineIds: z.array(objectId).max(10).optional(),
+  })
+  .strict()
+  .refine((b) => b.end > b.start, endAfterStart);
+
+export const adminBookBody = z
+  .object({
+    tenantId: objectId,
+    boxId: objectId,
+    date: isoDate,
+    start: minute,
+    end: minute,
+    charge: z.enum(['total', 'sena', 'nada'], { error: 'Indicá si cobraste el total, la seña o nada.' }),
+    // Lo que cobró la administradora en persona.
+    method: z.literal('efectivo').default('efectivo'),
+    service: z.string().trim().max(120).optional(),
+  })
+  .strict()
+  .refine((b) => b.end > b.start, endAfterStart);
+
+export const rescheduleBody = z
+  .object({ boxId: objectId, date: isoDate, start: minute, end: minute })
+  .strict()
+  .refine((b) => b.end > b.start, endAfterStart);
+
+export const listBookingsQuery = z.object({
+  status: z.enum(RESERVATION_STATUS).optional(),
+  boxId: objectId.optional(),
+  tenantId: objectId.optional(),
+  from: isoDate.optional(),
+  to: isoDate.optional(),
+});

@@ -1,0 +1,376 @@
+import crypto from 'node:crypto';
+import forge from 'node-forge';
+import {
+  CONCEPTO,
+  CONDICION_IVA,
+  DOC,
+  ErrorArca,
+  TIPO,
+  emitirComprobante,
+  estadoServidores,
+  firmarTRA,
+  obtenerTicket,
+  puntosVenta,
+  ticketVigente,
+  ultimoAutorizado,
+} from '../adapters/arca.adapter.js';
+import { invoiceDao } from '../DAO/mongo/invoice-mongo.dao.js';
+import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
+import { AppError, badRequest } from '../handlers/errors/custom-error.js';
+import { localNow, monthName } from '../utils/time.util.js';
+import { isValidCuit } from '../utils/cuit.util.js';
+import * as T from '../utils/mail-templates.util.js';
+
+const LOCK_SECONDS = 300;
+const TICKET_LOCK_SECONDS = 60;
+const IVA_CODE = {
+  monotributo: CONDICION_IVA.monotributo,
+  responsable_inscripto: CONDICION_IVA.responsableInscripto,
+  exento: CONDICION_IVA.exento,
+  consumidor_final: CONDICION_IVA.consumidorFinal,
+};
+const messageOf = (e) => (e instanceof Error ? e.message : String(e));
+const notesText = (list) => list.map((a) => `${a.codigo}: ${a.mensaje}`).join(' | ');
+const fingerprintOf = (c) => crypto.createHash('sha256').update(JSON.stringify(c)).digest('hex');
+const lastDayOf = (period) => {
+  const [y, m] = period.split('-').map(Number);
+  return `${period}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
+};
+
+/**
+ * Un certificado o una clave guardados como variable de entorno pueden llegar con los saltos de
+ * línea perdidos, con "\n" escritos, o enteros en base64. Esto los deja como PEM de nuevo.
+ */
+export function normalizePem(value) {
+  let v = String(value ?? '')
+    .trim()
+    .replace(/\\n/g, '\n');
+  if (!v.includes('-----BEGIN')) {
+    const decoded = Buffer.from(v.replace(/\s+/g, ''), 'base64').toString('utf8');
+    if (decoded.includes('-----BEGIN')) v = decoded;
+  }
+  const m = /-----BEGIN ([A-Z0-9 ]+)-----([\s\S]*?)-----END \1-----/.exec(v);
+  if (!m) throw new ErrorArca('certificado_invalido', 'No se pudo leer el certificado o la clave de ARCA');
+  const lines = m[2].replace(/\s+/g, '').match(/.{1,64}/g) ?? [];
+  return `-----BEGIN ${m[1]}-----\n${lines.join('\n')}\n-----END ${m[1]}-----\n`;
+}
+
+/**
+ * Facturación con ARCA (ex AFIP): "Facturar todo el mes" emite una Factura C por profesional con
+ * todas sus reservas confirmadas del mes, y "Probar la conexión con ARCA". Portado del sistema de
+ * Entreturno (supabase/functions/_compartido/facturar.ts) a esta base:
+ *  - solo meses terminados; a quien le falta la CUIT o la condición frente al IVA no se le factura;
+ *  - el número se anota antes de mandarlo y una factura "incierta" se concilia en la corrida siguiente;
+ *  - si alguna sigue en duda, no se emite ninguna otra en esa corrida;
+ *  - un candado por numeración y el ticket de acceso se pide de a uno y se reusa.
+ * El modo (ARCA_MODE) se cambia solo desde las variables del servidor: apagado, prueba o real.
+ *
+ * deps.arca (tests): { fetchFn, firmar(ambiente, tra) }.
+ */
+export function createInvoicesService({ env, logger, notifier, clock, settingsService, arca = {} }) {
+  const mode = env.ARCA_MODE ?? 'apagado';
+  const fetchFn = arca.fetchFn ?? fetch;
+
+  function firmar(ambiente, tra) {
+    if (arca.firmar) return arca.firmar(ambiente, tra);
+    const cert = ambiente === 'real' ? env.ARCA_CERT : env.ARCA_TEST_CERT;
+    const key = ambiente === 'real' ? env.ARCA_KEY : env.ARCA_TEST_KEY;
+    if (!cert || !key) throw new ErrorArca('falta_configurar', 'Falta el certificado de ARCA en el servidor');
+    return firmarTRA(forge, tra, normalizePem(cert), normalizePem(key), clock());
+  }
+
+  async function emitter() {
+    if (mode === 'prueba')
+      return { cuit: env.ARCA_TEST_CUIT ?? '', pointOfSale: Number(env.ARCA_TEST_POINT_OF_SALE ?? 1) };
+    const s = await settingsService.get();
+    return { cuit: s.billing?.cuit ?? '', pointOfSale: s.billing?.pointOfSale ?? null };
+  }
+
+  async function ticketFor(ambiente, owner) {
+    const read = () => invoiceDao.getTicket(ambiente);
+    const saved = await read();
+    if (ticketVigente(saved)) return saved;
+    const key = `arca-ticket:${ambiente}`;
+    for (let i = 1; ; i++) {
+      if (await invoiceDao.lock(key, owner, TICKET_LOCK_SECONDS, clock())) break;
+      if (i >= 10)
+        throw new ErrorArca(
+          'ocupado',
+          'Otra corrida está pidiendo el acceso a ARCA: probá de nuevo en un minuto',
+        );
+      await new Promise((r) => setTimeout(r, 1000));
+      const other = await read();
+      if (ticketVigente(other)) return other;
+    }
+    try {
+      return await obtenerTicket({
+        ambiente,
+        leer: read,
+        guardar: (t) => invoiceDao.saveTicket(ambiente, t),
+        firmar: (tra) => firmar(ambiente, tra),
+        fetchFn,
+      });
+    } finally {
+      await invoiceDao.unlock(key, owner).catch(() => {});
+    }
+  }
+
+  function assertPeriod(period) {
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw badRequest('Elegí un mes válido.');
+    if (period >= localNow(clock()).date.slice(0, 7)) {
+      throw badRequest('El mes todavía no terminó: se factura desde el primer día del mes siguiente.');
+    }
+  }
+
+  /** Qué hay para facturar en un mes, por profesional, y cómo está cada factura. */
+  async function overview(period) {
+    assertPeriod(period);
+    const ambiente = mode === 'apagado' ? null : mode;
+    const [reservations, invoices] = await Promise.all([
+      reservationDao.findConfirmedInMonth(period),
+      ambiente ? invoiceDao.findForPeriod(period, ambiente) : [],
+    ]);
+    const byTenant = new Map();
+    for (const r of reservations) {
+      const id = String(r.tenant._id);
+      const row = byTenant.get(id) ?? { tenant: r.tenant, amount: 0, hours: 0, reservations: [] };
+      row.amount += r.total;
+      row.hours += (r.end - r.start) / 60;
+      row.reservations.push(r._id);
+      byTenant.set(id, row);
+    }
+    const invByTenant = new Map(invoices.map((i) => [String(i.tenant._id ?? i.tenant), i]));
+    const rows = [...byTenant.values()].map((row) => {
+      const inv = invByTenant.get(String(row.tenant._id));
+      const missing = [
+        !isValidCuit(row.tenant.cuit) && 'CUIT',
+        !IVA_CODE[row.tenant.ivaCondition] && 'condición frente al IVA',
+      ]
+        .filter(Boolean)
+        .join(' y ');
+      return {
+        tenant: {
+          id: String(row.tenant._id),
+          name: row.tenant.name,
+          cuit: row.tenant.cuit,
+          ivaCondition: row.tenant.ivaCondition,
+        },
+        amount: row.amount,
+        hours: row.hours,
+        reservations: row.reservations,
+        missing: missing || null,
+        invoice: inv ? inv.toJSON() : null,
+        changed: Boolean(inv && inv.status === 'emitida' && inv.amount !== row.amount),
+      };
+    });
+    return { mode, period, rows };
+  }
+
+  /** "Facturar todo el mes". Lo que no se pudo queda para la próxima corrida. */
+  async function runMonth(period) {
+    if (mode === 'apagado') {
+      throw new AppError(
+        409,
+        'ARCA_APAGADO',
+        'La facturación con ARCA todavía no está prendida en el servidor.',
+      );
+    }
+    const ambiente = mode;
+    const { rows } = await overview(period);
+    const from = await emitter();
+    const summary = {
+      ambiente,
+      period,
+      emitidas: [],
+      rechazadas: [],
+      inciertas: [],
+      revisar: [],
+      faltan: [],
+      sinIntentar: [],
+    };
+    if (!isValidCuit(from.cuit) || !from.pointOfSale) {
+      summary.error = {
+        codigo: 'faltan_datos_facturacion',
+        mensaje: 'Faltan la CUIT o el punto de venta del consultorio (Ajustes → Facturación).',
+      };
+      return summary;
+    }
+    const today = localNow(clock()).date;
+    const queue = [];
+    for (const row of rows) {
+      if (row.missing) {
+        summary.faltan.push({ tenantId: row.tenant.id, name: row.tenant.name, missing: row.missing });
+        continue;
+      }
+      const inv = row.invoice;
+      if (inv?.status === 'emitida') continue;
+      if (inv?.status === 'revisar') {
+        summary.revisar.push({ tenantId: row.tenant.id, name: row.tenant.name });
+        continue;
+      }
+      if (inv?.status === 'incierta') {
+        queue.push({ doc: await invoiceDao.findOne(row.tenant.id, period, ambiente), row, pending: true });
+        continue;
+      }
+      const comprobante = {
+        tipo: TIPO.factura.C,
+        docTipo: DOC.cuit,
+        docNro: row.tenant.cuit,
+        condicionIva: IVA_CODE[row.tenant.ivaCondition],
+        total: row.amount,
+        fecha: today,
+        servicioDesde: `${period}-01`,
+        servicioHasta: lastDayOf(period),
+        vencePago: today,
+      };
+      const data = {
+        amount: row.amount,
+        hours: row.hours,
+        reservations: row.reservations,
+        comprobante,
+        fingerprint: fingerprintOf(comprobante),
+      };
+      const doc =
+        (inv && (await invoiceDao.prepare(row.tenant.id, period, ambiente, data))) ||
+        (await invoiceDao.create({
+          tenant: row.tenant.id,
+          period,
+          env: ambiente,
+          status: 'pendiente',
+          ...data,
+        }));
+      if (doc) queue.push({ doc, row, pending: false });
+    }
+    // Las "inciertas" primero: si alguna sigue en duda, no se emite ninguna otra.
+    queue.sort((a, b) => Number(b.pending) - Number(a.pending));
+    if (!queue.length) return summary;
+
+    const owner = crypto.randomUUID();
+    const held = new Set();
+    const take = async (cuit, pv) => {
+      const key = `arca:${ambiente}:${cuit}:${pv}:${TIPO.factura.C}`;
+      if (!(await invoiceDao.lock(key, owner, LOCK_SECONDS, clock()))) {
+        throw new ErrorArca('ocupado', 'Ya se está facturando: probá de nuevo en un par de minutos');
+      }
+      held.add(key);
+    };
+    try {
+      await take(from.cuit, from.pointOfSale);
+      const ticket = await ticketFor(ambiente, owner);
+      for (let i = 0; i < queue.length; i++) {
+        const { doc, row } = queue[i];
+        const cuit = doc.emitterCuit ?? from.cuit;
+        const pv = doc.pointOfSale ?? from.pointOfSale;
+        await take(cuit, pv);
+        try {
+          const r = await emitirComprobante({
+            ambiente,
+            cred: { token: ticket.token, sign: ticket.sign, cuit },
+            comprobante: { ...doc.comprobante, puntoVenta: pv, concepto: CONCEPTO.servicios },
+            antesDeEnviar: async (number) => {
+              const ok = await invoiceDao.reserveNumber(doc._id, {
+                fingerprint: doc.fingerprint,
+                number,
+                emitterCuit: cuit,
+                pointOfSale: pv,
+                owner,
+                at: clock(),
+              });
+              if (!ok) throw new Error('factura_cambio');
+            },
+            pendiente:
+              doc.status === 'incierta' && doc.number ? { numero: doc.number, desde: doc.numberAt } : null,
+            fetchFn,
+            ahora: clock(),
+          });
+          const notes = [...r.errores, ...r.observaciones];
+          if (r.resultado === 'A') {
+            const done = await invoiceDao.setResult(doc._id, {
+              status: 'emitida',
+              number: r.numero,
+              cae: r.cae,
+              caeDue: r.caeVence,
+              notes,
+            });
+            summary.emitidas.push({ tenantId: row.tenant.id, number: r.numero, cae: r.cae });
+            if (ambiente === 'real' && done?.tenant) {
+              const [y, m] = period.split('-').map(Number);
+              await notifier.notify(
+                done.tenant,
+                ...T.facturaEmitida(done.tenant, {
+                  periodLabel: `${monthName(m - 1)} de ${y}`,
+                  pointOfSale: pv,
+                  number: r.numero,
+                  amount: done.amount,
+                  cae: r.cae,
+                  caeDue: r.caeVence,
+                }),
+              );
+            }
+          } else {
+            await invoiceDao.setResult(doc._id, { status: 'rechazada', notes });
+            summary.rechazadas.push({
+              tenantId: row.tenant.id,
+              motivo: notesText(notes) || 'ARCA la rechazó sin decir por qué',
+            });
+          }
+        } catch (e) {
+          if (e instanceof ErrorArca && e.codigo === 'incierto') {
+            summary.inciertas.push({ tenantId: row.tenant.id, number: e.numero });
+            for (const q of queue.slice(i + 1))
+              summary.sinIntentar.push({
+                tenantId: q.row.tenant.id,
+                motivo: 'Hay una factura en duda: primero se concilia',
+              });
+            break;
+          }
+          if (e instanceof ErrorArca && e.codigo === 'pendiente_no_coincide') {
+            await invoiceDao.setResult(doc._id, {
+              status: 'revisar',
+              notes: [{ codigo: 0, mensaje: e.message }],
+            });
+            summary.revisar.push({ tenantId: row.tenant.id, name: row.tenant.name });
+            continue;
+          }
+          if (messageOf(e) === 'factura_cambio') {
+            summary.sinIntentar.push({
+              tenantId: row.tenant.id,
+              motivo: 'Cambió mientras se facturaba: volvé a facturar',
+            });
+            continue;
+          }
+          throw e;
+        }
+      }
+    } catch (e) {
+      logger.error({ code: e?.codigo, msg: messageOf(e) }, 'Falló la facturación con ARCA');
+      summary.error = { codigo: e instanceof ErrorArca ? e.codigo : 'falla', mensaje: messageOf(e) };
+    } finally {
+      for (const key of held) await invoiceDao.unlock(key, owner).catch(() => {});
+    }
+    return summary;
+  }
+
+  /** "Probar la conexión con ARCA": servidores, ticket, puntos de venta y último número. No emite nada. */
+  async function testConnection() {
+    if (mode === 'apagado') return { mode };
+    const ambiente = mode;
+    const from = await emitter();
+    const out = { mode, pointOfSale: from.pointOfSale };
+    try {
+      out.servers = await estadoServidores(ambiente, fetchFn);
+      const ticket = await ticketFor(ambiente, crypto.randomUUID());
+      out.ticketExpires = ticket.vence;
+      const cred = { token: ticket.token, sign: ticket.sign, cuit: from.cuit };
+      out.pointsOfSale = (await puntosVenta(ambiente, cred, fetchFn)).map((p) => p.numero);
+      out.lastNumber = await ultimoAutorizado(ambiente, cred, from.pointOfSale, TIPO.factura.C, fetchFn);
+      out.ok = true;
+    } catch (e) {
+      out.ok = false;
+      out.error = { codigo: e instanceof ErrorArca ? e.codigo : 'falla', mensaje: messageOf(e) };
+    }
+    return out;
+  }
+
+  return { overview, runMonth, testConnection, mode: () => mode };
+}

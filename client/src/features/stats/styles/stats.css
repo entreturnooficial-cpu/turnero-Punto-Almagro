@@ -1,0 +1,97 @@
+/* Resumen (de demo/css/styles.css: "Resumen"). */
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.kpi {
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  text-align: left;
+  color: var(--ink);
+  animation: pop 0.3s ease-out backwards;
+}
+button.kpi {
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    transform 0.12s;
+}
+button.kpi:hover {
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}
+.kpi span {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-weight: 600;
+}
+.kpi strong {
+  font-family: var(--font-display);
+  font-size: 1.9rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.kpi small {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+.kpis > :first-child {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.kpis > :first-child span,
+.kpis > :first-child small,
+.kpis > :first-child strong {
+  color: var(--accent-ink);
+}
+.bar-row {
+  display: grid;
+  grid-template-columns: 80px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  font-size: 0.9rem;
+}
+.bar-row span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  min-width: 0;
+}
+.bar {
+  height: 12px;
+  background: var(--busy);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  background: var(--box);
+  border-radius: 999px;
+  animation: grow 0.7s ease-out;
+  transform-origin: left;
+}
+.bar-row strong {
+  font-variant-numeric: tabular-nums;
+}
+
+@container app (max-width: 960px) {
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container app (max-width: 420px) {
+  .kpi strong {
+    font-size: 1.45rem;
+  }
+}

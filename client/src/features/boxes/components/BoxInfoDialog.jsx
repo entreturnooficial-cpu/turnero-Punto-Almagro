@@ -1,0 +1,53 @@
+import { Modal } from '../../../shared/ui/Modal.jsx';
+import { api } from '../../../shared/api/client.js';
+import { minToStr, money } from '../../../shared/utils/format.js';
+
+/** Qué tiene un box y cuánto sale el turno. */
+/** `pricePerHour`: el de la categoría de quien mira (si no, el general). */
+export function BoxInfoDialog({ box, style, settings, pricePerHour, onClose }) {
+  const price = pricePerHour ?? settings?.pricePerHour;
+  return (
+    <Modal
+      open={Boolean(box)}
+      onClose={onClose}
+      title={
+        <>
+          <i className="box-dot" style={style} />
+          {box?.name}
+        </>
+      }
+      footer={
+        <button type="button" className="btn btn-primary" onClick={onClose}>
+          Listo
+        </button>
+      }
+    >
+      {box && (
+        <>
+          {box.hasPhoto && (
+            <img
+              className="info-photo"
+              src={api.url(`/catalog/boxes/${box.id}/photo`)}
+              alt={`Foto de ${box.name}`}
+            />
+          )}
+          {box.desc && <p className="lead">{box.desc}</p>}
+          {settings && (
+            <dl className="details">
+              <dt>Turno</dt>
+              <dd>
+                {settings.slotHours} horas · {money(price * settings.slotHours)}
+              </dd>
+              <dt>Valor hora</dt>
+              <dd>{money(price)}</dd>
+              <dt>Horario</dt>
+              <dd>
+                {minToStr(settings.openMin)} a {minToStr(settings.closeMin)} h
+              </dd>
+            </dl>
+          )}
+        </>
+      )}
+    </Modal>
+  );
+}

@@ -1,0 +1,20 @@
+import { api } from '../../../shared/api/client.js';
+
+export const reservationsApi = {
+  mine: () => api.get('/bookings/mine').then((r) => r.reservations),
+  refundPreview: (id) => api.get(`/bookings/${id}/refund-preview`),
+  cancel: (id) => api.post(`/bookings/${id}/cancel`),
+};
+
+/** Lo que hace la administradora con una reserva. */
+export const adminReservationsApi = {
+  get: (id) => api.get(`/bookings/${id}`).then((r) => r.reservation),
+  list: (filters) => api.get('/bookings', { query: filters }).then((r) => r.reservations),
+  registerBalance: (id, method) => api.post(`/bookings/${id}/balance`, { method }),
+  markRefunded: (id) => api.post(`/bookings/${id}/refunded`),
+  reschedule: (id, to) => api.post(`/bookings/${id}/reschedule`, to).then((r) => r.reservation),
+  termsText: (version) => api.get(`/settings/terms/${version}`),
+  refunds: () => api.get('/refunds').then((r) => r.refunds),
+  retryRefund: (id) => api.post(`/refunds/${id}/retry`),
+  refundDone: (id) => api.post(`/refunds/${id}/done`),
+};

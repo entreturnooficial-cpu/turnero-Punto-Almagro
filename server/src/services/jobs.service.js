@@ -1,0 +1,67 @@
+import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
+import { addDays } from '../utils/time.util.js';
+import * as T from '../utils/mail-templates.util.js';
+
+/**
+ * Tareas automáticas. Cada una es idempotente: se puede correr de nuevo sin repetir avisos.
+ * jobs/index.js las programa con node-cron; los tests las llaman directo.
+ */
+export function createJobsService({
+  availabilityService,
+  mpAccountService,
+  refundsService,
+  backupService,
+  notifier,
+  hooks,
+  logger,
+  clock,
+}) {
+  /** Reservas no pagadas a tiempo → vencida, y se avisa a la lista de espera (RN10). */
+  async function expireHolds() {
+    const expired = await reservationDao.findExpiredHolds(clock());
+    let count = 0;
+    for (const r of expired) {
+      if (!(await reservationDao.expire(r._id, clock()))) continue;
+      count++;
+      await hooks.slotFreed?.(r.box, r.date);
+    }
+    if (count) logger.info({ count }, 'Reservas vencidas por falta de pago');
+    return count;
+  }
+
+  /** Recordatorio a quienes tienen turno confirmado mañana (sendReminders de la demo). */
+  async function sendReminders() {
+    const tomorrow = addDays(availabilityService.now().date, 1);
+    const list = await reservationDao.findNeedingReminder(tomorrow);
+    let count = 0;
+    for (const r of list) {
+      if (!(await reservationDao.claimReminder(r._id, clock()))) continue;
+      await notifier.notify(r.tenant, ...T.recordatorioManana(r.tenant, r));
+      count++;
+    }
+    return count;
+  }
+
+  /** Renueva el pase de la cuenta de Mercado Pago conectada antes de que venza. */
+  async function refreshMpToken() {
+    return mpAccountService?.refreshIfNeeded() ?? false;
+  }
+
+  /** Devoluciones de Mercado Pago pendientes (y las que hay que reintentar). */
+  async function processRefunds() {
+    return refundsService?.processDue() ?? 0;
+  }
+
+  /** Copia de seguridad diaria cifrada. */
+  async function dailyBackup() {
+    return backupService?.run() ?? null;
+  }
+
+  return {
+    dailyBackup,
+    processRefunds,
+    refreshMpToken,
+    expireHolds,
+    sendReminders,
+  };
+}

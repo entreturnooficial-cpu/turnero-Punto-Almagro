@@ -1,0 +1,264 @@
+import { useState } from 'react';
+import { Modal } from '../../../shared/ui/Modal.jsx';
+import { ErrorState, FormError, Spinner, StatusBadge } from '../../../shared/ui/feedback.jsx';
+import { useToast } from '../../../shared/ui/useToast.js';
+import { fmtDateShort, isPast, money, range } from '../../../shared/utils/format.js';
+import { RescheduleDialog } from './RescheduleDialog.jsx';
+import { TermsVersionDialog } from './TermsVersionDialog.jsx';
+import {
+  useAdminCancel,
+  useMarkRefunded,
+  useRegisterBalance,
+  useReservation,
+} from '../hooks/useAdminReservations.js';
+import { isActive, payLabel, reservationText, statusKey } from '../utils/reservations.js';
+
+/**
+ * Detalle de una reserva para la administradora, con lo que se puede hacer según su estado:
+ * registrar un saldo cobrado en efectivo, cambiar de día, cancelar (devuelve todo) o marcar la devolución.
+ */
+export function ReservationDetailDialog({ id, onClose }) {
+  const query = useReservation(id);
+  const balance = useRegisterBalance();
+  const cancel = useAdminCancel();
+  const refunded = useMarkRefunded();
+  const toast = useToast();
+  const [mode, setMode] = useState('view'); // view | balance | cancel
+  const [moving, setMoving] = useState(false);
+  const [termsOpen, setTermsOpen] = useState(false);
+
+  const r = query.data;
+  const busy = balance.isPending || cancel.isPending || refunded.isPending;
+  const error = balance.error ?? cancel.error ?? refunded.error;
+  const tenantName = r?.tenant?.name ?? 'el inquilino';
+  const done = (msg) => {
+    toast(msg);
+    onClose();
+  };
+
+  let body;
+  let footer;
+  if (query.isPending) {
+    body = <Spinner label="Cargando la reserva…" />;
+  } else if (query.error) {
+    body = <ErrorState error={query.error} onRetry={query.refetch} />;
+  } else {
+    const paid = r.paid;
+    const owed = Math.max(0, r.total - r.paid);
+    const future = !isPast(r.date, r.start);
+    const back = (
+      <button type="button" className="btn btn-ghost" onClick={() => setMode('view')} disabled={busy}>
+        Volver
+      </button>
+    );
+
+    if (mode === 'balance') {
+      body = (
+        <>
+          <p>
+            ¿Confirmás que {tenantName} te pagó en efectivo el saldo de <strong>{money(owed)}</strong>?
+          </p>
+          <p className="muted small">Si no, puede pagarlo por Mercado Pago desde Mis reservas.</p>
+        </>
+      );
+      footer = (
+        <>
+          {back}
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={busy}
+            onClick={() =>
+              balance.mutate(
+                { id: r.id, method: 'efectivo' },
+                { onSuccess: () => done('Saldo registrado. Se le avisó por mail.') },
+              )
+            }
+          >
+            Registrar
+          </button>
+        </>
+      );
+    } else if (mode === 'cancel') {
+      body = (
+        <>
+          <p>
+            <strong>{reservationText(r)}</strong> de {tenantName}.
+          </p>
+          <p>
+            Como la cancela la administración, se devuelve todo lo abonado ({money(paid)}) y se le avisa por
+            mail.
+          </p>
+        </>
+      );
+      footer = (
+        <>
+          {back}
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={busy}
+            onClick={() =>
+              cancel.mutate(r.id, { onSuccess: () => done('Reserva cancelada. Se le avisó por mail.') })
+            }
+          >
+            Cancelar reserva
+          </button>
+        </>
+      );
+    } else {
+      body = (
+        <>
+          <dl className="details">
+            <dt>Turno</dt>
+            <dd>{reservationText(r)}</dd>
+            <dt>Profesional</dt>
+            <dd>
+              {tenantName}
+              {r.tenant?.profession && ` · ${r.tenant.profession}`}
+            </dd>
+            {r.tenant?.email && (
+              <>
+                <dt>Contacto</dt>
+                <dd>
+                  <a href={`mailto:${r.tenant.email}`}>{r.tenant.email}</a>
+                  {r.tenant.phone && (
+                    <>
+                      {' · '}
+                      <a href={`tel:${r.tenant.phone.replace(/[^\d+]/g, '')}`}>{r.tenant.phone}</a>
+                    </>
+                  )}
+                </dd>
+              </>
+            )}
+            {r.categoryName && (
+              <>
+                <dt>Categoría</dt>
+                <dd>
+                  {r.categoryName}
+                  {r.pricePerHour ? ` · ${money(r.pricePerHour)} la hora` : ''}
+                </dd>
+              </>
+            )}
+            {r.service && (
+              <>
+                <dt>Servicio</dt>
+                <dd>{r.service}</dd>
+              </>
+            )}
+            {r.machines?.length > 0 && (
+              <>
+                <dt>Máquinas</dt>
+                <dd>{r.machines.map((m) => `${m.name} (${money(m.pricePerHour)}/h)`).join(', ')}</dd>
+              </>
+            )}
+            <dt>Pago</dt>
+            <dd>{payLabel(r)}</dd>
+            <dt>Abonado</dt>
+            <dd>
+              {money(r.paid)} de {money(r.total)}
+              {owed > 0 && r.status === 'confirmada' && ` · saldo ${money(owed)}`}
+            </dd>
+            <dt>Estado</dt>
+            <dd>
+              <StatusBadge status={statusKey(r)} />
+            </dd>
+            {r.cancel && (
+              <>
+                <dt>Cancelación</dt>
+                <dd>
+                  {r.cancel.rule} Devolución: {money(r.cancel.refund)}
+                  {r.cancel.refund > 0 && (r.cancel.refunded ? ' (ya devuelta)' : ' (pendiente)')}.
+                </dd>
+              </>
+            )}
+          </dl>
+          {(r.reschedules?.length > 0 || r.termsVersionAccepted) && (
+            <div className="detail-extra">
+              {r.termsVersionAccepted && (
+                <p className="small">
+                  Aceptó el reglamento versión {r.termsVersionAccepted}.{' '}
+                  <button type="button" className="inline-link" onClick={() => setTermsOpen(true)}>
+                    Ver ese texto
+                  </button>
+                </p>
+              )}
+              {r.reschedules?.map((m) => (
+                <p key={m.at} className="small muted">
+                  {m.by === 'admin' ? 'La administración lo cambió' : 'Lo cambió de día'}: antes el{' '}
+                  {fmtDateShort(m.from.date)} de {range(m.from.start, m.from.end)}.
+                </p>
+              ))}
+            </div>
+          )}
+        </>
+      );
+      const actions = [];
+      if (r.status === 'confirmada' && owed > 0 && !isPast(r.date, r.end))
+        actions.push(
+          <button key="balance" type="button" className="btn btn-ghost" onClick={() => setMode('balance')}>
+            Registrar saldo cobrado en efectivo
+          </button>,
+        );
+      if (r.status === 'cancelada' && r.cancel?.refund > 0 && !r.cancel.refunded)
+        actions.push(
+          <button
+            key="refunded"
+            type="button"
+            className="btn btn-primary"
+            disabled={busy}
+            onClick={() =>
+              refunded.mutate(r.id, {
+                onSuccess: () =>
+                  done(`Devolución de ${money(r.cancel.refund)} registrada. Se le avisó a ${tenantName}.`),
+              })
+            }
+          >
+            Ya la devolví
+          </button>,
+        );
+      if (future && r.status === 'confirmada')
+        actions.push(
+          <button key="move" type="button" className="btn btn-ghost" onClick={() => setMoving(true)}>
+            Cambiar de día
+          </button>,
+        );
+      if (future && isActive(r))
+        actions.push(
+          <button
+            key="cancel"
+            type="button"
+            className="btn btn-danger-ghost"
+            onClick={() => setMode('cancel')}
+          >
+            Cancelar reserva
+          </button>,
+        );
+      footer = actions.length ? (
+        actions
+      ) : (
+        <button type="button" className="btn btn-ghost" onClick={onClose}>
+          Cerrar
+        </button>
+      );
+    }
+  }
+
+  const titles = { balance: 'Registrar pago del saldo', cancel: 'Cancelar reserva' };
+  return (
+    <Modal
+      open={Boolean(id)}
+      title={titles[mode] ?? (r ? `Reserva de ${tenantName}` : 'Reserva')}
+      onClose={onClose}
+      autoFocus={false}
+      footer={footer}
+    >
+      {body}
+      <FormError>{error?.message}</FormError>
+      {moving && r && <RescheduleDialog reservation={r} isAdmin onClose={() => setMoving(false)} />}
+      {termsOpen && r && (
+        <TermsVersionDialog version={r.termsVersionAccepted} onClose={() => setTermsOpen(false)} />
+      )}
+    </Modal>
+  );
+}

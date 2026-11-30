@@ -1,0 +1,14 @@
+.DS_Store
+Thumbs.db
+node_modules/
+.env
+.env.*
+!.env.example
+uploads/
+coverage/
+dist/
+
+# Playwright (tests e2e)
+playwright-report/
+test-results/
+blob-report/

@@ -1,0 +1,85 @@
+import { Router } from 'express';
+import { validate } from '../middlewares/validate.middleware.js';
+import { requireAuth, requireRole, requireApproved } from '../middlewares/auth.middleware.js';
+import { idParams } from '../validations/common.validation.js';
+import {
+  bookBody,
+  adminBookBody,
+  listBookingsQuery,
+  rescheduleBody,
+} from '../validations/bookings.validation.js';
+import { balanceBody } from '../validations/payments.validation.js';
+
+/** /api/bookings: reservas, cancelaciones y los pagos de cada reserva. */
+export function bookingsController({ bookingsService, cancellationsService, paymentsService }) {
+  const router = Router();
+  router.use(requireAuth);
+
+  /* ---------- Reservas ---------- */
+
+  /** Reservar (inquilinos aprobados): retiene el turno y devuelve el link de pago de Mercado Pago. */
+  router.post('/', requireRole('tenant'), requireApproved, validate({ body: bookBody }), async (req, res) => {
+    await paymentsService.assertCanCharge();
+    const result = await bookingsService.book(req.user, req.valid.body);
+    try {
+      result.checkout = await paymentsService.checkoutForBooking(req.user, result.reservations[0].id);
+    } catch (err) {
+      // La reserva queda retenida igual: el front puede reintentar con POST /:id/checkout.
+      req.log.error({ err }, 'No se pudo crear el link de Mercado Pago');
+      result.checkout = null;
+    }
+    res.status(201).json(result);
+  });
+
+  /** Reserva cargada por la administradora para un inquilino. */
+  router.post('/admin', requireRole('admin'), validate({ body: adminBookBody }), async (req, res) => {
+    res.status(201).json({ reservation: await bookingsService.adminBook(req.valid.body) });
+  });
+
+  router.get('/mine', async (req, res) => {
+    res.json({ reservations: await bookingsService.mine(req.user) });
+  });
+
+  router.get('/', requireRole('admin'), validate({ query: listBookingsQuery }), async (req, res) => {
+    res.json({ reservations: await bookingsService.list(req.valid.query) });
+  });
+
+  router.get('/:id', validate({ params: idParams }), async (req, res) => {
+    const r = await bookingsService.getFor(req.user, req.valid.params.id);
+    res.json({ reservation: bookingsService.toDto(r) });
+  });
+
+  /** Cambiar un turno de día (la profesional, con las reglas del consultorio; la administradora, cualquiera). */
+  router.post('/:id/reschedule', validate({ params: idParams, body: rescheduleBody }), async (req, res) => {
+    res.json({
+      reservation: await bookingsService.reschedule(req.user, req.valid.params.id, req.valid.body),
+    });
+  });
+
+  /* ---------- Cancelaciones ---------- */
+
+  router.get('/:id/refund-preview', validate({ params: idParams }), async (req, res) => {
+    res.json(await cancellationsService.preview(req.user, req.valid.params.id));
+  });
+
+  router.post('/:id/cancel', validate({ params: idParams }), async (req, res) => {
+    res.json(await cancellationsService.cancel(req.user, req.valid.params.id));
+  });
+
+  router.post('/:id/refunded', requireRole('admin'), validate({ params: idParams }), async (req, res) => {
+    res.json({ reservation: await cancellationsService.markRefunded(req.valid.params.id) });
+  });
+
+  /* ---------- Pagos de la reserva ---------- */
+
+  router.post('/:id/checkout', validate({ params: idParams }), async (req, res) => {
+    res.json({ checkout: await paymentsService.checkoutForBooking(req.user, req.valid.params.id) });
+  });
+
+  /** Saldo: la profesional lo paga por Mercado Pago; la administradora registra el que le pagaron en persona. */
+  router.post('/:id/balance', validate({ params: idParams, body: balanceBody }), async (req, res) => {
+    res.json(await paymentsService.balance(req.user, req.valid.params.id, req.valid.body));
+  });
+
+  return router;
+}

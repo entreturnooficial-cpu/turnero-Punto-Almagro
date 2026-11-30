@@ -1,0 +1,2452 @@
+{
+  "info": {
+    "name": "Turnero Onzari API",
+    "description": "API del sistema de alquiler de boxes del consultorio de la Dra. Yanina Onzari.\n\nCómo usarla:\n1. Levantá la API (npm run dev) y cargá los datos de ejemplo (npm run seed).\n2. Corré las carpetas en orden (o la colección entera con el Runner): cada carpeta empieza con su login y la cookie de sesión la maneja Postman.\n3. Las variables (IDs de reservas, pagos, usuarios, turnos libres) se completan solas con los scripts de cada petición.\n\nUsuarios de ejemplo (contraseña demo1234): yanina@demo.com (admin), laura@demo.com, martin@demo.com, sofia@demo.com (aprobados), carolina@demo.com (pendiente).\nFechas en AAAA-MM-DD y horas en minutos desde las 00:00 (480 = 08:00).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Público y sesión",
+      "description": "Lo que se puede hacer sin estar logueado, y el manejo de la sesión.",
+      "item": [
+        {
+          "name": "Salud de la API",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            },
+            "description": "Responde si la API y la base están arriba."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Registrarse (queda pendiente)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/register",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "register"
+              ]
+            },
+            "description": "Crea una cuenta nueva (mail distinto cada vez). Queda pendiente hasta que Yanina la apruebe, y le llega un mail a las dos.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Paula Herrera\",\n  \"email\": \"paula.{{$timestamp}}@demo.com\",\n  \"password\": \"claveSegura1\",\n  \"phone\": \"11 5555-9999\",\n  \"profession\": \"Psicóloga\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 201', () => pm.response.to.have.status(201));",
+                  "  ",
+                  "  const u = pm.response.json().user;",
+                  "  pm.test('Queda como inquilina pendiente', () => { pm.expect(u.role).to.eql('tenant'); pm.expect(u.status).to.eql('pendiente'); });",
+                  "  pm.collectionVariables.set('registeredUserId', u.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mi usuario",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            },
+            "description": "Devuelve el usuario de la sesión actual."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Sesión actual",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/session",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "session"
+              ]
+            },
+            "description": "Usuario logueado o null, sin error 401. Lo usa el front al abrir."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cerrar sesión",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "logout"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 204', () => pm.response.to.have.status(204));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mi usuario sin sesión (401)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "me"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 401', () => pm.response.to.have.status(401));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Olvidé mi contraseña",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/forgot",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "forgot"
+              ]
+            },
+            "description": "Siempre responde lo mismo. Sin Resend, el mail con el link aparece en la consola de la API: copiá el token y pegalo en la variable resetToken.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{tenantEmail}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Restablecer contraseña",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/reset",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "reset"
+              ]
+            },
+            "description": "Usá el token del link del mail (variable resetToken). Si no lo cargaste, responde 400.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{resetToken}}\",\n  \"password\": \"demo1234\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Inquilina (Laura)",
+      "description": "Todo el recorrido de una profesional aprobada: ver la agenda, reservar, pagar, cancelar y la lista de espera.",
+      "item": [
+        {
+          "name": "Login Laura (inquilina)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Abre la sesión de Laura (inquilina). La cookie onzari_session queda guardada y Postman la manda sola en las siguientes peticiones.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{tenantEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ajustes (precio, horarios, términos)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "settings"
+              ]
+            },
+            "description": "Guarda la versión de los términos, que hay que mandar al reservar."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "  pm.collectionVariables.set('termsVersion', pm.response.json().settings.termsVersion);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Boxes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/boxes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "boxes"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "  pm.collectionVariables.set('boxId', pm.response.json().boxes[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Agenda (próximos 14 días)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/agenda?from={{from}}&to={{to}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "agenda"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "{{from}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{to}}"
+                }
+              ]
+            },
+            "description": "Lo ajeno se ve como \"ocupado\", sin nombres. Busca turnos libres y uno ocupado y los guarda para los pasos siguientes."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  // Rango de 14 días desde hoy (hora de Argentina, UTC-3)",
+                  "  const iso = (d) => new Date(d.getTime() - 3 * 3600e3).toISOString().slice(0, 10);",
+                  "  const today = new Date();",
+                  "  pm.collectionVariables.set('from', iso(today));",
+                  "  pm.collectionVariables.set('to', iso(new Date(today.getTime() + 13 * 864e5)));",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "  ",
+                  "  const data = pm.response.json();",
+                  "  const libres = [];",
+                  "  let ocupado = null;",
+                  "  for (const day of data.days) for (const box of data.boxes) for (const it of day.boxes[box.id]) {",
+                  "    if (it.kind === 'libre' && !it.past && !it.extra) libres.push({ boxId: box.id, date: day.date, start: it.start, end: it.end });",
+                  "    if (it.kind === 'ocupado' && !ocupado && day.date > data.today) ocupado = { boxId: box.id, date: day.date, start: it.start, end: it.end };",
+                  "  }",
+                  "  pm.test('Hay turnos libres para probar', () => pm.expect(libres.length).to.be.above(3));",
+                  "  // Cuatro turnos libres distintos para los pasos siguientes (transferencia, MP, semanal y admin)",
+                  "  ['slotA', 'slotB', 'slotC', 'slotD'].forEach((name, i) => {",
+                  "    const s = libres[i * 3] || libres[i];",
+                  "    if (!s) return;",
+                  "    pm.collectionVariables.set(name + 'Box', s.boxId);",
+                  "    pm.collectionVariables.set(name + 'Date', s.date);",
+                  "    pm.collectionVariables.set(name + 'Start', s.start);",
+                  "    pm.collectionVariables.set(name + 'End', s.end);",
+                  "  });",
+                  "  if (ocupado) {",
+                  "    pm.collectionVariables.set('waitBox', ocupado.boxId);",
+                  "    pm.collectionVariables.set('waitDate', ocupado.date);",
+                  "    pm.collectionVariables.set('waitStart', ocupado.start);",
+                  "    pm.collectionVariables.set('waitEnd', ocupado.end);",
+                  "  }",
+                  "  // Para la reserva semanal: la misma fecha del turno C y la semana siguiente",
+                  "  const c = pm.collectionVariables.get('slotCDate');",
+                  "  if (c) pm.collectionVariables.set('slotCNextWeek', new Date(new Date(c + 'T12:00:00Z').getTime() + 7 * 864e5).toISOString().slice(0, 10));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reservar por transferencia",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bookings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings"
+              ]
+            },
+            "description": "Retiene el turno 15 minutos hasta que se suba el comprobante.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"boxId\": \"{{slotABox}}\",\n  \"dates\": [\n    \"{{slotADate}}\"\n  ],\n  \"start\": {{slotAStart}},\n  \"end\": {{slotAEnd}},\n  \"payType\": \"total\",\n  \"method\": \"transfer\",\n  \"acceptTerms\": true,\n  \"termsVersion\": {{termsVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 201', () => pm.response.to.have.status(201));",
+                  "  ",
+                  "  const r = pm.response.json().reservations[0];",
+                  "  pm.test('Queda retenida 15 minutos', () => pm.expect(r.status).to.eql('pendiente_pago'));",
+                  "  pm.collectionVariables.set('transferReservationId', r.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Subir comprobante",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/{{transferReservationId}}/receipt",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "{{transferReservationId}}",
+                "receipt"
+              ]
+            },
+            "description": "form-data: \"op\" (N.º de operación) y \"file\" (JPG, PNG, WEBP o PDF hasta 5 MB). Si Postman no encuentra el archivo, elegí server/postman/comprobante-ejemplo.png en el campo file.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "op",
+                  "value": "40112233",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "comprobante-ejemplo.png"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "  pm.test('Queda verificando el pago', () => pm.expect(pm.response.json().reservations[0].status).to.eql('pendiente'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ver mi comprobante",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/{{transferReservationId}}/receipt",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "{{transferReservationId}}",
+                "receipt"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reservar por Mercado Pago (seña)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bookings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings"
+              ]
+            },
+            "description": "Devuelve checkout.url: el link de Mercado Pago (o del simulador si no hay MP_ACCESS_TOKEN).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"boxId\": \"{{slotBBox}}\",\n  \"dates\": [\n    \"{{slotBDate}}\"\n  ],\n  \"start\": {{slotBStart}},\n  \"end\": {{slotBEnd}},\n  \"payType\": \"sena\",\n  \"method\": \"mp\",\n  \"acceptTerms\": true,\n  \"termsVersion\": {{termsVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 201', () => pm.response.to.have.status(201));",
+                  "  ",
+                  "  const res = pm.response.json();",
+                  "  pm.collectionVariables.set('mpReservationId', res.reservations[0].id);",
+                  "  pm.collectionVariables.set('checkoutId', res.checkout.id);",
+                  "  pm.test('Devuelve el link de pago', () => pm.expect(res.checkout.url).to.be.a('string'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pedir otro link de pago",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/{{mpReservationId}}/checkout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "{{mpReservationId}}",
+                "checkout"
+              ]
+            },
+            "description": "Mientras dure la retención (por ejemplo, si el pago fue rechazado)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "  pm.collectionVariables.set('checkoutId', pm.response.json().checkout.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Simular pago aprobado",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments/simulated/{{checkoutId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "simulated",
+                "{{checkoutId}}"
+              ]
+            },
+            "description": "Solo sin Mercado Pago configurado (y fuera de producción). Con approve: false simula un rechazo.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"approve\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "  pm.test('Reserva confirmada', () => pm.expect(pm.response.json().reservations[0].status).to.eql('confirmada'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Estado del pago",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/payments/checkouts/{{checkoutId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "checkouts",
+                "{{checkoutId}}"
+              ]
+            },
+            "description": "Lo usa la pantalla de vuelta de MP. Con ?sync=1 consulta el pago en Mercado Pago por si el aviso no llegó."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pagar el saldo (link de MP)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/{{mpReservationId}}/balance",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "{{mpReservationId}}",
+                "balance"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "  pm.collectionVariables.set('balanceCheckoutId', pm.response.json().checkout.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Simular pago del saldo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments/simulated/{{balanceCheckoutId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "simulated",
+                "{{balanceCheckoutId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"approve\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "  pm.test('Saldo en cero', () => pm.expect(pm.response.json().reservations[0].balance).to.eql(0));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reserva semanal (2 semanas)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bookings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings"
+              ]
+            },
+            "description": "Hasta 8 fechas del mismo horario, todas o ninguna. Si alguna fecha está ocupada responde 409 y dice cuál.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"boxId\": \"{{slotCBox}}\",\n  \"dates\": [\n    \"{{slotCDate}}\",\n    \"{{slotCNextWeek}}\"\n  ],\n  \"start\": {{slotCStart}},\n  \"end\": {{slotCEnd}},\n  \"payType\": \"total\",\n  \"method\": \"transfer\",\n  \"acceptTerms\": true,\n  \"termsVersion\": {{termsVersion}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 201 o 409', () => pm.expect(pm.response.code).to.be.oneOf([201,409]));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mis reservas",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/mine",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "mine"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ver una reserva",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/{{mpReservationId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "{{mpReservationId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "¿Cuánto me devuelven si cancelo?",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/{{mpReservationId}}/refund-preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "{{mpReservationId}}",
+                "refund-preview"
+              ]
+            },
+            "description": "Calcula la devolución con la política vigente."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancelar reserva",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/{{mpReservationId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "{{mpReservationId}}",
+                "cancel"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "  pm.test('Queda cancelada', () => pm.expect(pm.response.json().reservation.status).to.eql('cancelada'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Avisame si se libera (lista de espera)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/waitlist/toggle",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "waitlist",
+                "toggle"
+              ]
+            },
+            "description": "Sobre un horario ocupado. Tocarlo de nuevo saca de la lista.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"boxId\": \"{{waitBox}}\",\n  \"date\": \"{{waitDate}}\",\n  \"start\": {{waitStart}},\n  \"end\": {{waitEnd}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mis listas de espera",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/waitlist/mine",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "waitlist",
+                "mine"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Campanita",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Marcar avisos como leídos",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications",
+                "read"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 204', () => pm.response.to.have.status(204));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "3. Administradora (Yanina)",
+      "description": "Panel de Yanina: resumen, inquilinos, verificación de pagos, agenda, ajustes y boxes.",
+      "item": [
+        {
+          "name": "Login Yanina (admin)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "auth",
+                "login"
+              ]
+            },
+            "description": "Abre la sesión de Yanina (admin). La cookie onzari_session queda guardada y Postman la manda sola en las siguientes peticiones.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{password}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Resumen",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/stats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "stats"
+              ]
+            },
+            "description": "Ingresos del mes, ocupación, pagos por verificar, solicitudes, saldos, devoluciones y próximos 7 días."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "  ",
+                  "  const s = pm.response.json();",
+                  "  const transfer = pm.collectionVariables.get('transferReservationId');",
+                  "  const otra = s.toVerify.find((r) => r.id !== transfer);",
+                  "  if (otra) pm.collectionVariables.set('rejectReservationId', otra.id);",
+                  "  if (s.refunds[0]) pm.collectionVariables.set('refundReservationId', s.refunds[0].id);",
+                  "  if (s.balances[0]) pm.collectionVariables.set('balanceReservationId', s.balances[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Inquilinos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "  ",
+                  "  const users = pm.response.json().users;",
+                  "  const laura = users.find((u) => u.email === pm.collectionVariables.get('tenantEmail'));",
+                  "  const sofia = users.find((u) => u.email === 'sofia@demo.com');",
+                  "  if (laura) pm.collectionVariables.set('tenantId', laura.id);",
+                  "  if (sofia) pm.collectionVariables.set('suspendUserId', sofia.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Solicitudes pendientes",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users?status=pendiente",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "pendiente"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "  ",
+                  "  const u = pm.response.json().users.find((x) => x.email === 'carolina@demo.com') || pm.response.json().users[0];",
+                  "  if (u) pm.collectionVariables.set('pendingUserId', u.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ver inquilino",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{tenantId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{tenantId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ficha del inquilino",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{tenantId}}/summary",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{tenantId}}",
+                "summary"
+              ]
+            },
+            "description": "Total abonado, horas usadas, cancelaciones y próximos turnos."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aprobar solicitud",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{pendingUserId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{pendingUserId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"aprobado\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rechazar solicitud (la registrada en 1.)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{registeredUserId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{registeredUserId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"rechazado\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Suspender inquilino",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{suspendUserId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{suspendUserId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"suspendido\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reactivar inquilino",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{suspendUserId}}/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                "{{suspendUserId}}",
+                "status"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"aprobado\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Todas las reservas",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings"
+              ]
+            },
+            "description": "Filtros opcionales: status, boxId, tenantId, from, to."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Pagos por verificar",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings?status=pendiente",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "pendiente"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ver comprobante",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/{{transferReservationId}}/receipt",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "{{transferReservationId}}",
+                "receipt"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Aprobar transferencia",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/{{transferReservationId}}/verify",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "{{transferReservationId}}",
+                "verify"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ok\": true\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "  pm.test('Reserva confirmada', () => pm.expect(pm.response.json().reservations[0].status).to.eql('confirmada'));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Rechazar transferencia",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/{{rejectReservationId}}/verify",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "{{rejectReservationId}}",
+                "verify"
+              ]
+            },
+            "description": "Libera el turno y avisa a la lista de espera. Usa otra transferencia pendiente del resumen.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"ok\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200 o 404', () => pm.expect(pm.response.code).to.be.oneOf([200,404]));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Registrar saldo en efectivo",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/{{balanceReservationId}}/balance",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "{{balanceReservationId}}",
+                "balance"
+              ]
+            },
+            "description": "method: efectivo o transfer.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"method\": \"efectivo\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200 o 400', () => pm.expect(pm.response.code).to.be.oneOf([200,400]));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Marcar devolución hecha",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/{{refundReservationId}}/refunded",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "{{refundReservationId}}",
+                "refunded"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200 o 409', () => pm.expect(pm.response.code).to.be.oneOf([200,409]));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Agenda completa (próximos 14 días)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/agenda?from={{from}}&to={{to}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "agenda"
+              ],
+              "query": [
+                {
+                  "key": "from",
+                  "value": "{{from}}"
+                },
+                {
+                  "key": "to",
+                  "value": "{{to}}"
+                }
+              ]
+            },
+            "description": "Con nombres, bloqueos y huecos sin publicar."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  // Rango de 14 días desde hoy (hora de Argentina, UTC-3)",
+                  "  const iso = (d) => new Date(d.getTime() - 3 * 3600e3).toISOString().slice(0, 10);",
+                  "  const today = new Date();",
+                  "  pm.collectionVariables.set('from', iso(today));",
+                  "  pm.collectionVariables.set('to', iso(new Date(today.getTime() + 13 * 864e5)));",
+                  "}"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "  ",
+                  "  const data = pm.response.json();",
+                  "  let hueco = null;",
+                  "  for (const day of data.days) for (const box of data.boxes) for (const it of day.boxes[box.id]) {",
+                  "    if (it.kind === 'hueco' && !hueco && day.date > data.today) hueco = { boxId: box.id, date: day.date, start: it.start, end: it.end };",
+                  "  }",
+                  "  pm.test('La admin ve nombres en las reservas', () => {",
+                  "    const conNombre = data.days.some((d) => Object.values(d.boxes).some((items) => items.some((i) => i.reservation && i.reservation.tenant && i.reservation.tenant.name)));",
+                  "    pm.expect(conNombre).to.be.true;",
+                  "  });",
+                  "  if (hueco) {",
+                  "    pm.collectionVariables.set('gapBox', hueco.boxId);",
+                  "    pm.collectionVariables.set('gapDate', hueco.date);",
+                  "    pm.collectionVariables.set('gapStart', hueco.start);",
+                  "    pm.collectionVariables.set('gapEnd', hueco.end);",
+                  "  }",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Reserva para un inquilino",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/admin",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "admin"
+              ]
+            },
+            "description": "charge: total, sena o nada · method: efectivo o transfer. Queda confirmada y le avisa al inquilino.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"tenantId\": \"{{tenantId}}\",\n  \"boxId\": \"{{slotDBox}}\",\n  \"date\": \"{{slotDDate}}\",\n  \"start\": {{slotDStart}},\n  \"end\": {{slotDEnd}},\n  \"charge\": \"sena\",\n  \"method\": \"efectivo\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 201', () => pm.response.to.have.status(201));",
+                  "  pm.collectionVariables.set('adminReservationId', pm.response.json().reservation.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cancelar reserva (admin, devuelve todo)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/bookings/{{adminReservationId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "bookings",
+                "{{adminReservationId}}",
+                "cancel"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Bloquear horario",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/agenda/blocks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "agenda",
+                "blocks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"boxId\": \"{{slotDBox}}\",\n  \"date\": \"{{slotDDate}}\",\n  \"start\": {{slotDStart}},\n  \"end\": {{slotDEnd}},\n  \"note\": \"Uso propio\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 201', () => pm.response.to.have.status(201));",
+                  "  pm.collectionVariables.set('blockId', pm.response.json().block.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Deshacer bloqueo",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/agenda/blocks/{{blockId}}?undo=true",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "agenda",
+                "blocks",
+                "{{blockId}}"
+              ],
+              "query": [
+                {
+                  "key": "undo",
+                  "value": "true"
+                }
+              ]
+            },
+            "description": "Sin ?undo=true libera el horario; con undo, además vuelve a publicar los ratos libres que el bloqueo había quitado."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Publicar rato libre",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/agenda/windows",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "agenda",
+                "windows"
+              ]
+            },
+            "description": "Usa un hueco sin publicar de la agenda (si no hay, responde 400/409).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"boxId\": \"{{gapBox}}\",\n  \"date\": \"{{gapDate}}\",\n  \"start\": {{gapStart}},\n  \"end\": {{gapEnd}}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 201 o 400 o 409', () => pm.expect(pm.response.code).to.be.oneOf([201,400,409]));",
+                  "  if (pm.response.code === 201) pm.collectionVariables.set('windowId', pm.response.json().window.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Quitar rato libre",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/agenda/windows/{{windowId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "agenda",
+                "windows",
+                "{{windowId}}"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 204 o 400 o 404', () => pm.expect(pm.response.code).to.be.oneOf([204,400,404]));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Cambiar ajustes",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "settings"
+              ]
+            },
+            "description": "Cualquier campo de los ajustes. Si cambian los términos, sube su versión.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pricePerHour\": 10000,\n  \"depositPct\": 50\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Crear box",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/boxes",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "boxes"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Box de prueba\",\n  \"desc\": \"Creado desde Postman\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 201', () => pm.response.to.have.status(201));",
+                  "  pm.collectionVariables.set('newBoxId', pm.response.json().box.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Editar box",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/boxes/{{newBoxId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "boxes",
+                "{{newBoxId}}"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"desc\": \"Editado\",\n  \"active\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Borrar box",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/boxes/{{newBoxId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "boxes",
+                "{{newBoxId}}"
+              ]
+            },
+            "description": "Solo si no tiene historia; si no, hay que desactivarlo."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 204', () => pm.response.to.have.status(204));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Enviar recordatorios de mañana",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/stats/reminders",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "stats",
+                "reminders"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Mails enviados",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/notifications/emails",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "notifications",
+                "emails"
+              ]
+            },
+            "description": "Opcional: ?userId=... para ver los de una persona."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "4. Mercado Pago (webhook)",
+      "description": "Lo llama Mercado Pago, no el front. Sin MP_ACCESS_TOKEN responde 200 sin hacer nada; con MP_WEBHOOK_SECRET exige la firma x-signature.",
+      "item": [
+        {
+          "name": "Aviso de pago (ejemplo)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments/mp/webhook?type=payment&data.id=123456789",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "mp",
+                "webhook"
+              ],
+              "query": [
+                {
+                  "key": "type",
+                  "value": "payment"
+                },
+                {
+                  "key": "data.id",
+                  "value": "123456789"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"payment\",\n  \"action\": \"payment.updated\",\n  \"data\": {\n    \"id\": \"123456789\"\n  }\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "{",
+                  "  pm.test('Responde 200 o 401', () => pm.expect(pm.response.code).to.be.oneOf([200,401]));",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4000/api"
+    },
+    {
+      "key": "password",
+      "value": "demo1234"
+    },
+    {
+      "key": "adminEmail",
+      "value": "yanina@demo.com"
+    },
+    {
+      "key": "tenantEmail",
+      "value": "laura@demo.com"
+    },
+    {
+      "key": "resetToken",
+      "value": ""
+    }
+  ]
+}

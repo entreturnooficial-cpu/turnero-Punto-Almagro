@@ -1,0 +1,114 @@
+/* Diseño: lienzo de porcelana fría, acciones en verde abeto y cada box con su color sobre una grilla horaria. */
+:root {
+  --bg: #eff3f2;
+  --surface: #ffffff;
+  --surface-2: #f6f9f8;
+  --ink: #12211f;
+  --muted: #586966;
+  --line: #dbe4e2;
+  --field-border: #83938f; /* borde de campos: 3:1 sobre la superficie (WCAG 1.4.11) */
+  --now-text: #c03d2f; /* --now para texto chico */
+  --busy-text: #4f605d;
+  --line-strong: #c4d1ce;
+  --accent: #1b6a5f;
+  --accent-strong: #11493f;
+  --accent-soft: #d9efea;
+  --accent-ink: #ffffff;
+  --own: #6a58c9;
+  --own-soft: #ebe8fb;
+  --warn: #8f610b;
+  --warn-soft: #fbefd5;
+  --ok: #23774a;
+  --ok-soft: #dcf2e4;
+  --danger: #b2382c;
+  --danger-soft: #fbe5e2;
+  --busy: #e6ecea;
+  --busy-stripe: #dbe3e1;
+  --now: #d2493a;
+  --box1: #1b6a5f;
+  --box2: #3a68c9;
+  --box3: #b5508f;
+  --scrim: rgba(12, 24, 22, 0.5);
+  --shadow: 0 1px 2px rgba(18, 33, 31, 0.05), 0 6px 20px rgba(18, 33, 31, 0.06);
+  --shadow-lg: 0 24px 60px rgba(12, 24, 22, 0.22);
+
+  --font-display: 'Bricolage Grotesque', 'Plus Jakarta Sans', system-ui, sans-serif;
+  --font: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --radius: 16px;
+  --radius-sm: 11px;
+  --hour: 58px;
+  --gutter-l: max(16px, env(safe-area-inset-left, 0px));
+  --gutter-r: max(16px, env(safe-area-inset-right, 0px));
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --bg: #0d1614;
+    --surface: #142120;
+    --surface-2: #192927;
+    --ink: #e5efec;
+    --muted: #98aba7;
+    --line: #253734;
+    --field-border: #5e7a74;
+    --now-text: var(--now);
+    --busy-text: var(--muted);
+    --field-border: #5e7a74;
+    --now-text: var(--now);
+    --busy-text: var(--muted);
+    --line-strong: #34504b;
+    --accent: #5cc4b2;
+    --accent-strong: #8fdccf;
+    --accent-soft: #163b35;
+    --accent-ink: #08201c;
+    --own: #ab9ff5;
+    --own-soft: #27224a;
+    --warn: #e8b85a;
+    --warn-soft: #3a2d12;
+    --ok: #74d49c;
+    --ok-soft: #153223;
+    --danger: #ff9184;
+    --danger-soft: #3f1d19;
+    --busy: #1d2c2a;
+    --busy-stripe: #233532;
+    --now: #ff7a6b;
+    --box1: #5cc4b2;
+    --box2: #7ea3f2;
+    --box3: #e58bc4;
+    --scrim: rgba(0, 0, 0, 0.6);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 20px rgba(0, 0, 0, 0.25);
+    --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.5);
+    color-scheme: dark;
+  }
+}
+:root[data-theme='dark'] {
+  --bg: #0d1614;
+  --surface: #142120;
+  --surface-2: #192927;
+  --ink: #e5efec;
+  --muted: #98aba7;
+  --line: #253734;
+  --line-strong: #34504b;
+  --accent: #5cc4b2;
+  --accent-strong: #8fdccf;
+  --accent-soft: #163b35;
+  --accent-ink: #08201c;
+  --own: #ab9ff5;
+  --own-soft: #27224a;
+  --warn: #e8b85a;
+  --warn-soft: #3a2d12;
+  --ok: #74d49c;
+  --ok-soft: #153223;
+  --danger: #ff9184;
+  --danger-soft: #3f1d19;
+  --busy: #1d2c2a;
+  --busy-stripe: #233532;
+  --now: #ff7a6b;
+  --box1: #5cc4b2;
+  --box2: #7ea3f2;
+  --box3: #e58bc4;
+  --scrim: rgba(0, 0, 0, 0.6);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 20px rgba(0, 0, 0, 0.25);
+  --shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}

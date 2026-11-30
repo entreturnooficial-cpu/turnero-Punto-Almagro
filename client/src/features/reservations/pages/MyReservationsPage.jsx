@@ -1,0 +1,118 @@
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { Icon } from '../../../shared/ui/Icon.jsx';
+import { EmptyState, ErrorState, PageLoader } from '../../../shared/ui/feedback.jsx';
+import { useNow } from '../../../shared/hooks/useNow.js';
+import { useBoxes, boxStyle } from '../../boxes/index.js';
+import { useSettings, quote } from '../../settings/index.js';
+import { useMyReservations } from '../hooks/useMyReservations.js';
+import { splitReservations } from '../utils/reservations.js';
+import { ReservationCard } from '../components/ReservationCard.jsx';
+import { CancelDialog } from '../components/CancelDialog.jsx';
+import { RescheduleDialog } from '../components/RescheduleDialog.jsx';
+import { PayDialog } from '../components/PayDialog.jsx';
+import { useTitle } from '../../../shared/hooks/useTitle.js';
+
+/** Mis reservas: las próximas con sus acciones y, abajo, el historial. */
+export function MyReservationsPage() {
+  useTitle('Mis reservas');
+  const query = useMyReservations();
+  const { data: boxes } = useBoxes();
+  const { data: settings } = useSettings();
+  const now = useNow();
+  const [cancelling, setCancelling] = useState(null);
+  const [moving, setMoving] = useState(null);
+  const [paying, setPaying] = useState(null); // { reservation, kind, amount }
+
+  const list = query.data ?? [];
+  const { upcoming, rest } = splitReservations(list, now);
+
+  /** Lo que falta pagar de una reserva retenida (y de las otras semanas que se reservaron con ella). */
+  const dueFor = (r) => {
+    if (!settings) return 0;
+    const q = quote(settings, r.start, r.end, {
+      pricePerHour: r.pricePerHour ?? settings.pricePerHour,
+      machines: r.machines ?? [],
+    });
+    // La reserva guarda su precio y su seña al crearse (por la categoría y las máquinas).
+    const each = r.payType === 'total' ? (r.total ?? q.total) : (r.deposit ?? q.deposit);
+    const group = r.groupId
+      ? list.filter((x) => x.groupId === r.groupId && x.status === 'pendiente_pago')
+      : [r];
+    return each * Math.max(1, group.length);
+  };
+
+  const card = (r) => (
+    <ReservationCard
+      key={r.id}
+      r={r}
+      now={now}
+      style={boxStyle(boxes, r.box?.id)}
+      onCancel={setCancelling}
+      onReschedule={setMoving}
+      canReschedule={(settings?.rescheduleMax ?? 0) > (r.rescheduleCount ?? 0)}
+      onPayBalance={(x) => setPaying({ reservation: x, kind: 'saldo', amount: x.balance })}
+      onPay={(x) => setPaying({ reservation: x, kind: 'reserva', amount: dueFor(x) })}
+    />
+  );
+
+  const newButton = (
+    <Link className="btn btn-primary" to="/agenda">
+      <Icon name="plus" size={18} />
+      Nueva reserva
+    </Link>
+  );
+
+  return (
+    <>
+      <section className="page-head">
+        <div>
+          <h1>Mis reservas</h1>
+          {query.data && (
+            <p className="muted">
+              {upcoming.length
+                ? `Tenés ${upcoming.length} ${upcoming.length === 1 ? 'turno próximo' : 'turnos próximos'}.`
+                : 'Todavía no tenés turnos próximos.'}
+            </p>
+          )}
+        </div>
+        {newButton}
+      </section>
+
+      {query.isPending && <PageLoader />}
+      {query.error && <ErrorState error={query.error} onRetry={query.refetch} />}
+
+      {query.data &&
+        (upcoming.length ? (
+          <div className="res-list">{upcoming.map(card)}</div>
+        ) : (
+          <EmptyState
+            icon="calendar"
+            action={
+              <Link className="btn btn-primary" to="/agenda">
+                Ver horarios libres
+              </Link>
+            }
+          >
+            Elegí un horario libre en la agenda y reservalo en dos pasos.
+          </EmptyState>
+        ))}
+
+      {rest.length > 0 && (
+        <>
+          <h2 className="section-title">Historial</h2>
+          <div className="res-list">{rest.map(card)}</div>
+        </>
+      )}
+
+      <CancelDialog reservation={cancelling} onClose={() => setCancelling(null)} />
+      {moving && <RescheduleDialog reservation={moving} onClose={() => setMoving(null)} />}
+      <PayDialog
+        reservation={paying?.reservation}
+        kind={paying?.kind}
+        amount={paying?.amount}
+        onClose={() => setPaying(null)}
+      />
+    </>
+  );
+}

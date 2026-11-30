@@ -1,0 +1,238 @@
+/* Pantallas de acceso: ingresar, crear cuenta, recuperar y restablecer la contraseña (diseño de la demo). */
+.auth {
+  min-height: 100%;
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+}
+.auth-hero {
+  background: var(--accent-strong);
+  color: var(--accent-ink);
+  display: flex;
+  align-items: center;
+  padding-block: 48px;
+  padding-left: max(48px, env(safe-area-inset-left, 0px));
+  padding-right: 48px;
+}
+.auth-hero-inner {
+  max-width: 520px;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.auth-hero .brand strong,
+.auth-hero .brand small {
+  color: var(--accent-ink);
+}
+.auth-hero .brand small {
+  opacity: 0.75;
+}
+.auth-hero .brand-mark {
+  background: color-mix(in srgb, var(--accent-ink) 14%, transparent);
+}
+.auth-hero h1 {
+  font-size: clamp(2rem, 4vw, 2.9rem);
+  line-height: 1.08;
+  letter-spacing: -0.03em;
+  color: var(--accent-ink);
+}
+.hero-sub {
+  font-size: 1.05rem;
+  opacity: 0.85;
+  max-width: 44ch;
+}
+.hero-preview {
+  background: var(--surface);
+  border-radius: 18px;
+  padding: 14px;
+  box-shadow: var(--shadow-lg);
+  transform: rotate(-1.2deg);
+  color: var(--ink);
+  max-width: 100%;
+}
+.hp-head {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  font-size: 0.74rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.hp-head span {
+  padding: 6px;
+  text-align: center;
+  border-radius: 8px;
+  background: var(--surface-2);
+}
+.hp-head span:nth-child(1) {
+  box-shadow: inset 0 -3px 0 var(--box1);
+}
+.hp-head span:nth-child(2) {
+  box-shadow: inset 0 -3px 0 var(--box2);
+}
+.hp-head span:nth-child(3) {
+  box-shadow: inset 0 -3px 0 var(--box3);
+}
+.hp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  height: 190px;
+}
+.hp-col {
+  position: relative;
+  border-radius: 10px;
+  background: var(--surface-2);
+}
+.hp-b {
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  border-radius: 8px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 6px 8px;
+  animation: pop 0.4s ease-out backwards;
+}
+.hp-col:nth-child(2) .hp-b {
+  animation-delay: 0.1s;
+}
+.hp-col:nth-child(3) .hp-b {
+  animation-delay: 0.2s;
+}
+.hp-b.free {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  border: 1.5px solid color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.hp-b.busy {
+  background: repeating-linear-gradient(135deg, var(--busy) 0 6px, var(--busy-stripe) 6px 12px);
+  color: var(--muted);
+}
+.hp-b.mine {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.auth-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-block: 40px;
+  padding-left: var(--gutter-l);
+  padding-right: var(--gutter-r);
+}
+.auth-card {
+  width: min(460px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.auth-card h2 {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 1.7rem;
+  letter-spacing: -0.02em;
+}
+.auth-links {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 0.9rem;
+  margin-top: 4px;
+}
+.auth-card form {
+  margin-top: 2px;
+}
+.auth-card .lead {
+  margin-bottom: 0;
+}
+.auth-sent {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  padding: 8px 0;
+}
+
+/* Contraseña con botón para mostrarla */
+.field > label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.pass-field {
+  position: relative;
+}
+.pass-field input {
+  padding-right: 84px;
+}
+.pass-toggle {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: none;
+  border: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  color: var(--accent);
+  font-weight: 700;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+.pass-toggle:hover {
+  background: var(--accent-soft);
+}
+.field-hint {
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+@container app (max-width: 960px) {
+  .auth {
+    grid-template-columns: 1fr;
+  }
+  .auth-hero {
+    padding: 36px var(--gutter-r) 36px var(--gutter-l);
+  }
+  .hero-preview {
+    display: none;
+  }
+}
+@container app (max-width: 720px) {
+  .auth-hero {
+    padding-block: 26px;
+  }
+  .auth-hero h1 {
+    font-size: 1.9rem;
+  }
+  .hero-sub {
+    font-size: 0.98rem;
+  }
+  .auth-card h2 {
+    font-size: 1.45rem;
+  }
+}
+
+.center-text {
+  text-align: center;
+  align-items: center;
+}
+.check-line {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 0.9rem;
+}
+.check-line input {
+  margin-top: 3px;
+  width: 18px;
+  height: 18px;
+  accent-color: var(--accent);
+  flex: none;
+}
+.privacy-text p {
+  margin-bottom: 10px;
+  line-height: 1.5;
+}

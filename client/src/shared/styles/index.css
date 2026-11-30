@@ -1,0 +1,5 @@
+/* Estilos globales, tomados del diseño de la demo (demo/css/styles.css). Cada feature trae los suyos. */
+@import './fonts.css';
+@import './tokens.css';
+@import './base.css';
+@import './panel.css';

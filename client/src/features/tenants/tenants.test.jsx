@@ -1,0 +1,80 @@
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { mockApi, renderApp } from '../../test/renderApp.jsx';
+import { NOW } from '../../test/fixtures.js';
+import { adminApi, detail, tenants } from '../../test/admin-fixtures.js';
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('inquilinos', () => {
+  it('aprueba una solicitud nueva', async () => {
+    const fetch = mockApi(
+      adminApi({ 'PATCH /users/u3/status': (b) => [200, { user: { ...tenants[2], ...b } }] }),
+    );
+    renderApp('/admin/inquilinos');
+    const user = userEvent.setup();
+    const row = (await screen.findByText('Paula Herrera')).closest('article');
+    expect(within(row).getByText(/Kinesióloga · paula@demo.com/)).toBeInTheDocument();
+    await user.click(within(row).getByRole('button', { name: 'Aprobar' }));
+    expect(
+      await screen.findByText('Se aprobó la cuenta de Paula Herrera. Se le avisó por mail.'),
+    ).toBeInTheDocument();
+    const call = fetch.mock.calls.find(([url]) => url.endsWith('/users/u3/status'));
+    expect(JSON.parse(call[1].body)).toEqual({ status: 'aprobado' });
+  });
+
+  it('muestra la tabla con reservas activas, suspende y vuelve a habilitar', async () => {
+    const fetch = mockApi(
+      adminApi({
+        'PATCH /users/u1/status': (b) => [200, { user: { ...tenants[0], ...b } }],
+        'PATCH /users/u2/status': (b) => [200, { user: { ...tenants[1], ...b } }],
+      }),
+    );
+    renderApp('/admin/inquilinos');
+    const user = userEvent.setup();
+    const laura = (await screen.findByRole('button', { name: 'Laura Gómez' })).closest('tr');
+    expect(within(laura).getByRole('cell', { name: '1' })).toBeInTheDocument();
+    expect(within(laura).getByText('Aprobado')).toBeInTheDocument();
+    await user.click(within(laura).getByRole('button', { name: 'Suspender' }));
+    expect(
+      await screen.findByText('Se suspendió la cuenta de Laura Gómez. Se le avisó por mail.'),
+    ).toBeInTheDocument();
+    const martin = screen.getByRole('button', { name: 'Martín Ruiz' }).closest('tr');
+    await user.click(within(martin).getByRole('button', { name: 'Habilitar' }));
+    const call = fetch.mock.calls.find(([url]) => url.endsWith('/users/u2/status'));
+    expect(JSON.parse(call[1].body)).toEqual({ status: 'aprobado' });
+  });
+
+  it('la ficha muestra lo abonado, las horas y los próximos turnos', async () => {
+    mockApi(
+      adminApi({
+        'GET /users/u1/summary': () => [
+          200,
+          {
+            user: tenants[0],
+            paid: 160000,
+            hours: 16,
+            cancelled: 1,
+            total: 5,
+            upcoming: [detail({ id: 'r8', date: '2026-11-26', status: 'confirmada', paid: 40000 })],
+          },
+        ],
+      }),
+    );
+    renderApp('/admin/inquilinos');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Laura Gómez' }));
+    const card = screen.getByRole('dialog', { name: 'Laura Gómez' });
+    expect(await within(card).findByText('$160.000')).toBeInTheDocument();
+    expect(within(card).getByText('16 h')).toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Jue 26/11 · 8 a 12 h' })).toBeInTheDocument();
+  });
+});

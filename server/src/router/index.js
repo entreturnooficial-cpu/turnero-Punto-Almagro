@@ -1,0 +1,34 @@
+import { healthController } from '../controllers/health.controller.js';
+import { catalogController } from '../controllers/catalog.controller.js';
+import { refundsController } from '../controllers/refunds.controller.js';
+import { publicController } from '../controllers/public.controller.js';
+import { invoicesController } from '../controllers/invoices.controller.js';
+import { authController } from '../controllers/auth.controller.js';
+import { usersController } from '../controllers/users.controller.js';
+import { settingsController } from '../controllers/settings.controller.js';
+import { boxesController } from '../controllers/boxes.controller.js';
+import { agendaController } from '../controllers/agenda.controller.js';
+import { bookingsController } from '../controllers/bookings.controller.js';
+import { paymentsController } from '../controllers/payments.controller.js';
+import { notificationsController } from '../controllers/notifications.controller.js';
+import { waitlistController } from '../controllers/waitlist.controller.js';
+import { statsController } from '../controllers/stats.controller.js';
+
+/** Monta cada controller en su ruta. `deps` = { env, logger, ...services }. */
+export function router(app, deps) {
+  app.use('/api/health', healthController());
+  app.use('/api/auth', authController(deps));
+  app.use('/api/users', usersController(deps));
+  app.use('/api/settings', settingsController(deps));
+  app.use('/api/boxes', boxesController(deps));
+  app.use('/api/agenda', agendaController(deps));
+  app.use('/api/bookings', bookingsController(deps));
+  app.use('/api/payments', paymentsController(deps));
+  app.use('/api/notifications', notificationsController(deps));
+  app.use('/api/waitlist', waitlistController(deps));
+  app.use('/api/stats', statsController(deps));
+  app.use('/api/catalog', catalogController(deps));
+  app.use('/api/refunds', refundsController(deps));
+  app.use('/api/public', publicController(deps));
+  app.use('/api/invoices', invoicesController(deps));
+}
