@@ -15,6 +15,26 @@ export function invoicesController({ invoicesService }) {
     res.json(await invoicesService.overview(req.valid.query.period));
   });
 
+  const sendPdf = (res, { buffer, name }) => {
+    const ascii = name
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^\x20-\x7e]/g, '_')
+      .replace(/["\\]/g, '_');
+    const encoded = encodeURIComponent(name).replace(
+      /['()*]/g,
+      (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+    );
+    res.set('Content-Disposition', `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`);
+    res.type('application/pdf').send(buffer);
+  };
+  router.get('/pdf', validate({ query: z.object({ period }) }), async (req, res) => {
+    sendPdf(res, await invoicesService.pdfForPeriod(req.valid.query.period));
+  });
+  router.get('/:id/pdf', async (req, res) => {
+    sendPdf(res, await invoicesService.pdfForId(req.params.id));
+  });
+
   /** "Facturar todo el mes". */
   router.post('/run', validate({ body: z.object({ period }).strict() }), async (req, res) => {
     res.json(await invoicesService.runMonth(req.valid.body.period));

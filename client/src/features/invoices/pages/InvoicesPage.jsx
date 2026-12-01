@@ -6,7 +6,7 @@ import { ErrorState, PageLoader } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
 import { MONTHS, hoursLabel, money, today } from '../../../shared/utils/format.js';
-import { invoicesApi } from '../api/invoices.api.js';
+import { downloadInvoicePdf, invoicesApi } from '../api/invoices.api.js';
 
 /** El mes anterior (lo que normalmente se factura). */
 function lastMonth() {
@@ -77,11 +77,16 @@ export function InvoicesPage() {
   const toast = useToast();
   const [period, setPeriod] = useState(lastMonth);
   const q = useQuery({ queryKey: ['invoices', period], queryFn: () => invoicesApi.overview(period) });
+  const downloadMonth = (value) =>
+    downloadInvoicePdf('/invoices/pdf', `Facturas ${monthLabel(value)}.pdf`, { period: value });
+  const download = (action) =>
+    action.catch((err) => toast(`No se pudo descargar el PDF: ${err.message}`, { kind: 'error' }));
   const run = useMutation({
-    mutationFn: () => invoicesApi.run(period),
-    onSuccess: (r) => {
+    mutationFn: (value) => invoicesApi.run(value),
+    onSuccess: (r, value) => {
       q.refetch();
       toast(runMessage(r), { kind: r.error ? 'error' : 'ok' });
+      if (r.emitidas.length) download(downloadMonth(value));
     },
     onError: (err) => toast(err.message, { kind: 'error' }),
   });
@@ -148,7 +153,7 @@ export function InvoicesPage() {
             type="button"
             className="btn btn-primary"
             disabled={mode === 'apagado' || !pending || run.isPending}
-            onClick={() => run.mutate()}
+            onClick={() => run.mutate(period)}
           >
             {run.isPending && <span className="spinner" aria-hidden="true" />}
             Facturar todo el mes
@@ -163,6 +168,11 @@ export function InvoicesPage() {
         )}
         {q.isPending && <PageLoader />}
         {q.error && <ErrorState error={q.error} onRetry={q.refetch} />}
+        {rows.some((r) => r.invoice?.status === 'emitida') && (
+          <button type="button" className="btn btn-ghost" onClick={() => download(downloadMonth(period))}>
+            Descargar todas (PDF)
+          </button>
+        )}
         {data &&
           (rows.length ? (
             <div className="table-wrap">
@@ -188,6 +198,22 @@ export function InvoicesPage() {
                       <td>{money(r.amount)}</td>
                       <td>
                         <InvoiceState row={r} />
+                        {r.invoice?.status === 'emitida' && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost"
+                            onClick={() =>
+                              download(
+                                downloadInvoicePdf(
+                                  `/invoices/${r.invoice.id}/pdf`,
+                                  `Factura C ${String(r.invoice.pointOfSale).padStart(5, '0')}-${String(r.invoice.number).padStart(8, '0')} - ${r.tenant.name}.pdf`,
+                                ),
+                              )
+                            }
+                          >
+                            PDF
+                          </button>
+                        )}
                       </td>
                     </tr>
                   ))}
