@@ -52,9 +52,10 @@ export function AuthLayout() {
       <section className="auth-hero">
         <div className="auth-hero-inner">
           <Brand />
-          <h1>Tu box en el consultorio, reservado en tres toques.</h1>
+          <h1>Tu lugar para atender, cómodo y habilitado.</h1>
           <p className="hero-sub">
-            3 boxes equipados. Ves solo los horarios libres, pagás online y te llega la confirmación por mail.
+            Consultorios y gabinetes habilitados por el Gobierno de la Ciudad y el Ministerio de Salud.
+            Reservás por turnos y pagás online.
           </p>
           <HeroPreview />
         </div>
