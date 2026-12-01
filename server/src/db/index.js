@@ -1,11 +1,24 @@
+import dns from 'node:dns';
 import mongoose from 'mongoose';
 import '../DAO/mongo/models/index.js'; // registra todos los modelos
 
 mongoose.set('strictQuery', true);
 
+/** DNS públicos para cuando el de la compu no resuelve los registros SRV de Atlas. */
+const PUBLIC_DNS = ['1.1.1.1', '8.8.8.8'];
+
 /** Conecta a MongoDB. dbName (opcional) elige la base dentro del cluster. */
 export async function connectDb(uri, dbName) {
-  await mongoose.connect(uri, { serverSelectionTimeoutMS: 10000, ...(dbName && { dbName }) });
+  const options = { serverSelectionTimeoutMS: 10000, ...(dbName && { dbName }) };
+  try {
+    await mongoose.connect(uri, options);
+  } catch (err) {
+    // En algunas redes de Windows el DNS que ve Node (por ejemplo 127.0.0.1) no responde las
+    // consultas SRV de mongodb+srv:// ("querySrv ECONNREFUSED"). Se reintenta una vez con DNS públicos.
+    if (err?.syscall !== 'querySrv') throw err;
+    dns.setServers(PUBLIC_DNS);
+    await mongoose.connect(uri, options);
+  }
   return mongoose.connection;
 }
 
