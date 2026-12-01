@@ -1,8 +1,8 @@
-# Turnero Onzari
+# Turnero Punto Almagro
 
-Sistema de reservas online para alquilar los **3 boxes** del consultorio de la Dra. Yanina Onzari a otros profesionales.
+Sistema de reservas online para alquilar los **3 boxes** de Punto Almagro a otros profesionales.
 
-- **Inquilinos:** piden acceso, ven los horarios libres, reservan y pagan **solo por Mercado Pago** y gestionan sus reservas.
+- **Profesionales:** piden acceso, ven los horarios libres, reservan y pagan **solo por Mercado Pago** y gestionan sus reservas.
 - **Administradora (Yanina):** aprueba cuentas, maneja la agenda, sigue los saldos y las devoluciones, ve el resumen del mes y configura todo.
 
 El repositorio tiene dos cosas:
@@ -25,7 +25,7 @@ El repositorio tiene dos cosas:
    | Usuario | Mail | Para probar |
    |---|---|---|
    | Yanina | yanina@demo.com | Panel de administradora |
-   | Laura, Martín, Sofía | laura@demo.com… | Inquilinos aprobados |
+   | Laura, Martín, Sofía | laura@demo.com… | Profesionales aprobados |
    | Carolina | carolina@demo.com | Cuenta esperando aprobación |
 
 4. `npm run dev` levanta la API (`http://localhost:4000`) y el front (`http://localhost:5173`). Abrí el front: Vite le pasa las llamadas a `/api` al servidor, así la cookie de sesión funciona sin configurar CORS.
@@ -75,7 +75,7 @@ Con las credenciales **de prueba** de Mercado Pago se usa el checkout real de sa
 
 ## Qué hace
 
-**Inquilinos**
+**Profesionales**
 - Piden acceso con su categoría (define el precio por hora), CUIT y condición frente al IVA, aceptan el aviso de datos personales (Ley 25.326, queda registrado con fecha, versión e IP) y **confirman el mail** con un link. Después esperan la aprobación de Yanina. Recuperan la contraseña por mail.
 - **Reservar:** agenda por día con los boxes en columnas y los bloques del tamaño real de cada horario. Los libres muestran el precio; los de otros, "Ocupado" sin datos ajenos. Se cambia de día con la tira de la semana, las flechas o deslizando el dedo.
 - **Reserva en 2 pasos:** cuánto pagar (seña o total, y si se repite 4 u 8 semanas) y confirmar aceptando los términos. Se paga **siempre por Mercado Pago** (no hay transferencias ni comprobantes). El turno queda guardado el plazo para pagar mientras se paga.
@@ -86,9 +86,9 @@ Con las credenciales **de prueba** de Mercado Pago se usa el checkout real de sa
 - **Campanita** con los avisos (los mismos que llegan por mail).
 
 **Administradora**
-- **Agenda** por día o por semana: ve quién reservó, bloquea horarios en los que usa el consultorio (uno o varios boxes, y si quiere **todas las semanas**; de un bloqueo semanal puede liberar un solo día), publica ratos libres, reserva para un inquilino y cambia turnos de día.
+- **Agenda** por día o por semana: ve quién reservó, bloquea horarios en los que usa el consultorio (uno o varios boxes, y si quiere **todas las semanas**; de un bloqueo semanal puede liberar un solo día), publica ratos libres, reserva para un profesional y cambia turnos de día.
 - **Pagos:** saldos por cobrar (si alguien le paga un saldo en mano, lo registra como efectivo). **Devoluciones:** las de Mercado Pago las hace el sistema solo (si no hay saldo, reintenta y avisa por mail); las de efectivo se marcan a mano. Un pago de más o que llega tarde se devuelve solo.
-- **Inquilinos:** aprueba, rechaza o suspende cuentas; ve la categoría, cuánto debe cada uno, la CUIT, el IVA y si aceptó el aviso de datos, y puede cambiar la categoría o los datos fiscales.
+- **Profesionales:** aprueba, rechaza o suspende cuentas; ve la categoría, cuánto debe cada uno, la CUIT, el IVA y si aceptó el aviso de datos, y puede cambiar la categoría o los datos fiscales.
 - **Resumen:** ingresos del mes, saldos por cobrar, ocupación de la semana, ingresos por box, próximos 7 días y envío de recordatorios.
 - **Facturación:** una Factura C de ARCA por profesional y por mes, con lo que pagó por sus turnos. "Facturar todo el mes" y "Probar la conexión con ARCA".
 - **Ajustes:** duración de turnos, horarios, días, precio general, seña, datos bancarios, política de cancelación (y si la seña no se devuelve nunca), reglas de reserva (semanas adelante, plazo para pagar, turnos con saldo, cambios de día), términos (con historial de versiones), aviso de datos personales, datos de facturación, categorías, máquinas, fotos, boxes y la cuenta de Mercado Pago.
@@ -118,7 +118,7 @@ client/                 Front en React 19 + Vite (arquitectura por funcionalidad
     booking/            Reserva en 2 pasos (pago por Mercado Pago)
     payments/           Vuelta de Mercado Pago, pago de prueba y la pantalla Pagos
     reservations/       Mis reservas y el detalle de cada reserva
-    tenants/            Inquilinos y su ficha
+    tenants/            Profesionales y su ficha
     stats/              Resumen
     settings/, boxes/   Ajustes y boxes
     rules/              Reglamento

@@ -1,4 +1,4 @@
-import { createBrowserRouter } from 'react-router';
+import { createBrowserRouter, Navigate } from 'react-router';
 import { AppShell } from './layouts/AppShell.jsx';
 import { RequireAuth, RequireRole, RequireApproved, PublicOnly, HomeRedirect } from './guards.jsx';
 import { NotFound } from './pages.jsx';
@@ -77,7 +77,9 @@ export const routes = [
                 children: [
                   { path: 'agenda', element: <AdminAgendaPage /> },
                   { path: 'pagos', element: <AdminPaymentsPage /> },
-                  { path: 'inquilinos', element: <TenantsPage /> },
+                  { path: 'profesionales', element: <TenantsPage /> },
+                  // Antes se llamaba Inquilinos: los enlaces viejos siguen andando.
+                  { path: 'inquilinos', element: <Navigate to="/admin/profesionales" replace /> },
                   { path: 'resumen', element: <SummaryPage /> },
                   { path: 'ajustes', element: <SettingsPage /> },
                   { path: 'facturacion', element: <InvoicesPage /> },

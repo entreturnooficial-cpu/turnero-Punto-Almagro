@@ -1,4 +1,4 @@
-# API del Turnero Onzari
+# API del Turnero Punto Almagro
 
 Node + Express 5 + MongoDB (Mongoose). Las reglas de negocio salen de `demo/js/store.js`. Cómo correrla: ver el README de la raíz.
 

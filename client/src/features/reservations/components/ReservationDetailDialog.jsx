@@ -30,7 +30,7 @@ export function ReservationDetailDialog({ id, onClose }) {
   const r = query.data;
   const busy = balance.isPending || cancel.isPending || refunded.isPending;
   const error = balance.error ?? cancel.error ?? refunded.error;
-  const tenantName = r?.tenant?.name ?? 'el inquilino';
+  const tenantName = r?.tenant?.name ?? 'el profesional';
   const done = (msg) => {
     toast(msg);
     onClose();

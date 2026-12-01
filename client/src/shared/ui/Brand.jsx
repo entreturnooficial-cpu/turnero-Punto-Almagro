@@ -10,7 +10,7 @@ export function Brand() {
         </svg>
       </span>
       <div>
-        <strong>Consultorio Onzari</strong>
+        <strong>Punto Almagro</strong>
         <small>Alquiler de boxes</small>
       </div>
     </div>

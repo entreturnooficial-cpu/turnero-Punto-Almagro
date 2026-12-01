@@ -35,10 +35,10 @@ describe('resumen', () => {
     expect(await screen.findByText('Se enviaron 2 recordatorios.')).toBeInTheDocument();
   });
 
-  it('la tarjeta "Solicitudes nuevas" lleva a Inquilinos', async () => {
+  it('la tarjeta "Solicitudes nuevas" lleva a Profesionales', async () => {
     mockApi(adminApi());
     renderApp('/admin/resumen');
     await userEvent.setup().click(await screen.findByRole('button', { name: /Solicitudes nuevas/ }));
-    expect(await screen.findByRole('heading', { name: 'Inquilinos', level: 1 })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Profesionales', level: 1 })).toBeInTheDocument();
   });
 });

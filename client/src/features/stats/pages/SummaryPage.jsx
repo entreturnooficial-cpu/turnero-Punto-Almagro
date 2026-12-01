@@ -91,7 +91,7 @@ export function SummaryPage() {
               sub={
                 st.overdueDebt ? `${money(st.overdueDebt)} de turnos que ya pasaron` : 'De turnos confirmados'
               }
-              to="/admin/inquilinos"
+              to="/admin/profesionales"
             />
             <Kpi
               label="Ocupación de esta semana"
@@ -103,7 +103,7 @@ export function SummaryPage() {
               label="Solicitudes nuevas"
               value={st.pendingUsers.length}
               sub={plural(st.pendingUsers.length, 'profesional esperando', 'profesionales esperando')}
-              to={st.pendingUsers.length ? '/admin/inquilinos' : undefined}
+              to={st.pendingUsers.length ? '/admin/profesionales' : undefined}
             />
           </div>
           <div className="two-col">

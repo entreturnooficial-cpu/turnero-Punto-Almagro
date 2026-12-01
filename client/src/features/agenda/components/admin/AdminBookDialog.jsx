@@ -23,7 +23,7 @@ function Seg({ label, name, options, value, onChange }) {
   );
 }
 
-/** Reservar un horario libre para un inquilino (por ejemplo, alguien que pagó en efectivo). */
+/** Reservar un horario libre para un profesional (por ejemplo, alguien que pagó en efectivo). */
 export function AdminBookDialog({ slot, settings, onClose, onDone }) {
   const formId = useId();
   const tenants = useTenants('aprobado');
@@ -57,7 +57,7 @@ export function AdminBookDialog({ slot, settings, onClose, onDone }) {
   return (
     <Modal
       open
-      title="Reservar para un inquilino"
+      title="Reservar para un profesional"
       onClose={onClose}
       footer={
         <>
@@ -82,10 +82,10 @@ export function AdminBookDialog({ slot, settings, onClose, onDone }) {
           <strong>{money(q.total)}</strong>
         </p>
         {tenants.isPending ? (
-          <Spinner label="Cargando inquilinos…" />
+          <Spinner label="Cargando profesionales…" />
         ) : list.length ? (
           <label className="field">
-            <span>Inquilino</span>
+            <span>Profesional</span>
             <select value={chosen} onChange={(e) => setTenantId(e.target.value)}>
               {list.map((u) => (
                 <option key={u.id} value={u.id}>
@@ -96,7 +96,7 @@ export function AdminBookDialog({ slot, settings, onClose, onDone }) {
             </select>
           </label>
         ) : (
-          <p className="empty">Todavía no hay inquilinos aprobados.</p>
+          <p className="empty">Todavía no hay profesionales aprobados.</p>
         )}
         <Seg
           label="¿Qué te pagó en efectivo?"
@@ -110,7 +110,7 @@ export function AdminBookDialog({ slot, settings, onClose, onDone }) {
           ]}
         />
         <p className="small muted">
-          Al inquilino le llega un mail con la reserva. Lo que falte lo puede pagar por Mercado Pago desde Mis
+          Al profesional le llega un mail con la reserva. Lo que falte lo puede pagar por Mercado Pago desde Mis
           reservas.
         </p>
         <FormError>{tenants.error?.message ?? book.error?.message}</FormError>

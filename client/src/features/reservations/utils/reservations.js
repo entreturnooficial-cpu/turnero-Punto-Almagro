@@ -44,7 +44,7 @@ export function gcalUrl(r) {
   const box = r.box?.name ?? 'Box';
   const params = new URLSearchParams({
     action: 'TEMPLATE',
-    text: `Turno ${box} · Consultorio Onzari`,
+    text: `Turno ${box} · Punto Almagro`,
     dates: `${stamp(r.start)}/${stamp(r.end)}`,
     ctz: 'America/Argentina/Buenos_Aires',
     details: `Reserva de ${box}. Recordá dejar el box limpio y ordenado al terminar.`,

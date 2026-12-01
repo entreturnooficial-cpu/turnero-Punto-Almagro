@@ -48,10 +48,10 @@ test('registro → confirma el mail → solicitud en revisión → Yanina aprueb
   await expect(page).toHaveURL(/\/cuenta$/);
   await expect(page.getByRole('heading', { name: 'Tu solicitud está en revisión' })).toBeVisible();
 
-  // 3. Yanina la aprueba en Inquilinos.
+  // 3. Yanina la aprueba en Profesionales.
   const yanina = await openAs(USERS.yanina);
-  await yanina.goto('/admin/inquilinos');
-  await expect(yanina.getByRole('heading', { name: 'Inquilinos', level: 1 })).toBeVisible();
+  await yanina.goto('/admin/profesionales');
+  await expect(yanina.getByRole('heading', { name: 'Profesionales', level: 1 })).toBeVisible();
   const request = yanina.getByRole('article').filter({ hasText: person.email });
   await expect(request).toContainText(person.name);
   await request.getByRole('button', { name: 'Aprobar' }).click();

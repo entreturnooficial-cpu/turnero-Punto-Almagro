@@ -44,7 +44,7 @@ const schema = z.object({
   R2_SECRET_ACCESS_KEY: optional,
   R2_BUCKET: optional,
   RESEND_API_KEY: optional,
-  MAIL_FROM: z.string().default('Consultorio Onzari <turnos@ejemplo.com>'),
+  MAIL_FROM: z.string().default('Punto Almagro <avisos@entreturno.com.ar>'),
 });
 
 /** Lee y valida las variables de entorno. Corta el arranque con un mensaje claro si falta algo. */

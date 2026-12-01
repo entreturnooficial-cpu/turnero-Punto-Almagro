@@ -21,7 +21,7 @@ export function FreeSlotDialog({ slot, onClose, onBook, onBlock, onRemoveWindow,
         <button type="button" className="action-item" onClick={onBook}>
           <Icon name="users" size={22} />
           <span>
-            <strong>Reservar para un inquilino</strong>
+            <strong>Reservar para un profesional</strong>
             <small>Por ejemplo, alguien que te pagó en efectivo o te escribió</small>
           </span>
         </button>
@@ -29,7 +29,7 @@ export function FreeSlotDialog({ slot, onClose, onBook, onBlock, onRemoveWindow,
           <Icon name="lock" size={22} />
           <span>
             <strong>Lo uso yo</strong>
-            <small>Para los inquilinos figura como &quot;Ocupado&quot;</small>
+            <small>Para los profesionales figura como &quot;Ocupado&quot;</small>
           </span>
         </button>
         {slot.windowId && (
@@ -99,7 +99,7 @@ export function BlockDetailDialog({ slot, onClose, onRelease, busy, error }) {
       </p>
       {slot.note && <p className="muted">{slot.note}</p>}
       {slot.recurring && <p className="small">Se repite todas las semanas.</p>}
-      <p className="muted small">Para los inquilinos figura como &quot;Ocupado&quot;.</p>
+      <p className="muted small">Para los profesionales figura como &quot;Ocupado&quot;.</p>
       <FormError>{error}</FormError>
     </Modal>
   );

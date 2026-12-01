@@ -23,7 +23,7 @@ import { useTitle } from '../../../shared/hooks/useTitle.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
-/** Agenda de la administradora: ve todo, bloquea, publica ratos libres y reserva para inquilinos. */
+/** Agenda de la administradora: ve todo, bloquea, publica ratos libres y reserva para profesionales. */
 export function AdminAgendaPage() {
   useTitle('Agenda');
   const { user } = useSession();
@@ -176,7 +176,7 @@ export function AdminAgendaPage() {
           <p className="eyebrow">Hola, {user.name.split(' ')[0]}</p>
           <h1>Agenda de boxes</h1>
           <p className="muted">
-            Tocá cualquier bloque para ver o cambiar. Los inquilinos solo ven &quot;Ocupado&quot;.
+            Tocá cualquier bloque para ver o cambiar. Los profesionales solo ven &quot;Ocupado&quot;.
           </p>
         </div>
         <div className="head-actions">
@@ -204,7 +204,7 @@ export function AdminAgendaPage() {
       <div className="agenda-bar">
         <div className="alerts">
           {pendingUsers > 0 && (
-            <Link className="alert-chip" to="/admin/inquilinos">
+            <Link className="alert-chip" to="/admin/profesionales">
               <Icon name="users" size={18} />
               {plural(pendingUsers, 'solicitud nueva', 'solicitudes nuevas')}
               <Icon name="right" size={16} />
@@ -308,7 +308,7 @@ export function AdminAgendaPage() {
           onClose={close}
           onDone={(tenant) => {
             close();
-            toast(`Reserva cargada para ${tenant?.name ?? 'el inquilino'}. Se le avisó por mail.`);
+            toast(`Reserva cargada para ${tenant?.name ?? 'el profesional'}. Se le avisó por mail.`);
           }}
         />
       )}

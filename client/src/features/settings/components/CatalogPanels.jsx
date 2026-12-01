@@ -225,7 +225,7 @@ export function CategoriesPanel() {
   return (
     <CatalogPanel
       title="Categorías de profesionales"
-      intro="Cada profesional elige su categoría al registrarse y paga el precio por hora de esa categoría. Podés cambiarle la categoría desde Inquilinos."
+      intro="Cada profesional elige su categoría al registrarse y paga el precio por hora de esa categoría. Podés cambiarle la categoría desde Profesionales."
       queryKey={['categories']}
       list={catalogApi.categories}
       create={catalogApi.createCategory}

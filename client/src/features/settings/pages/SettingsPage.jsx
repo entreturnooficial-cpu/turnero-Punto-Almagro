@@ -266,7 +266,7 @@ function SettingsForm({ settings, boxes }) {
       <h2 className="card-title">Términos y condiciones</h2>
       <label className="field">
         <span>
-          Un punto por línea. Si los cambiás, los inquilinos los vuelven a aceptar en su próxima reserva.
+          Un punto por línea. Si los cambiás, los profesionales los vuelven a aceptar en su próxima reserva.
         </span>
         <textarea rows={7} value={f.terms} onChange={set('terms')} maxLength={10000} />
       </label>

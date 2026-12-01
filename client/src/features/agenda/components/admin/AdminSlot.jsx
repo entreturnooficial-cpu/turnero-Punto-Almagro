@@ -38,7 +38,7 @@ export function AdminSlot({ item, box, date, pos, onAction }) {
         className={`${cls} slot-res${pending ? ' is-pending' : ''}`}
         style={pos.style}
         onClick={act}
-        aria-label={`${where}: reserva de ${res.tenant?.name ?? 'un inquilino'}${tag ? `, ${tag.text}` : ''}`}
+        aria-label={`${where}: reserva de ${res.tenant?.name ?? 'un profesional'}${tag ? `, ${tag.text}` : ''}`}
       >
         {time}
         <span className="slot-label">{res.tenant?.name}</span>

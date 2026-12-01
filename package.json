@@ -2,7 +2,7 @@
   "name": "turnero-onzari",
   "private": true,
   "type": "module",
-  "description": "Sistema de alquiler de boxes del consultorio de la Dra. Yanina Onzari",
+  "description": "Sistema de alquiler de boxes de Punto Almagro",
   "workspaces": [
     "server",
     "client"

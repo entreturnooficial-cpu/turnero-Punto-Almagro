@@ -14,12 +14,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('inquilinos', () => {
+describe('profesionales', () => {
+  it('la dirección vieja /admin/inquilinos lleva a Profesionales', async () => {
+    mockApi(adminApi());
+    renderApp('/admin/inquilinos');
+    expect(await screen.findByRole('heading', { name: 'Profesionales', level: 1 })).toBeInTheDocument();
+  });
+
   it('aprueba una solicitud nueva', async () => {
     const fetch = mockApi(
       adminApi({ 'PATCH /users/u3/status': (b) => [200, { user: { ...tenants[2], ...b } }] }),
     );
-    renderApp('/admin/inquilinos');
+    renderApp('/admin/profesionales');
     const user = userEvent.setup();
     const row = (await screen.findByText('Paula Herrera')).closest('article');
     expect(within(row).getByText(/Kinesióloga · paula@demo.com/)).toBeInTheDocument();
@@ -38,7 +44,7 @@ describe('inquilinos', () => {
         'PATCH /users/u2/status': (b) => [200, { user: { ...tenants[1], ...b } }],
       }),
     );
-    renderApp('/admin/inquilinos');
+    renderApp('/admin/profesionales');
     const user = userEvent.setup();
     const laura = (await screen.findByRole('button', { name: 'Laura Gómez' })).closest('tr');
     expect(within(laura).getByRole('cell', { name: '1' })).toBeInTheDocument();
@@ -69,7 +75,7 @@ describe('inquilinos', () => {
         ],
       }),
     );
-    renderApp('/admin/inquilinos');
+    renderApp('/admin/profesionales');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Laura Gómez' }));
     const card = screen.getByRole('dialog', { name: 'Laura Gómez' });
