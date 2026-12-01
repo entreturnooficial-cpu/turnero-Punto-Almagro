@@ -12,6 +12,7 @@
     "test:watch": "vitest",
     "seed": "node --env-file-if-exists=.env src/seed/seed.js",
     "setup": "node --env-file-if-exists=.env scripts/setup.js",
+    "admin:add": "node --env-file-if-exists=.env scripts/add-admin.js",
     "backup:keygen": "node scripts/backup-keygen.js",
     "backup:open": "node --env-file-if-exists=.env scripts/backup-open.js"
   },

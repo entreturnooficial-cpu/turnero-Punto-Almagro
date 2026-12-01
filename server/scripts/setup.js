@@ -6,10 +6,10 @@
  * Usa MONGODB_URI y MONGODB_DB de las variables de entorno (en el hosting, o un .env apuntando a producción).
  * No borra nada: si ya hay una administradora, no hace nada.
  */
-import mongoose from 'mongoose';
 import { loadEnv } from '../src/configs/app.config.js';
 import { resolveDatabase } from '../src/utils/database-name.util.js';
 import { hashPassword } from '../src/services/auth.service.js';
+import { connectDb, disconnectDb } from '../src/db/index.js';
 import { User, Box, Category } from '../src/DAO/mongo/models/index.js';
 import { createSettingsService } from '../src/services/settings.service.js';
 import { ask, askSecret } from './ask.js';
@@ -21,12 +21,12 @@ if (db.error) {
   console.error(db.error);
   process.exit(1);
 }
-await mongoose.connect(env.MONGODB_URI, { dbName: db.name, serverSelectionTimeoutMS: 10000 });
+await connectDb(env.MONGODB_URI, db.name);
 console.log(`Base: ${db.name}`);
 
 if (await User.exists({ role: 'admin' })) {
   console.log('Ya hay una administradora: no hago nada.');
-  await mongoose.disconnect();
+  await disconnectDb();
   process.exit(0);
 }
 
@@ -60,8 +60,6 @@ const settings = await createSettingsService().get();
 if (!(await Category.exists({}))) {
   await Category.create({ name: 'General', pricePerHour: settings.pricePerHour, order: 1 });
 }
-console.log(
-  `\nListo: ${name} (${email}) ya puede entrar. Completá Ajustes: horarios, precios, datos para transferir,`,
-);
+console.log(`\nListo: ${name} (${email}) ya puede entrar. Completá Ajustes: horarios, precios,`);
 console.log('categorías, aviso de datos personales, facturación y conectá Mercado Pago.');
-await mongoose.disconnect();
+await disconnectDb();
