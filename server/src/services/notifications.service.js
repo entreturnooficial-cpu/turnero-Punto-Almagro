@@ -24,9 +24,15 @@ export function createNotificationsService({ mailer, logger }) {
       .catch((err) => logger.error({ err }, 'No se pudo registrar el mail'));
   }
 
+  /**
+   * Avisos de la administración: le llegan a la dueña (y a cualquier administradora que no sea de soporte).
+   * Las cuentas de soporte de Entreturno solo los reciben si no hay ninguna otra, así no se pierde ninguno.
+   */
   async function notifyAdmins(subject, body) {
     const admins = await userDao.findAdmins();
-    await Promise.all(admins.map((a) => notify(a, subject, body)));
+    const owners = admins.filter((a) => !a.support);
+    const to = owners.length ? owners : admins;
+    await Promise.all(to.map((a) => notify(a, subject, body)));
   }
 
   /** La campanita: últimos avisos y cuántos sin leer. */

@@ -4,6 +4,9 @@ import { ROLES, USER_STATUS } from '../../../utils/constants/user.constants.js';
 export const userSchema = new mongoose.Schema(
   {
     role: { type: String, enum: ROLES, default: 'tenant', index: true },
+    // Cuenta de soporte de Entreturno (administración): no recibe los avisos de la administración
+    // mientras haya otra administradora (la dueña). Si es la única, sí, para que no se pierda ninguno.
+    support: { type: Boolean, default: false },
     status: { type: String, enum: USER_STATUS, default: 'pendiente', index: true },
     name: { type: String, required: true, trim: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },

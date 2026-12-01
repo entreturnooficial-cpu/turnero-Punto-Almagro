@@ -3,7 +3,8 @@ import { Modal } from '../../../shared/ui/Modal.jsx';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { useLogout } from '../hooks/useSession.js';
 
-const roleLabel = (u) => (u.role === 'admin' ? 'Administradora' : u.profession || 'Profesional');
+const roleLabel = (u) =>
+  u.role === 'admin' ? (u.support ? 'Soporte' : 'Administradora') : u.profession || 'Profesional';
 
 /** Chip del usuario en la barra superior; abre "Tu cuenta" con el botón para salir. */
 export function AccountMenu({ user }) {

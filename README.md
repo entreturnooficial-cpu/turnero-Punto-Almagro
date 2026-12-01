@@ -69,6 +69,7 @@ Con las credenciales **de prueba** de Mercado Pago se usa el checkout real de sa
 | `npm run build` | Compila el front para producción (`client/dist`) |
 | `npm run lint` | Revisa el código con ESLint |
 | `npm run setup` | **Producción, una sola vez:** crea la administradora, los 3 boxes y la categoría inicial, sin datos de ejemplo |
+| `npm run admin:add -w server` | Suma otra cuenta de administración. Si es de **soporte** de Entreturno, los avisos de la administración no le llegan mientras esté la dueña (si es la única, sí). Con un mail que ya es de administración, la marca o desmarca como soporte |
 | `npm run backup:keygen -w server` | Genera el par de claves de la copia de seguridad (la privada queda protegida con una frase) |
 | `npm run backup:open -w server -- <copia> <clave>` | Abre una copia (`--restore` la carga en la base de `MONGODB_DB`) |
 | `npm run format` | Da formato con Prettier |
@@ -159,4 +160,4 @@ Los dos están bajo `entreturno.com.ar`, así que la cookie de sesión funciona 
 
 **Variables de la API (Railway):** `NODE_ENV=production`, `MONGODB_URI` (usuario de producción), `MONGODB_DB=turnero-onzari`, `JWT_SECRET` (nuevo, largo), `CLIENT_URL=https://puntoalmagro.entreturno.com.ar`, `PUBLIC_API_URL=https://api.puntoalmagro.entreturno.com.ar`, `COOKIE_SAMESITE=lax`, las de Mercado Pago, Resend, R2, ARCA y copia de seguridad (ver `server/.env.example`).
 
-**Una sola vez:** con las variables de producción, `npm run setup` (por ejemplo desde la consola de Railway) crea la cuenta de Yanina, los boxes y la categoría inicial. Después ella completa todo desde Ajustes.
+**Una sola vez:** con las variables de producción, `npm run setup` (por ejemplo desde la consola de Railway) crea la cuenta de Yanina, los boxes y la categoría inicial. Después ella completa todo desde Ajustes. La cuenta de soporte de Entreturno se suma (o, si ya existe, se marca) con `npm run admin:add -w server`, respondiendo que es de soporte: así los avisos de la administración le llegan solo a Yanina. También se puede marcar a mano en la base: en el usuario, `support: true`.
