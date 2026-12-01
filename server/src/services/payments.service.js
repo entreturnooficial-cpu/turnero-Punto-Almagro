@@ -9,6 +9,9 @@ import { isPast, localNow, fmtDateShort, range } from '../utils/time.util.js';
 import { badRequest, conflict, forbidden, notFound } from '../handlers/errors/custom-error.js';
 import * as T from '../utils/mail-templates.util.js';
 
+/** Cuánto hacia atrás se revisan los cobros abiertos cuando el aviso de MP no llegó. */
+const SYNC_WINDOW_MS = 2 * 60 * 60 * 1000;
+
 export function createPaymentsService({
   env,
   logger,
@@ -78,7 +81,9 @@ export function createPaymentsService({
         payer: { email: tenant.email, name: tenant.name },
         external_reference: String(checkout._id),
         back_urls: { success: backUrl, failure: backUrl, pending: backUrl },
-        auto_return: 'approved',
+        // MP no acepta la vuelta automática a una dirección local (http://localhost): ahí el inquilino
+        // vuelve con el botón "Volver al sitio" de Mercado Pago.
+        ...(backUrl.startsWith('https://') && { auto_return: 'approved' }),
         ...(env.PUBLIC_API_URL && { notification_url: `${env.PUBLIC_API_URL}/api/payments/mp/webhook` }),
         ...(holdUntil && { expires: true, expiration_date_to: new Date(holdUntil).toISOString() }),
         statement_descriptor: 'CONSULTORIO ONZARI',
@@ -258,6 +263,31 @@ export function createPaymentsService({
     return { checkout, reservations: toDtos(await reservationDao.findByIds(checkout.reservations)) };
   }
 
+  /**
+   * Respaldo del aviso de Mercado Pago: le pregunta a MP por los cobros abiertos de las últimas horas
+   * y aplica los que ya se aprobaron. Así la reserva se confirma aunque el aviso no llegue (en local
+   * nunca llega) y el inquilino cierre la pestaña sin volver al sitio. Devuelve cuántos aplicó.
+   */
+  async function syncOpenCheckouts() {
+    const open = await checkoutDao.findOpenMp(new Date(clock().getTime() - SYNC_WINDOW_MS));
+    if (!open.length) return 0;
+    const mp = await mpGateway.client().catch(() => null);
+    if (!mp) return 0;
+    let count = 0;
+    for (const c of open) {
+      try {
+        const approved = (await mp.searchPayments(String(c._id))).find((p) => p.status === 'approved');
+        if (!approved) continue;
+        const done = await applyPayment(await mp.getPayment(approved.id));
+        if (done && done.status !== 'abierto') count++;
+      } catch (err) {
+        logger.warn({ err, checkout: String(c._id) }, 'No se pudo consultar un pago en Mercado Pago');
+      }
+    }
+    if (count) logger.info({ count }, 'Pagos de Mercado Pago confirmados sin aviso');
+    return count;
+  }
+
   /** Solo sin Mercado Pago configurado y fuera de producción: simula que MP aprobó o rechazó. */
   async function simulate(viewer, id, approve) {
     if (env.isProd) throw notFound();
@@ -281,6 +311,7 @@ export function createPaymentsService({
   return {
     assertCanCharge,
     checkoutForBooking,
+    syncOpenCheckouts,
     balance,
     applyPayment,
     handleNotification,

@@ -9,6 +9,11 @@ class CheckoutMongoDao {
     return Checkout.findById(id);
   }
 
+  /** Cobros por Mercado Pago todavía sin pago aprobado, creados después de `since`. */
+  findOpenMp(since) {
+    return Checkout.find({ provider: 'mercadopago', status: 'abierto', createdAt: { $gt: since } });
+  }
+
   setLink(id, { url, mpPreferenceId }) {
     return Checkout.findByIdAndUpdate(id, { $set: { url, mpPreferenceId } }, { returnDocument: 'after' });
   }

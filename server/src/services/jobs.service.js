@@ -10,6 +10,7 @@ export function createJobsService({
   availabilityService,
   mpAccountService,
   refundsService,
+  paymentsService,
   backupService,
   notifier,
   hooks,
@@ -18,6 +19,10 @@ export function createJobsService({
 }) {
   /** Reservas no pagadas a tiempo → vencida, y se avisa a la lista de espera (RN10). */
   async function expireHolds() {
+    // Antes de vencer nada, se confirman los pagos que MP ya aprobó (por si el aviso no llegó).
+    await paymentsService
+      ?.syncOpenCheckouts()
+      .catch((err) => logger.warn({ err }, 'No se pudieron revisar los pagos de Mercado Pago'));
     const expired = await reservationDao.findExpiredHolds(clock());
     let count = 0;
     for (const r of expired) {

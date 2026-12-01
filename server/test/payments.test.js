@@ -229,6 +229,7 @@ describe('Mercado Pago (Checkout Pro)', () => {
     expect(pref.back_urls.success).toBe(
       `http://localhost:5173/pago/resultado?checkout=${booked.body.checkout.id}`,
     );
+    expect(pref.auto_return).toBeUndefined(); // MP no vuelve solo a localhost; en https sí
     expect(pref.expiration_date_to).toBe(new Date(FIXED_NOW.getTime() + 15 * 60 * 1000).toISOString());
   });
 
@@ -276,6 +277,17 @@ describe('Mercado Pago (Checkout Pro)', () => {
     const res = await t.laura.get(`/api/payments/checkouts/${checkout.id}?sync=1`);
     expect(res.body.checkout.status).toBe('aprobado');
     expect(res.body.reservations[0].status).toBe('confirmada');
+  });
+
+  it('sin aviso ni vuelta al sitio, la tarea de cada minuto confirma el pago aprobado', async () => {
+    const paid = (await t.book('laura', { method: 'mp' })).body;
+    const unpaid = (await t.book('martin', { method: 'mp', start: H(12), end: H(16) })).body;
+    mp.pay(paid.checkout.id, { amount: 40000 });
+    mp.pay(unpaid.checkout.id, { id: '9002', status: 'rejected', amount: 20000 });
+    await t.ctx.services.jobsService.expireHolds();
+    expect((await Reservation.findById(paid.reservations[0].id)).status).toBe('confirmada');
+    expect((await Checkout.findById(paid.checkout.id)).status).toBe('aprobado');
+    expect((await Reservation.findById(unpaid.reservations[0].id)).status).toBe('pendiente_pago');
   });
 
   it('ignora avisos que no son de pagos y no expone el simulador', async () => {

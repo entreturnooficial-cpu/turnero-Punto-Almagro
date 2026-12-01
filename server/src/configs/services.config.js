@@ -63,6 +63,17 @@ export function createServices({
   hooks.slotFreed = waitlistService.onSlotFreed; // cada vez que se libera un turno
 
   const backupService = createBackupService({ env, logger, mailer, notifier, clock, storage });
+  const paymentsService = createPaymentsService({
+    env,
+    logger,
+    settingsService,
+    availabilityService,
+    bookingsService,
+    notifier,
+    mpGateway: mpAccountService,
+    refundsService,
+    clock,
+  });
 
   return {
     clock,
@@ -86,23 +97,14 @@ export function createServices({
       availabilityService,
       mpAccountService,
       refundsService,
+      paymentsService,
       notifier,
       hooks,
       logger,
       clock,
       backupService,
     }),
-    paymentsService: createPaymentsService({
-      env,
-      logger,
-      settingsService,
-      availabilityService,
-      bookingsService,
-      notifier,
-      mpGateway: mpAccountService,
-      refundsService,
-      clock,
-    }),
+    paymentsService,
     cancellationsService: createCancellationsService({
       refundsService,
       settingsService,
