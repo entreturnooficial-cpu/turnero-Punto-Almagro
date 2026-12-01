@@ -145,18 +145,18 @@ Para presentar sin instalar nada: abrí `demo/index.html` en Chrome, Edge o Fire
 2. Para cambios más grandes, trabajá en una rama nueva y abrí un *pull request* para que otro lo revise antes de unirlo.
 3. Antes de subir: `npm run lint` y `npm test`.
 
-## Puesta en producción (yanina.entreturno.com)
+## Puesta en producción (puntoalmagro.entreturno.com.ar)
 
 | Pieza | Dónde | Dirección |
 |---|---|---|
-| Front (`client/`) | Vercel (carpeta raíz del proyecto: `client`, ya trae `vercel.json`) | `https://yanina.entreturno.com` |
-| API (`server/`) | Railway (o Render), comando `npm start` en `server` | `https://api.yanina.entreturno.com` |
+| Front (`client/`) | Vercel (carpeta raíz del proyecto: `client`, ya trae `vercel.json`) | `https://puntoalmagro.entreturno.com.ar` |
+| API (`server/`) | Railway (o Render), comando `npm start` en `server` | `https://api.puntoalmagro.entreturno.com.ar` |
 | Base | El mismo cluster de Atlas, base `turnero-onzari` | |
 
-Los dos están bajo `entreturno.com`, así que la cookie de sesión funciona con `COOKIE_SAMESITE=lax`.
+Los dos están bajo `entreturno.com.ar`, así que la cookie de sesión funciona con `COOKIE_SAMESITE=lax`.
 
-**Variables del front (Vercel):** `VITE_API_URL=https://api.yanina.entreturno.com/api`.
+**Variables del front (Vercel):** `VITE_API_URL=https://api.puntoalmagro.entreturno.com.ar/api`.
 
-**Variables de la API (Railway):** `NODE_ENV=production`, `MONGODB_URI` (usuario de producción), `MONGODB_DB=turnero-onzari`, `JWT_SECRET` (nuevo, largo), `CLIENT_URL=https://yanina.entreturno.com`, `PUBLIC_API_URL=https://api.yanina.entreturno.com`, `COOKIE_SAMESITE=lax`, las de Mercado Pago, Resend, R2, ARCA y copia de seguridad (ver `server/.env.example`).
+**Variables de la API (Railway):** `NODE_ENV=production`, `MONGODB_URI` (usuario de producción), `MONGODB_DB=turnero-onzari`, `JWT_SECRET` (nuevo, largo), `CLIENT_URL=https://puntoalmagro.entreturno.com.ar`, `PUBLIC_API_URL=https://api.puntoalmagro.entreturno.com.ar`, `COOKIE_SAMESITE=lax`, las de Mercado Pago, Resend, R2, ARCA y copia de seguridad (ver `server/.env.example`).
 
 **Una sola vez:** con las variables de producción, `npm run setup` (por ejemplo desde la consola de Railway) crea la cuenta de Yanina, los boxes y la categoría inicial. Después ella completa todo desde Ajustes.
