@@ -312,6 +312,12 @@ code {
   width: 24px;
   height: 24px;
 }
+/* El isotipo del logo: círculo negro con «PA» (un borde finito para que se vea en el modo oscuro). */
+.brand-mark.logo {
+  background: none;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--line);
+}
 .brand-mark rect:nth-child(1) {
   fill: var(--box1);
 }
