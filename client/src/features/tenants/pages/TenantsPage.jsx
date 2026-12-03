@@ -16,9 +16,9 @@ const DONE = {
 };
 const accountStatus = (s) => (s === 'pendiente' ? 'pendiente_cuenta' : s);
 
-/** Inquilinos: aprobar las solicitudes nuevas y gestionar las cuentas. */
+/** Profesionales: aprobar las solicitudes nuevas y gestionar las cuentas. */
 export function TenantsPage() {
-  useTitle('Inquilinos');
+  useTitle('Profesionales');
   const tenants = useTenants();
   const upcoming = useBookings({ from: today() });
   const setStatus = useSetUserStatus();
@@ -48,7 +48,7 @@ export function TenantsPage() {
     <>
       <section className="page-head">
         <div>
-          <h1>Inquilinos</h1>
+          <h1>Profesionales</h1>
           <p className="muted">Aprobá a quienes ya entrevistaste. Solo los aprobados pueden reservar.</p>
         </div>
       </section>
@@ -179,7 +179,7 @@ export function TenantsPage() {
               </table>
             </div>
           ) : (
-            <p className="empty">Todavía no hay inquilinos aprobados.</p>
+            <p className="empty">Todavía no hay profesionales aprobados.</p>
           )}
         </>
       )}

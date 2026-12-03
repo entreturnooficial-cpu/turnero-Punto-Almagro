@@ -4,6 +4,14 @@ class InvoiceMongoDao {
   findForPeriod(period, env) {
     return Invoice.find({ period, env }).populate('tenant', 'name email cuit ivaCondition');
   }
+  findIssuedById(id) {
+    return Invoice.findOne({ _id: id, status: 'emitida' }).populate('tenant', 'name cuit ivaCondition');
+  }
+  findIssuedForPeriod(period, env) {
+    return Invoice.find({ period, env, status: 'emitida' })
+      .sort({ number: 1 })
+      .populate('tenant', 'name cuit ivaCondition');
+  }
   findOne(tenant, period, env) {
     return Invoice.findOne({ tenant, period, env });
   }

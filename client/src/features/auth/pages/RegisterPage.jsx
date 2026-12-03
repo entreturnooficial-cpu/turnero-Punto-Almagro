@@ -43,7 +43,7 @@ function CheckYourMail({ email }) {
   );
 }
 
-/** Pedir acceso: la cuenta queda pendiente hasta que la Dra. Onzari la aprueba (RF01, RN01). */
+/** Pedir acceso: la cuenta queda pendiente hasta que la administración de Punto Almagro la aprueba (RF01, RN01). */
 export function RegisterPage() {
   useTitle('Pedir acceso');
   const register = useRegister();
@@ -99,7 +99,8 @@ export function RegisterPage() {
     <>
       <h2>Pedir acceso</h2>
       <p className="muted small">
-        La Dra. Onzari te va a contactar para una entrevista. Cuando apruebe tu cuenta, vas a poder reservar.
+        Desde Punto Almagro te van a contactar para una entrevista. Cuando aprueben tu cuenta, vas a poder
+        reservar.
       </p>
       <form className="stack" onSubmit={onSubmit} noValidate>
         <Field label="Nombre y apellido" name="name" autoComplete="name" required />

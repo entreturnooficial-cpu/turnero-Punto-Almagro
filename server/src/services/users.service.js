@@ -24,7 +24,7 @@ export function createUsersService({ notifier, clock = () => new Date() }) {
   /** La administradora cambia la categoría o los datos fiscales de una profesional. */
   async function updateProfile(id, patch) {
     const user = await get(id);
-    if (user.role !== 'tenant') throw badRequest('Solo se cambian los datos de los inquilinos.');
+    if (user.role !== 'tenant') throw badRequest('Solo se cambian los datos de los profesionales.');
     if (patch.category) {
       const category = await catalogDao.findCategory(patch.category);
       if (!category || !category.active) throw badRequest('Esa categoría ya no existe. Elegí otra.');
@@ -42,7 +42,7 @@ export function createUsersService({ notifier, clock = () => new Date() }) {
   /** Aprobar, rechazar o suspender a un inquilino (RF02), con su mail. */
   async function setStatus(id, status) {
     const user = await get(id);
-    if (user.role !== 'tenant') throw badRequest('Solo se puede cambiar el estado de los inquilinos.');
+    if (user.role !== 'tenant') throw badRequest('Solo se puede cambiar el estado de los profesionales.');
     if (user.status === status) return user;
     const updated = await userDao.updateStatus(id, status);
     await notifier.notify(updated, ...cambioDeEstado[status](updated));

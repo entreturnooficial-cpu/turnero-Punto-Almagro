@@ -29,11 +29,17 @@ describe('agenda de la administradora', () => {
     expect(screen.queryByRole('link', { name: /transferencia/ })).not.toBeInTheDocument();
     expect(await screen.findByRole('link', { name: /1 solicitud nueva/ })).toHaveAttribute(
       'href',
-      '/admin/inquilinos',
+      '/admin/profesionales',
     );
     // Contadores del menú (barra de arriba y pestañas)
     const nav = screen.getAllByRole('navigation', { name: 'Secciones' })[0];
-    expect(within(nav).getByRole('link', { name: /Inquilinos/ })).toHaveTextContent('1');
+    expect(within(nav).getByRole('link', { name: /Profesionales/ })).toHaveTextContent('1');
+    // Facturación (ARCA) tiene su sección en el menú, al lado de Resumen
+    expect(within(nav).getByRole('link', { name: 'Facturación' })).toHaveAttribute(
+      'href',
+      '/admin/facturacion',
+    );
+    expect(within(nav).queryByRole('link', { name: /Inquilinos/ })).not.toBeInTheDocument();
   });
 
   it('publica un horario sin publicar y lo puede deshacer', async () => {
@@ -103,15 +109,15 @@ describe('agenda de la administradora', () => {
     expect(calls(fetch, 'DELETE', '/agenda/blocks/k1')[0][0]).not.toContain('undo');
   });
 
-  it('reserva un horario libre para un inquilino', async () => {
+  it('reserva un horario libre para un profesional', async () => {
     const fetch = mockApi(
       adminApi({ 'POST /bookings/admin': (body) => [201, { reservation: { id: 'r9', ...body } }] }),
     );
     renderApp('/admin/agenda');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Box 1 de 16:00 a 20:00: libre' }));
-    await user.click(screen.getByRole('button', { name: /Reservar para un inquilino/ }));
-    const dialog = screen.getByRole('dialog', { name: 'Reservar para un inquilino' });
+    await user.click(screen.getByRole('button', { name: /Reservar para un profesional/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Reservar para un profesional' });
     expect(await within(dialog).findByRole('combobox')).toHaveDisplayValue('Laura Gómez · Psicóloga');
     await user.click(within(dialog).getByRole('radio', { name: /Seña/ }));
     expect(within(dialog).queryByRole('radio', { name: 'Transferencia' })).not.toBeInTheDocument();

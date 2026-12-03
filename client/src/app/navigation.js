@@ -8,8 +8,9 @@ export const NAV = {
   admin: [
     { to: '/admin/agenda', label: 'Agenda', icon: 'calendar' },
     { to: '/admin/pagos', label: 'Pagos', icon: 'wallet' },
-    { to: '/admin/inquilinos', label: 'Inquilinos', icon: 'users', badge: 'pendingUsers' },
+    { to: '/admin/profesionales', label: 'Profesionales', icon: 'users', badge: 'pendingUsers' },
     { to: '/admin/resumen', label: 'Resumen', icon: 'chart' },
+    { to: '/admin/facturacion', label: 'Facturación', icon: 'receipt' },
     { to: '/admin/ajustes', label: 'Ajustes', icon: 'sliders' },
   ],
 };

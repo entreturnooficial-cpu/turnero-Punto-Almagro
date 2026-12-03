@@ -8,12 +8,12 @@ import { money } from './money.util.js';
 
 export const registroRecibido = (u) => [
   'Recibimos tu solicitud',
-  `Hola ${u.name}:\n\nRecibimos tu solicitud para alquilar boxes en el consultorio. La Dra. Onzari se va a comunicar con vos para coordinar una entrevista.\n\nCuando tu cuenta esté aprobada, te avisamos por este medio.`,
+  `Hola ${u.name}:\n\nRecibimos tu solicitud para alquilar boxes en Punto Almagro. Desde la administración se van a comunicar con vos para coordinar una entrevista.\n\nCuando tu cuenta esté aprobada, te avisamos por este medio.`,
 ];
 
 export const nuevaSolicitud = (u) => [
   `Nueva solicitud de acceso: ${u.name}`,
-  `${u.name} (${u.profession}) pidió acceso para alquilar boxes.\nTeléfono: ${u.phone}\nMail: ${u.email}\n\nPodés aprobarla o rechazarla desde la sección Inquilinos.`,
+  `${u.name} (${u.profession}) pidió acceso para alquilar boxes.\nTeléfono: ${u.phone}\nMail: ${u.email}\n\nPodés aprobarla o rechazarla desde la sección Profesionales.`,
 ];
 
 export const cambioDeEstado = {
@@ -114,7 +114,7 @@ const METHOD = { mp: 'Mercado Pago', efectivo: 'efectivo' };
 
 export const teReservaronUnTurno = (t, r) => [
   `Te reservaron un turno · ${fmtDateShort(r.date)}`,
-  `Hola ${t.name}:\n\nLa Dra. Onzari te reservó este turno:\n${reservationText(r)}\n\n${
+  `Hola ${t.name}:\n\nDesde Punto Almagro te reservaron este turno:\n${reservationText(r)}\n\n${
     r.paid ? `Abonado: ${money(r.paid)} en ${METHOD[r.method]}.` : 'Todavía no está abonado.'
   }${r.total - r.paid > 0 ? `\nSaldo: ${money(r.total - r.paid)}.` : ''}\n\nLo vas a ver en "Mis reservas".`,
 ];

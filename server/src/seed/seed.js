@@ -36,5 +36,7 @@ console.log(
   `Listo: ${Object.keys(users).length} usuarios, 3 boxes, reservas y bloqueos de ejemplo. Contraseña de todos: ${password}`,
 );
 for (const u of Object.values(users))
-  console.log(`  ${u.email.padEnd(20)} ${u.role === 'admin' ? 'administradora' : `inquilino (${u.status})`}`);
+  console.log(
+    `  ${u.email.padEnd(20)} ${u.role === 'admin' ? 'administradora' : `profesional (${u.status})`}`,
+  );
 await disconnectDb();

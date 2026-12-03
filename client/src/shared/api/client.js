@@ -13,7 +13,7 @@ export class ApiError extends Error {
   }
 }
 
-async function request(method, path, { body, query, form, signal } = {}) {
+async function request(method, path, { body, query, form, signal, blob = false } = {}) {
   const qs = query
     ? '?' +
       new URLSearchParams(
@@ -34,6 +34,7 @@ async function request(method, path, { body, query, form, signal } = {}) {
     throw new ApiError(0, 'NETWORK', 'No pudimos conectarnos. Revisá tu conexión y probá de nuevo.');
   }
   if (res.status === 204) return null;
+  if (res.ok && blob) return res.blob();
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     const e = data?.error;
@@ -49,6 +50,7 @@ async function request(method, path, { body, query, form, signal } = {}) {
 
 export const api = {
   get: (path, opts) => request('GET', path, opts),
+  blob: (path, opts) => request('GET', path, { ...opts, blob: true }),
   post: (path, body, opts) => request('POST', path, { ...opts, body }),
   patch: (path, body, opts) => request('PATCH', path, { ...opts, body }),
   delete: (path, opts) => request('DELETE', path, opts),

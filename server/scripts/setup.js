@@ -13,7 +13,7 @@ import { connectDb, disconnectDb } from '../src/db/index.js';
 import { User, Box, Category } from '../src/DAO/mongo/models/index.js';
 import { createSettingsService } from '../src/services/settings.service.js';
 import { ask } from './ask.js';
-import { createOrPromoteAdmin } from './admin-account.js';
+import { adminDoneMessage, createOrPromoteAdmin } from './admin-account.js';
 
 const env = loadEnv();
 // En producción el control de nombres deja usar la base real; acá se respeta igual el de desarrollo.
@@ -34,7 +34,6 @@ if (await User.exists({ role: 'admin' })) {
 const admin = await createOrPromoteAdmin({
   emailQuestion: 'Mail de la administradora (con el que va a entrar): ',
   nameQuestion: 'Nombre y apellido de la administradora: ',
-  defaultName: 'Yanina Onzari',
 });
 if (!admin) {
   console.log('No se creó nada.');
@@ -52,8 +51,7 @@ const settings = await createSettingsService().get();
 if (!(await Category.exists({}))) {
   await Category.create({ name: 'General', pricePerHour: settings.pricePerHour, order: 1 });
 }
-const how = admin.promoted ? 'con la contraseña que ya tenía' : 'con la contraseña que elegiste';
-console.log(`\nListo: ${admin.name} (${admin.email}) ya puede entrar ${how}.`);
+console.log(`\n${adminDoneMessage(admin)}`);
 console.log('Completá Ajustes: horarios, precios, categorías, aviso de datos personales, facturación');
 console.log('y conectá Mercado Pago (con la cuenta de la dueña).');
 await disconnectDb();

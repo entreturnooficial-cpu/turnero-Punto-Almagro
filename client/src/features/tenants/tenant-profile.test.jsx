@@ -15,7 +15,7 @@ const laura = {
   overdueDebt: 28000,
 };
 
-describe('inquilinos: categoría, deuda y datos para facturar', () => {
+describe('profesionales: categoría, deuda y datos para facturar', () => {
   it('la lista muestra la categoría y cuánto debe; la ficha cambia la categoría', async () => {
     const fetch = mockApi(
       adminApi({
@@ -37,7 +37,7 @@ describe('inquilinos: categoría, deuda y datos para facturar', () => {
         'PATCH /users/u1/profile': (b) => [200, { user: { ...laura, ...b } }],
       }),
     );
-    renderApp('/admin/inquilinos');
+    renderApp('/admin/profesionales');
     const user = userEvent.setup();
     const row = (await screen.findByRole('button', { name: 'Laura Gómez' })).closest('tr');
     expect(within(row).getByText('Médicos')).toBeInTheDocument();

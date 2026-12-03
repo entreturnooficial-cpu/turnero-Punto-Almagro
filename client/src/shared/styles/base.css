@@ -312,6 +312,12 @@ code {
   width: 24px;
   height: 24px;
 }
+/* El isotipo del logo: círculo negro con «PA» (un borde finito para que se vea en el modo oscuro). */
+.brand-mark.logo {
+  background: none;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--line);
+}
 .brand-mark rect:nth-child(1) {
   fill: var(--box1);
 }
@@ -1486,4 +1492,65 @@ textarea[aria-invalid='true'] {
   border-radius: calc(var(--radius) - 6px);
   margin-bottom: 10px;
   background: var(--line);
+}
+
+/* ============ Barra con muchas secciones (la administradora tiene 6) ============ */
+/* El nombre del consultorio no se achica nunca: antes, en pantallas medianas, el menú lo tapaba.
+   Si igual no entra todo, el menú se desliza de costado. */
+.brand {
+  flex: none;
+}
+.nav {
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  justify-content: safe center;
+}
+.nav::-webkit-scrollbar {
+  display: none;
+}
+/* Con 6 secciones se achica de a poco: menos aire, sin íconos, sin el nombre de la persona y letra más chica. */
+.topbar-inner:has(.nav > :nth-child(6)) .nav-btn {
+  padding-inline: 11px;
+}
+@container app (max-width: 1240px) {
+  .topbar-inner:has(.nav > :nth-child(6)) .nav-btn .ico {
+    display: none;
+  }
+}
+@container app (max-width: 1100px) {
+  .topbar-inner:has(.nav > :nth-child(6)) .user-name {
+    display: none;
+  }
+  .topbar-inner:has(.nav > :nth-child(6)) .user-chip {
+    padding: 3px;
+  }
+}
+@container app (max-width: 960px) {
+  .topbar-inner:has(.nav > :nth-child(6)) .nav {
+    gap: 2px;
+  }
+  .topbar-inner:has(.nav > :nth-child(6)) .nav-btn {
+    padding-inline: 9px;
+  }
+}
+@container app (max-width: 900px) {
+  .topbar-inner:has(.nav > :nth-child(6)) .nav-btn {
+    padding-inline: 7px;
+    font-size: 0.9rem;
+  }
+}
+/* Celular: 6 pestañas tienen que entrar en 360 px. Cada una ocupa lo que necesita su nombre. */
+@container app (max-width: 720px) {
+  .tabbar:has(> :nth-child(6)) {
+    grid-auto-columns: auto;
+    justify-content: space-evenly;
+  }
+  .tabbar:has(> :nth-child(6)) .tab {
+    padding-inline: 0;
+    font-size: 0.68rem;
+  }
+  .tabbar:has(> :nth-child(6)) .tab-ico {
+    width: 44px;
+  }
 }

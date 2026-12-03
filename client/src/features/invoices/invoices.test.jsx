@@ -4,6 +4,12 @@ import userEvent from '@testing-library/user-event';
 import { mockApi, renderApp } from '../../test/renderApp.jsx';
 import { NOW } from '../../test/fixtures.js';
 import { adminApi } from '../../test/admin-fixtures.js';
+import { downloadInvoicePdf } from './api/invoices.api.js';
+
+vi.mock('./api/invoices.api.js', async (original) => ({
+  ...(await original()),
+  downloadInvoicePdf: vi.fn().mockResolvedValue(undefined),
+}));
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -67,6 +73,24 @@ describe('facturación', () => {
     expect(await screen.findByText('Listo: 1 emitida, 1 con datos incompletos.')).toBeInTheDocument();
     const call = fetch.mock.calls.find(([url, o]) => o.method === 'POST' && url.endsWith('/invoices/run'));
     expect(JSON.parse(call[1].body)).toEqual({ period: '2026-10' });
+    expect(downloadInvoicePdf).toHaveBeenCalledWith('/invoices/pdf', 'Facturas octubre de 2026.pdf', {
+      period: '2026-10',
+    });
+  });
+
+  it('descarga el PDF de una factura emitida', async () => {
+    const issued = [{ ...rows[0], invoice: { id: 'f1', status: 'emitida', pointOfSale: 1, number: 2 } }];
+    mockApi(
+      adminApi({
+        'GET /invoices': (_b, q) => [200, { mode: 'prueba', period: q.get('period'), rows: issued }],
+      }),
+    );
+    renderApp('/admin/facturacion');
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'PDF' }));
+    expect(downloadInvoicePdf).toHaveBeenCalledWith(
+      '/invoices/f1/pdf',
+      'Factura C 00001-00000002 - Laura G\u00f3mez.pdf',
+    );
   });
 
   it('con ARCA apagado no deja facturar y explica qué falta', async () => {

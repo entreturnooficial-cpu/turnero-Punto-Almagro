@@ -8,7 +8,7 @@ import { useTitle } from '../../../shared/hooks/useTitle.js';
 const MESSAGES = {
   pendiente: [
     'Tu solicitud está en revisión',
-    'La Dra. Onzari se va a comunicar con vos para coordinar una entrevista. Cuando apruebe tu cuenta, te avisamos por mail y vas a poder reservar.',
+    'Desde Punto Almagro se van a comunicar con vos para coordinar una entrevista. Cuando aprueben tu cuenta, te avisamos por mail y vas a poder reservar.',
   ],
   rechazado: [
     'Tu solicitud no fue aprobada',

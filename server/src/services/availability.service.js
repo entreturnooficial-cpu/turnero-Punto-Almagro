@@ -128,7 +128,7 @@ export function createAvailabilityService({ settingsService, clock = () => new D
           if (clashes.length) {
             const c = clashes[0];
             throw conflict(
-              `El ${fmtDateShort(c.date)} en ese horario hay una reserva de ${c.tenant?.name ?? 'un inquilino'} (${range(c.start, c.end)}). Cancelala o cambiala de día primero.`,
+              `El ${fmtDateShort(c.date)} en ese horario hay una reserva de ${c.tenant?.name ?? 'un profesional'} (${range(c.start, c.end)}). Cancelala o cambiala de día primero.`,
             );
           }
           const blocks = await availabilityDao.findBlocks(id, date, session);

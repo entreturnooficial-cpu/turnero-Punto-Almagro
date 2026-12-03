@@ -84,9 +84,9 @@ test('celular: las pantallas de la administradora no tienen scroll horizontal', 
   }
 });
 
-test('celular: Inquilinos no tiene scroll horizontal', async ({ page }) => {
+test('celular: Profesionales no tiene scroll horizontal', async ({ page }) => {
   await loginByApi(page, USERS.yanina);
-  await page.goto('/admin/inquilinos');
+  await page.goto('/admin/profesionales');
   await expect(page.getByRole('table')).toBeVisible();
   await expectNoHorizontalScroll(page);
 });

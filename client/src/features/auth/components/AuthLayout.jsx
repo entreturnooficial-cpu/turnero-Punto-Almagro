@@ -1,5 +1,4 @@
 import { Outlet } from 'react-router';
-import { Brand } from '../../../shared/ui/Brand.jsx';
 import '../styles/auth.css';
 
 /** Vista previa de la agenda: tres columnas con turnos, como se ve adentro. */
@@ -51,10 +50,17 @@ export function AuthLayout() {
     <div className="auth">
       <section className="auth-hero">
         <div className="auth-hero-inner">
-          <Brand />
-          <h1>Tu box en el consultorio, reservado en tres toques.</h1>
+          <img
+            className="auth-logo"
+            src="/logo-punto-almagro.png"
+            alt="Punto Almagro · Consultorios y gabinetes"
+            width="112"
+            height="112"
+          />
+          <h1>Tu lugar para atender, cómodo y habilitado.</h1>
           <p className="hero-sub">
-            3 boxes equipados. Ves solo los horarios libres, pagás online y te llega la confirmación por mail.
+            Consultorios y gabinetes habilitados por el Gobierno de la Ciudad y el Ministerio de Salud.
+            Reservás por turnos y pagás online.
           </p>
           <HeroPreview />
         </div>

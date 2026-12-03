@@ -1,0 +1,61 @@
+import { describe, it, expect } from 'vitest';
+import { arcaQrUrl, renderInvoicesPdf } from '../src/utils/invoice-pdf.util.js';
+
+const invoice = {
+  period: '2026-11',
+  env: 'prueba',
+  emitterCuit: '27279904228',
+  pointOfSale: 1,
+  number: 12,
+  cae: '12345678901234',
+  caeDue: '2026-12-11',
+  hours: 4,
+  comprobante: {
+    fecha: '2026-12-01',
+    docTipo: 99,
+    docNro: 0,
+    total: 1234.56,
+    servicioDesde: '2026-11-01',
+    servicioHasta: '2026-11-30',
+    vencePago: '2026-12-01',
+  },
+};
+const item = {
+  invoice,
+  tenant: { name: 'Laura Gómez', ivaCondition: 'consumidor_final' },
+  billing: { businessName: 'Consultorio', address: 'Almagro' },
+};
+
+describe('PDF de facturas', () => {
+  it('codifica los datos fiscales del comprobante en el QR', () => {
+    const encoded = arcaQrUrl(invoice).split('?p=')[1];
+    expect(JSON.parse(Buffer.from(encoded, 'base64').toString('utf8'))).toEqual({
+      ver: 1,
+      fecha: '2026-12-01',
+      cuit: 27279904228,
+      ptoVta: 1,
+      tipoCmp: 11,
+      nroCmp: 12,
+      importe: 1234.56,
+      moneda: 'PES',
+      ctz: 1,
+      tipoDocRec: 99,
+      nroDocRec: 0,
+      tipoCodAut: 'E',
+      codAut: 12345678901234,
+    });
+  });
+  it('genera una página por factura con datos y aviso de prueba', async () => {
+    const pdf = await renderInvoicesPdf([item, item], { compress: false });
+    const content = pdf.toString('latin1');
+    expect(content.startsWith('%PDF')).toBe(true);
+    expect(content.match(/\/Type\s*\/Page\b/g)).toHaveLength(2);
+    // PDFKit escribe el texto de Helvetica como bytes hexadecimales.
+    const decoded = [...content.matchAll(/<([0-9a-f]+)>/gi)]
+      .map((match) => Buffer.from(match[1], 'hex').toString('latin1'))
+      .join('');
+    for (const text of ['COD. 011', '00001', '00000012', '12345678901234', 'SIN VALIDEZ FISCAL']) {
+      expect(decoded).toContain(text);
+    }
+  });
+});

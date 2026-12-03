@@ -16,10 +16,12 @@ import {
 } from '../adapters/arca.adapter.js';
 import { invoiceDao } from '../DAO/mongo/invoice-mongo.dao.js';
 import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
-import { AppError, badRequest } from '../handlers/errors/custom-error.js';
+import { AppError, badRequest, notFound } from '../handlers/errors/custom-error.js';
 import { localNow, monthName } from '../utils/time.util.js';
 import { isValidCuit } from '../utils/cuit.util.js';
 import * as T from '../utils/mail-templates.util.js';
+import { renderInvoicesPdf } from '../utils/invoice-pdf.util.js';
+import mongoose from 'mongoose';
 
 const LOCK_SECONDS = 300;
 const TICKET_LOCK_SECONDS = 60;
@@ -372,5 +374,26 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     return out;
   }
 
-  return { overview, runMonth, testConnection, mode: () => mode };
+  async function pdfForId(id) {
+    const invoice = mongoose.isValidObjectId(id) ? await invoiceDao.findIssuedById(id) : null;
+    if (!invoice) throw notFound('No encontramos una factura emitida con ese identificador.');
+    const billing = (await settingsService.get()).billing ?? {};
+    const name = `Factura C ${String(invoice.pointOfSale).padStart(5, '0')}-${String(invoice.number).padStart(8, '0')} - ${invoice.tenant?.name ?? 'Profesional'}.pdf`;
+    return { buffer: await renderInvoicesPdf([{ invoice, tenant: invoice.tenant, billing }]), name };
+  }
+
+  async function pdfForPeriod(period) {
+    const invoices = mode === 'apagado' ? [] : await invoiceDao.findIssuedForPeriod(period, mode);
+    if (!invoices.length) throw notFound('No hay facturas emitidas para ese mes.');
+    const billing = (await settingsService.get()).billing ?? {};
+    const [year, month] = period.split('-').map(Number);
+    return {
+      buffer: await renderInvoicesPdf(
+        invoices.map((invoice) => ({ invoice, tenant: invoice.tenant, billing })),
+      ),
+      name: `Facturas ${monthName(month - 1)} de ${year}.pdf`,
+    };
+  }
+
+  return { overview, runMonth, testConnection, pdfForId, pdfForPeriod, mode: () => mode };
 }

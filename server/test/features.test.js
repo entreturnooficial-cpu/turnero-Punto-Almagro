@@ -457,6 +457,19 @@ describe('facturación con ARCA (simulado)', () => {
     const inv = await Invoice.findOne();
     expect(inv).toMatchObject({ status: 'emitida', amount: 80000, number: 1, pointOfSale: 3 });
     expect(inv.cae).toMatch(/^\d+$/);
+    const singlePdf = await t.yanina.get(`/api/invoices/${inv.id}/pdf`);
+    expect(singlePdf.status).toBe(200);
+    expect(singlePdf.headers['content-type']).toMatch(/application\/pdf/);
+    expect(singlePdf.headers['content-disposition']).toContain('filename*=UTF-8');
+    const monthPdf = await t.yanina.get('/api/invoices/pdf?period=2026-10');
+    expect(monthPdf.status).toBe(200);
+    expect(monthPdf.headers['content-type']).toMatch(/application\/pdf/);
+    expect((await t.laura.get(`/api/invoices/${inv.id}/pdf`)).status).toBe(403);
+    expect((await t.laura.get('/api/invoices/pdf?period=2026-10')).status).toBe(403);
+    expect((await t.yanina.get('/api/invoices/pdf?period=2026-09')).status).toBe(404);
+    await Invoice.updateOne({ _id: inv.id }, { status: 'rechazada' });
+    expect((await t.yanina.get(`/api/invoices/${inv.id}/pdf`)).status).toBe(404);
+    await Invoice.updateOne({ _id: inv.id }, { status: 'emitida' });
 
     const again = (await t.yanina.post('/api/invoices/run').send({ period: '2026-10' })).body;
     expect(again.emitidas).toHaveLength(0);

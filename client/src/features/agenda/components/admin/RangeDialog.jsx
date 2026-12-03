@@ -7,7 +7,7 @@ import { useAddBlock, useAddWindow } from '../../hooks/useAdminAgenda.js';
 const TEXT = {
   block: {
     title: 'Bloquear horario',
-    intro: 'Marcá cuándo usás vos el box. Para los inquilinos va a figurar como "Ocupado".',
+    intro: 'Marcá cuándo usás vos el box. Para los profesionales va a figurar como "Ocupado".',
     ok: 'Bloquear',
   },
   window: {

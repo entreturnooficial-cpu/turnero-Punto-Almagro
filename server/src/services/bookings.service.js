@@ -207,8 +207,8 @@ export function createBookingsService({ settingsService, availabilityService, no
    */
   async function adminBook({ tenantId, boxId, date, start, end, charge, method, service = '' }) {
     const tenant = await userDao.findById(tenantId);
-    if (!tenant || tenant.role !== 'tenant') throw notFound('No encontramos a ese inquilino.');
-    if (tenant.status !== 'aprobado') throw badRequest('Ese inquilino no tiene la cuenta aprobada.');
+    if (!tenant || tenant.role !== 'tenant') throw notFound('No encontramos a ese profesional.');
+    if (tenant.status !== 'aprobado') throw badRequest('Ese profesional no tiene la cuenta aprobada.');
     const settings = await settingsService.get();
     await availabilityService.activeBox(boxId);
     const price = await priceFor(tenant, settings);
