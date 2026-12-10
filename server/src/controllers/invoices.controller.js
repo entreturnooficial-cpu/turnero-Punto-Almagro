@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import mongoose from 'mongoose';
 import { validate } from '../middlewares/validate.middleware.js';
 import { requireAuth, requireRole } from '../middlewares/auth.middleware.js';
 
@@ -36,9 +37,23 @@ export function invoicesController({ invoicesService }) {
   });
 
   /** "Facturar todo el mes". */
-  router.post('/run', validate({ body: z.object({ period }).strict() }), async (req, res) => {
-    res.json(await invoicesService.runMonth(req.valid.body.period));
-  });
+  router.post(
+    '/run',
+    validate({
+      body: z
+        .object({
+          period,
+          tenant: z
+            .string()
+            .refine((v) => mongoose.isValidObjectId(v), 'Identificador inválido.')
+            .optional(),
+        })
+        .strict(),
+    }),
+    async (req, res) => {
+      res.json(await invoicesService.runMonth(req.valid.body.period, { tenantId: req.valid.body.tenant }));
+    },
+  );
 
   /** "Probar la conexión con ARCA" (no emite nada). */
   router.post('/test', async (_req, res) => {

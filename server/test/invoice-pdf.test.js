@@ -45,6 +45,40 @@ describe('PDF de facturas', () => {
       codAut: 12345678901234,
     });
   });
+  it('incluye un renglón por turno', async () => {
+    const detail = {
+      ...invoice,
+      items: [
+        {
+          date: '2026-11-04',
+          space: 'Consultorio 1',
+          start: 480,
+          end: 720,
+          hours: 4,
+          machines: ['Sculp'],
+          amount: 1000,
+        },
+        {
+          date: '2026-11-05',
+          space: 'Consultorio 2',
+          start: 540,
+          end: 600,
+          hours: 1,
+          machines: [],
+          amount: 234.56,
+        },
+      ],
+    };
+    const content = (await renderInvoicesPdf([{ ...item, invoice: detail }], { compress: false })).toString(
+      'latin1',
+    );
+    const decoded = [...content.matchAll(/<([0-9a-f]+)>/gi)]
+      .map((m) => Buffer.from(m[1], 'hex').toString('latin1'))
+      .join('');
+    expect(decoded).toContain('Consultorio 1');
+    expect(decoded).toContain('04/11/2026, 8 a 12 + Sculp');
+    expect(decoded).toContain('Consultorio 2');
+  });
   it('genera una página por factura con datos y aviso de prueba', async () => {
     const pdf = await renderInvoicesPdf([item, item], { compress: false });
     const content = pdf.toString('latin1');

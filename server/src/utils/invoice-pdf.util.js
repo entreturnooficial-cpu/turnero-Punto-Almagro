@@ -135,13 +135,51 @@ export async function renderInvoicesPdf(items, { compress = true } = {}) {
     doc.text('Unidad', 350, y + 6);
     doc.text('Precio unitario', 400, y + 6);
     doc.text('Subtotal', 505, y + 6);
-    doc.font('Helvetica').fontSize(9);
-    doc.text(`Alquiler de consultorio — ${monthName(month - 1)} de ${year}`, 43, y + 32, { width: 240 });
-    doc.text(hours.toLocaleString('es-AR', { maximumFractionDigits: 2 }), 290, y + 32);
-    doc.text('horas', 350, y + 32);
-    doc.text(money(total / hours), 400, y + 32, { width: 85, align: 'right' });
-    doc.text(money(total), 485, y + 32, { width: 65, align: 'right' });
-    y += 100;
+    const time = (minutes) =>
+      `${Math.floor(minutes / 60)}${minutes % 60 ? `:${String(minutes % 60).padStart(2, '0')}` : ''}`;
+    let lines = (invoice.items ?? []).map((item) => ({
+      label: `${item.space} — ${dateLabel(item.date)}, ${time(item.start)} a ${time(item.end)}${item.machines?.length ? ` + ${item.machines.join(', ')}` : ''}`,
+      hours: item.hours,
+      amount: item.amount,
+    }));
+    if (lines.length > 22) {
+      const grouped = new Map();
+      for (const item of invoice.items) {
+        const group = grouped.get(item.space) ?? { label: item.space, hours: 0, amount: 0 };
+        group.hours += item.hours;
+        group.amount += item.amount;
+        grouped.set(item.space, group);
+      }
+      lines = [...grouped.values()];
+      if (lines.length > 22) {
+        const rest = lines
+          .slice(21)
+          .reduce(
+            (acc, line) => ({
+              label: 'Otros espacios',
+              hours: acc.hours + line.hours,
+              amount: acc.amount + line.amount,
+            }),
+            { hours: 0, amount: 0 },
+          );
+        lines = [...lines.slice(0, 21), rest];
+      }
+    }
+    if (!lines.length)
+      lines = [
+        { label: `Alquiler de consultorio — ${monthName(month - 1)} de ${year}`, hours, amount: total },
+      ];
+    doc.font('Helvetica').fontSize(7);
+    lines.forEach((line, index) => {
+      const lineY = y + 25 + index * 10;
+      doc.text(line.label, 43, lineY, { width: 240, lineBreak: false, ellipsis: true });
+      doc.text(Number(line.hours).toLocaleString('es-AR', { maximumFractionDigits: 2 }), 290, lineY);
+      doc.text('horas', 350, lineY);
+      doc.text(money(line.amount / (line.hours || 1)), 400, lineY, { width: 85, align: 'right' });
+      doc.text(money(line.amount), 485, lineY, { width: 65, align: 'right' });
+    });
+    y += Math.max(100, 30 + lines.length * 10);
+    doc.fontSize(9);
     doc.text(`Subtotal: ${money(total)}`, 320, y, { width: 230, align: 'right' });
     doc.text('Importe otros tributos: $ 0,00', 320, y + 19, { width: 230, align: 'right' });
     doc

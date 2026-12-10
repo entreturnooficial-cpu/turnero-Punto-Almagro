@@ -26,6 +26,17 @@ const rows = [
     amount: 80000,
     hours: 8,
     reservations: ['r1', 'r2'],
+    items: [
+      {
+        date: '2026-10-04',
+        space: 'Consultorio 1',
+        start: 480,
+        end: 720,
+        hours: 4,
+        machines: ['Sculp'],
+        amount: 40000,
+      },
+    ],
     missing: null,
     invoice: null,
   },
@@ -49,7 +60,7 @@ describe('facturación', () => {
           {
             ambiente: 'prueba',
             period: b.period,
-            emitidas: [{}],
+            emitidas: [{ tenantId: 'u1', id: 'f1' }],
             rechazadas: [],
             inciertas: [],
             revisar: [],
@@ -69,13 +80,14 @@ describe('facturación', () => {
     const total = screen.getByText(/Total de octubre de 2026/).closest('tr');
     expect(within(total).getByText('$120.000')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'Facturar todo el mes' }));
+    expect(screen.queryByText('Facturar todo el mes')).not.toBeInTheDocument();
+    await user.click(screen.getByText(/1 turnos/));
+    expect(screen.getByText(/Consultorio 1.*Sculp/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Facturar' }));
     expect(await screen.findByText('Listo: 1 emitida, 1 con datos incompletos.')).toBeInTheDocument();
     const call = fetch.mock.calls.find(([url, o]) => o.method === 'POST' && url.endsWith('/invoices/run'));
-    expect(JSON.parse(call[1].body)).toEqual({ period: '2026-10' });
-    expect(downloadInvoicePdf).toHaveBeenCalledWith('/invoices/pdf', 'Facturas octubre de 2026.pdf', {
-      period: '2026-10',
-    });
+    expect(JSON.parse(call[1].body)).toEqual({ period: '2026-10', tenant: 'u1' });
+    expect(downloadInvoicePdf).toHaveBeenCalledWith('/invoices/f1/pdf', 'Factura C - Laura Gómez.pdf');
   });
 
   it('descarga el PDF de una factura emitida', async () => {
@@ -99,7 +111,7 @@ describe('facturación', () => {
     );
     renderApp('/admin/facturacion');
     expect(await screen.findByText('Laura Gómez')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Facturar todo el mes' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Facturar' })).toBeDisabled();
     expect(screen.getByText(/hace falta el certificado de ARCA/)).toBeInTheDocument();
   });
 });

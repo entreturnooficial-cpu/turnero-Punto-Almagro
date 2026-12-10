@@ -18,6 +18,13 @@ const monthLabel = (period) => {
   return `${MONTHS[m - 1].toLowerCase()} de ${y}`;
 };
 
+const timeLabel = (minutes) =>
+  `${Math.floor(minutes / 60)}${minutes % 60 ? `:${String(minutes % 60).padStart(2, '0')}` : ''}`;
+const itemDate = (date) =>
+  new Intl.DateTimeFormat('es-AR', { weekday: 'short', day: 'numeric', month: 'numeric', timeZone: 'UTC' })
+    .format(new Date(`${date}T12:00:00Z`))
+    .replace('.', '');
+
 const MODE = {
   apagado: ['Apagada', 'off'],
   prueba: ['Modo prueba (no vale fiscalmente)', 'test'],
@@ -82,11 +89,12 @@ export function InvoicesPage() {
   const download = (action) =>
     action.catch((err) => toast(`No se pudo descargar el PDF: ${err.message}`, { kind: 'error' }));
   const run = useMutation({
-    mutationFn: (value) => invoicesApi.run(value),
+    mutationFn: ({ period: selectedPeriod, tenant }) => invoicesApi.run({ period: selectedPeriod, tenant }),
     onSuccess: (r, value) => {
       q.refetch();
       toast(runMessage(r), { kind: r.error ? 'error' : 'ok' });
-      if (r.emitidas.length) download(downloadMonth(value));
+      const issued = r.emitidas.find((item) => item.tenantId === value.tenant);
+      if (issued) download(downloadInvoicePdf(`/invoices/${issued.id}/pdf`, `Factura C - ${value.name}.pdf`));
     },
     onError: (err) => toast(err.message, { kind: 'error' }),
   });
@@ -109,7 +117,6 @@ export function InvoicesPage() {
   const [modeText, modeTone] = MODE[mode] ?? MODE.apagado;
   const rows = data?.rows ?? [];
   const total = rows.reduce((s, r) => s + r.amount, 0);
-  const pending = rows.filter((r) => !r.missing && r.invoice?.status !== 'emitida').length;
 
   return (
     <>
@@ -149,15 +156,6 @@ export function InvoicesPage() {
               onChange={(e) => e.target.value && setPeriod(e.target.value)}
             />
           </label>
-          <button
-            type="button"
-            className="btn btn-primary"
-            disabled={mode === 'apagado' || !pending || run.isPending}
-            onClick={() => run.mutate(period)}
-          >
-            {run.isPending && <span className="spinner" aria-hidden="true" />}
-            Facturar todo el mes
-          </button>
         </div>
         {mode === 'apagado' && (
           <p className="small muted">
@@ -190,6 +188,20 @@ export function InvoicesPage() {
                     <tr key={r.tenant.id}>
                       <td>
                         <strong>{r.tenant.name}</strong>
+                        <details>
+                          <summary>
+                            {(r.items ?? []).length} turnos · {hoursLabel(Math.round(r.hours * 60))}
+                          </summary>
+                          <ul>
+                            {(r.items ?? []).map((item, index) => (
+                              <li key={index}>
+                                {itemDate(item.date)} · {item.space} · {timeLabel(item.start)} a{' '}
+                                {timeLabel(item.end)} · {money(item.amount)}
+                                {item.machines?.length ? ` · con ${item.machines.join(', ')}` : ''}
+                              </li>
+                            ))}
+                          </ul>
+                        </details>
                         <div className="small muted">
                           {r.tenant.cuit ? `CUIT ${r.tenant.cuit}` : 'Sin CUIT'}
                         </div>
@@ -198,6 +210,22 @@ export function InvoicesPage() {
                       <td>{money(r.amount)}</td>
                       <td>
                         <InvoiceState row={r} />
+                        {r.invoice?.status !== 'emitida' && !r.missing && (
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            disabled={mode === 'apagado' || run.isPending}
+                            title={
+                              mode === 'apagado' ? 'La facturación está apagada en el servidor.' : undefined
+                            }
+                            onClick={() => run.mutate({ period, tenant: r.tenant.id, name: r.tenant.name })}
+                          >
+                            {run.isPending && run.variables?.tenant === r.tenant.id && (
+                              <span className="spinner" aria-hidden="true" />
+                            )}
+                            Facturar
+                          </button>
+                        )}
                         {r.invoice?.status === 'emitida' && (
                           <button
                             type="button"

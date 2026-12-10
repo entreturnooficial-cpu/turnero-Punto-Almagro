@@ -22,6 +22,21 @@ export const invoiceSchema = new mongoose.Schema(
     amount: { type: Number, required: true },
     hours: Number,
     reservations: [{ type: ObjectId, ref: 'Reservation' }],
+    items: {
+      type: [
+        {
+          date: String,
+          space: String,
+          start: Number,
+          end: Number,
+          hours: Number,
+          machines: [String],
+          amount: Number,
+          _id: false,
+        },
+      ],
+      default: undefined,
+    },
     comprobante: { type: Object, required: true },
     fingerprint: { type: String, required: true },
     emitterCuit: String,

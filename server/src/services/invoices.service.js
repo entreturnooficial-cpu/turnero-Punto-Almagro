@@ -135,10 +135,19 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     const byTenant = new Map();
     for (const r of reservations) {
       const id = String(r.tenant._id);
-      const row = byTenant.get(id) ?? { tenant: r.tenant, amount: 0, hours: 0, reservations: [] };
+      const row = byTenant.get(id) ?? { tenant: r.tenant, amount: 0, hours: 0, reservations: [], items: [] };
       row.amount += r.total;
       row.hours += (r.end - r.start) / 60;
       row.reservations.push(r._id);
+      row.items.push({
+        date: r.date,
+        space: r.box?.name ?? 'Espacio',
+        start: r.start,
+        end: r.end,
+        hours: (r.end - r.start) / 60,
+        machines: (r.machines ?? []).map((m) => m.name),
+        amount: r.total,
+      });
       byTenant.set(id, row);
     }
     const invByTenant = new Map(invoices.map((i) => [String(i.tenant._id ?? i.tenant), i]));
@@ -160,6 +169,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
         amount: row.amount,
         hours: row.hours,
         reservations: row.reservations,
+        items: row.items,
         missing: missing || null,
         invoice: inv ? inv.toJSON() : null,
         changed: Boolean(inv && inv.status === 'emitida' && inv.amount !== row.amount),
@@ -169,7 +179,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
   }
 
   /** "Facturar todo el mes". Lo que no se pudo queda para la próxima corrida. */
-  async function runMonth(period) {
+  async function runMonth(period, { tenantId } = {}) {
     if (mode === 'apagado') {
       throw new AppError(
         409,
@@ -179,6 +189,18 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     }
     const ambiente = mode;
     const { rows } = await overview(period);
+    if (tenantId && !rows.some((row) => row.tenant.id === tenantId)) {
+      throw notFound('Esta persona no tiene turnos para facturar en ese mes.');
+    }
+    if (tenantId) {
+      const invoices = await invoiceDao.findForPeriod(period, ambiente);
+      for (const inv of invoices) {
+        const id = String(inv.tenant._id ?? inv.tenant);
+        if (inv.status === 'incierta' && !rows.some((row) => row.tenant.id === id)) {
+          rows.push({ tenant: { id, name: inv.tenant.name }, invoice: inv.toJSON() });
+        }
+      }
+    }
     const from = await emitter();
     const summary = {
       ambiente,
@@ -200,7 +222,8 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     const today = localNow(clock()).date;
     const queue = [];
     for (const row of rows) {
-      if (row.missing) {
+      if (tenantId && row.tenant.id !== tenantId && row.invoice?.status !== 'incierta') continue;
+      if (row.missing && row.invoice?.status !== 'incierta') {
         summary.faltan.push({ tenantId: row.tenant.id, name: row.tenant.name, missing: row.missing });
         continue;
       }
@@ -229,6 +252,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
         amount: row.amount,
         hours: row.hours,
         reservations: row.reservations,
+        items: row.items,
         comprobante,
         fingerprint: fingerprintOf(comprobante),
       };
@@ -294,7 +318,12 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
               caeDue: r.caeVence,
               notes,
             });
-            summary.emitidas.push({ tenantId: row.tenant.id, number: r.numero, cae: r.cae });
+            summary.emitidas.push({
+              tenantId: row.tenant.id,
+              id: String(doc._id),
+              number: r.numero,
+              cae: r.cae,
+            });
             if (ambiente === 'real' && done?.tenant) {
               const [y, m] = period.split('-').map(Number);
               await notifier.notify(

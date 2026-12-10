@@ -448,14 +448,40 @@ describe('facturación con ARCA (simulado)', () => {
     await mk(t.data.users.laura._id, '2026-10-05');
     await mk(t.data.users.laura._id, '2026-10-12');
     await mk(t.data.users.martin._id, '2026-10-06');
-    await User.updateOne({ _id: t.data.users.martin._id }, { cuit: '' });
+    await User.updateOne(
+      { _id: t.data.users.martin._id },
+      { cuit: '20123456786', ivaCondition: 'monotributo' },
+    );
 
+    const vista = (await t.yanina.get('/api/invoices?period=2026-10')).body;
+    expect(vista.rows.find((r) => r.tenant.name === 'Laura Gómez').items).toEqual([
+      expect.objectContaining({ date: '2026-10-05', start: 480, end: 720, hours: 4, amount: 40000 }),
+      expect.objectContaining({ date: '2026-10-12', hours: 4 }),
+    ]);
+    expect(
+      (
+        await t.yanina
+          .post('/api/invoices/run')
+          .send({ period: '2026-09', tenant: String(t.data.users.laura._id) })
+      ).status,
+    ).toBe(404);
+    expect((await t.yanina.post('/api/invoices/run').send({ period: '2026-10', tenant: 'mal' })).status).toBe(
+      400,
+    );
     expect((await t.yanina.post('/api/invoices/run').send({ period: '2026-11' })).status).toBe(400); // mes en curso
-    const run = (await t.yanina.post('/api/invoices/run').send({ period: '2026-10' })).body;
+    const run = (
+      await t.yanina
+        .post('/api/invoices/run')
+        .send({ period: '2026-10', tenant: String(t.data.users.laura._id) })
+    ).body;
     expect(run.emitidas).toHaveLength(1);
-    expect(run.faltan).toEqual([expect.objectContaining({ name: 'Martín Ruiz', missing: 'CUIT' })]);
+    expect(run.faltan).toHaveLength(0);
+    expect(await Invoice.countDocuments()).toBe(1);
+    await User.updateOne({ _id: t.data.users.martin._id }, { cuit: '' });
     const inv = await Invoice.findOne();
     expect(inv).toMatchObject({ status: 'emitida', amount: 80000, number: 1, pointOfSale: 3 });
+    expect(inv.items).toHaveLength(2);
+    expect(inv.items[0]).toMatchObject({ date: '2026-10-05', hours: 4, amount: 40000 });
     expect(inv.cae).toMatch(/^\d+$/);
     const singlePdf = await t.yanina.get(`/api/invoices/${inv.id}/pdf`);
     expect(singlePdf.status).toBe(200);

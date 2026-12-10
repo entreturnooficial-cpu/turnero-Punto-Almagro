@@ -271,6 +271,7 @@ class ReservationMongoDao {
   findConfirmedInMonth(ym) {
     return Reservation.find({ status: 'confirmada', date: { $gte: ym + '-01', $lte: ym + '-31' } })
       .populate('tenant', 'name email cuit ivaCondition')
+      .populate('box', 'name')
       .sort({ date: 1, start: 1 });
   }
 }
