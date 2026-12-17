@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { ErrorState, FormError, PageLoader } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { useRefreshAll } from '../../../shared/hooks/useRefreshAll.js';
@@ -11,6 +11,8 @@ import { useSettings } from '../hooks/useSettings.js';
 import { MpAccountPanel } from '../components/MpAccountPanel.jsx';
 import { CategoriesPanel, MachinesPanel, BoxPhotosPanel } from '../components/CatalogPanels.jsx';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
+import { invoicesApi } from '../../invoices/api/invoices.api.js';
+import './settings.css';
 
 const DURATIONS = [1, 2, 3, 4, 6];
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
@@ -110,6 +112,17 @@ function SettingsForm({ settings, boxes }) {
   const [problem, setProblem] = useState(null);
   const toast = useToast();
   const refresh = useRefreshAll();
+  const arca = useQuery({ queryKey: ['invoices', 'arca'], queryFn: invoicesApi.arca });
+  const cuit = arca.data?.representativeCuit;
+  const formattedCuit = cuit ? `${cuit.slice(0, 2)}-${cuit.slice(2, 10)}-${cuit.slice(10)}` : null;
+  const copyCuit = async () => {
+    try {
+      await navigator.clipboard.writeText(cuit);
+      toast('CUIT copiado.');
+    } catch {
+      toast('No se pudo copiar el CUIT.', { kind: 'error' });
+    }
+  };
   const save = useMutation({
     mutationFn: async ({ patch, boxChanges }) => {
       await adminSettingsApi.update(patch);
@@ -286,6 +299,49 @@ function SettingsForm({ settings, boxes }) {
         <Link to="/admin/facturacion">Facturación</Link>. El punto de venta tiene que ser uno habilitado para
         web services.
       </p>
+      <details className="arca-guide">
+        <summary>Cómo autorizar a Entreturno en ARCA (se hace una sola vez)</summary>
+        <p>
+          ARCA no tiene un botón para conectar otro sistema: se autoriza desde su página, con tu CUIT y tu
+          clave fiscal (nivel 3). No le pases tu clave a nadie; podés quitar el permiso cuando quieras.
+        </p>
+        <ol>
+          <li>
+            Entrá a{' '}
+            <a href="https://www.arca.gob.ar" target="_blank" rel="noopener noreferrer">
+              arca.gob.ar
+            </a>{' '}
+            con tu CUIT y clave fiscal y abrí «Administrador de relaciones», en el menú de arriba.
+          </li>
+          <li>
+            Tocá «Nueva relación» (no «Adherir servicio»). En «Servicio», tocá «Buscar» y elegí ARCA →
+            WebServices → «Facturación Electrónica» (no la que dice «con Detalle»).
+          </li>
+          <li>
+            En «Representante», tocá «Buscar» y escribí el CUIT de Entreturno{' '}
+            {formattedCuit ? (
+              <>
+                <strong>{formattedCuit}</strong>{' '}
+                <button type="button" className="btn btn-sm" onClick={copyCuit}>
+                  Copiar
+                </button>
+              </>
+            ) : (
+              '(pedíselo a Entreturno)'
+            )}
+            . Tocá «Buscar» otra vez y después «Confirmar» dos veces. ARCA te da el formulario 3283: guardalo.
+          </li>
+          <li>
+            En «Administración de puntos de venta y domicilios», fijate que tengas uno del tipo «Factura
+            Electrónica - Monotributo - Web Services». Si no, crealo. Su número va acá abajo, en «Punto de
+            venta (web services)». El de «Factura en línea» no sirve.
+          </li>
+          <li>
+            Avisale a Entreturno para que acepte el permiso. Cuando esté, en{' '}
+            <Link to="/admin/facturacion">Facturación</Link>, tocá «Probar la conexión con ARCA».
+          </li>
+        </ol>
+      </details>
       <div className="grid-3">
         {field('CUIT del consultorio', 'billingCuit', { type: 'text', inputMode: 'numeric' })}
         {field('Razón social', 'billingName', { type: 'text', maxLength: 120 })}

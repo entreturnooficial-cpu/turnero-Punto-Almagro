@@ -73,6 +73,17 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
   const mode = env.ARCA_MODE ?? 'apagado';
   const fetchFn = arca.fetchFn ?? fetch;
 
+  function representativeCuit() {
+    if (!env.ARCA_CERT) return null;
+    try {
+      const subject = new crypto.X509Certificate(normalizePem(env.ARCA_CERT)).subject;
+      return /(?:^|\n)serialNumber=CUIT\s+(\d{11})(?:\n|$)/i.exec(subject)?.[1] ?? null;
+    } catch {
+      logger.warn('No se pudo leer el certificado de ARCA');
+      return null;
+    }
+  }
+
   function firmar(ambiente, tra) {
     if (arca.firmar) return arca.firmar(ambiente, tra);
     const cert = ambiente === 'real' ? env.ARCA_CERT : env.ARCA_TEST_CERT;
@@ -424,5 +435,5 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     };
   }
 
-  return { overview, runMonth, testConnection, pdfForId, pdfForPeriod, mode: () => mode };
+  return { overview, runMonth, testConnection, pdfForId, pdfForPeriod, representativeCuit, mode: () => mode };
 }

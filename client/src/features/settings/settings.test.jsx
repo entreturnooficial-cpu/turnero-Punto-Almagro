@@ -73,3 +73,26 @@ describe('ajustes', () => {
     );
   });
 });
+
+describe('guía de autorización ARCA', () => {
+  const openGuide = async (representativeCuit) => {
+    mockApi(adminApi({ 'GET /invoices/arca': () => [200, { mode: 'apagado', representativeCuit }] }));
+    renderApp('/admin/ajustes');
+    const user = userEvent.setup();
+    await user.click(await screen.findByText('Cómo autorizar a Entreturno en ARCA (se hace una sola vez)'));
+    return user;
+  };
+
+  it('muestra el CUIT de Entreturno con guiones y copia solo los números', async () => {
+    const user = await openGuide('20123456786');
+    expect(await screen.findByText('20-12345678-6')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Copiar' }));
+    expect(await navigator.clipboard.readText()).toBe('20123456786');
+  });
+
+  it('sin el certificado en el servidor, dice que se lo pida a Entreturno', async () => {
+    await openGuide(null);
+    expect(await screen.findByText(/\(pedíselo a Entreturno\)/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Copiar' })).toBeNull();
+  });
+});

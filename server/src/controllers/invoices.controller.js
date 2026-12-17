@@ -55,6 +55,11 @@ export function invoicesController({ invoicesService }) {
     },
   );
 
+  /** Para la guía de Ajustes: el CUIT de Entreturno (el del certificado real) que la dueña autoriza en ARCA. */
+  router.get('/arca', async (_req, res) => {
+    res.json({ mode: invoicesService.mode(), representativeCuit: invoicesService.representativeCuit() });
+  });
+
   /** "Probar la conexión con ARCA" (no emite nada). */
   router.post('/test', async (_req, res) => {
     res.json(await invoicesService.testConnection());

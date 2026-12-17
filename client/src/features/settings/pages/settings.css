@@ -1,0 +1,20 @@
+.arca-guide {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.arca-guide summary {
+  cursor: pointer;
+}
+
+.arca-guide ol {
+  padding-left: 1.5rem;
+}
+
+.arca-guide li + li {
+  margin-top: 0.5rem;
+}
+
+.arca-guide strong {
+  white-space: nowrap;
+}
