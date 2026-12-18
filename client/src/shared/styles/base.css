@@ -312,7 +312,20 @@ code {
   width: 24px;
   height: 24px;
 }
-/* El isotipo del logo: círculo negro con «PA» (un borde finito para que se vea en el modo oscuro). */
+/* En la barra, la descripción del consultorio ocupa dos renglones como mucho (las largas se cortan con …). */
+.topbar .brand > div {
+  min-width: 0;
+}
+.topbar .brand small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  line-height: 1.25;
+}
+/* El isotipo del consultorio (marcas/<dirección>/isotipo.png), en un círculo, con un borde finito para que se
+   vea en el modo oscuro. El de Punto Almagro es un círculo negro con «PA». */
 .brand-mark.logo {
   background: none;
   border-radius: 50%;

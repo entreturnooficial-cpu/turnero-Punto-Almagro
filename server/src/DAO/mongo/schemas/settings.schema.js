@@ -1,8 +1,9 @@
 import mongoose from 'mongoose';
+import { siteScope } from '../plugins/site-scope.plugin.js';
 
 export const settingsSchema = new mongoose.Schema(
   {
-    key: { type: String, default: 'main', unique: true },
+    key: { type: String, default: 'main' }, // único por consultorio (índice de abajo)
     pricePerHour: Number,
     slotHours: Number,
     openMin: Number,
@@ -35,10 +36,14 @@ export const settingsSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+settingsSchema.plugin(siteScope);
+settingsSchema.index({ site: 1, key: 1 }, { unique: true });
+
 settingsSchema.set('toJSON', {
   versionKey: false,
   transform: (_doc, ret) => {
     delete ret._id;
+    delete ret.site;
     delete ret.key;
     return ret;
   },

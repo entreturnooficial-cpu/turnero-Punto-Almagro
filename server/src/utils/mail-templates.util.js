@@ -1,14 +1,17 @@
 import { fmtDate, fmtDateShort, range } from './time.util.js';
 import { money } from './money.util.js';
+import { currentSite } from './site-context.util.js';
 
 /*
  * Textos de los avisos y mails. Salen de notify(...) en demo/js/store.js para que el sistema real
- * diga exactamente lo mismo que la demo que vio Yanina.
+ * diga exactamente lo mismo que la demo que vio Yanina. Donde hace falta, nombran al consultorio en curso.
  */
+
+const place = () => currentSite()?.name ?? 'el consultorio';
 
 export const registroRecibido = (u) => [
   'Recibimos tu solicitud',
-  `Hola ${u.name}:\n\nRecibimos tu solicitud para alquilar boxes en Punto Almagro. Desde la administración se van a comunicar con vos para coordinar una entrevista.\n\nCuando tu cuenta esté aprobada, te avisamos por este medio.`,
+  `Hola ${u.name}:\n\nRecibimos tu solicitud para alquilar boxes en ${place()}. Desde la administración se van a comunicar con vos para coordinar una entrevista.\n\nCuando tu cuenta esté aprobada, te avisamos por este medio.`,
 ];
 
 export const nuevaSolicitud = (u) => [
@@ -114,7 +117,7 @@ const METHOD = { mp: 'Mercado Pago', efectivo: 'efectivo' };
 
 export const teReservaronUnTurno = (t, r) => [
   `Te reservaron un turno · ${fmtDateShort(r.date)}`,
-  `Hola ${t.name}:\n\nDesde Punto Almagro te reservaron este turno:\n${reservationText(r)}\n\n${
+  `Hola ${t.name}:\n\nDesde ${place()} te reservaron este turno:\n${reservationText(r)}\n\n${
     r.paid ? `Abonado: ${money(r.paid)} en ${METHOD[r.method]}.` : 'Todavía no está abonado.'
   }${r.total - r.paid > 0 ? `\nSaldo: ${money(r.total - r.paid)}.` : ''}\n\nLo vas a ver en "Mis reservas".`,
 ];
@@ -183,7 +186,7 @@ export const confirmarMail = (u, link) => [
   'Confirmá tu mail',
   `Hola ${u.name}:
 
-Para terminar de pedir acceso al consultorio, confirmá tu mail con este link (vence en 24 horas):
+Para terminar de pedir acceso a ${place()}, confirmá tu mail con este link (vence en 24 horas):
 ${link}
 
 Si no fuiste vos, ignorá este mensaje.`,

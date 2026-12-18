@@ -31,6 +31,11 @@ export default [
     languageOptions: { globals: { ...globals.node } },
   },
   {
+    // El pasamanos de /api para varios consultorios, si el frente se publica en Cloudflare Pages.
+    files: ['functions/**/*.js'],
+    languageOptions: { ecmaVersion: 'latest', sourceType: 'module', globals: { ...globals.serviceworker } },
+  },
+  {
     files: ['eslint.config.js'],
     languageOptions: { sourceType: 'module' },
   },

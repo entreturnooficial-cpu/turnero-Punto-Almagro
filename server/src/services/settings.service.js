@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { settingsDao } from '../DAO/mongo/settings-mongo.dao.js';
 import { legalDao } from '../DAO/mongo/catalog-mongo.dao.js';
-import { badRequest } from '../handlers/errors/custom-error.js';
+import { badRequest, conflict } from '../handlers/errors/custom-error.js';
 import { DEFAULT_SETTINGS, PRIVACY_TEMPLATE } from '../utils/constants/settings.constants.js';
 
 export const textHash = (text) =>
@@ -38,6 +38,12 @@ export function createSettingsService() {
     const changes = { ...patch };
     if (patch.billing)
       changes.billing = { ...(s.billing?.toObject?.() ?? s.billing ?? {}), ...patch.billing };
+    const cuit = String(patch.billing?.cuit ?? '').trim();
+    if (cuit && cuit !== s.billing?.cuit && (await settingsDao.cuitTakenElsewhere(cuit))) {
+      throw conflict(
+        'Esa CUIT ya está cargada para facturar en otro consultorio. Si es la tuya, escribinos a soporte.',
+      );
+    }
     if (patch.terms !== undefined && patch.terms.trim() !== s.terms.trim()) {
       // Cambiaron los términos: nueva versión. Cada reserva guarda la versión que aceptó (RN05)
       // y se guarda el texto de cada versión para poder mostrar qué aceptó.

@@ -55,7 +55,7 @@ describe('auth', () => {
 
       const ok = await a.post('/api/auth/confirm').send({ token: tokenFrom(mail) });
       expect(ok.status).toBe(200);
-      expect(ok.headers['set-cookie'][0]).toMatch(/onzari_session=.*HttpOnly/);
+      expect(ok.headers['set-cookie'][0]).toMatch(/entreturno_session=.*HttpOnly/);
       expect((await a.get('/api/auth/me')).body.user.status).toBe('pendiente');
       expect(ctx.mailer.to('paula@ejemplo.com').map((m) => m.subject)).toContain('Recibimos tu solicitud');
       expect(ctx.mailer.to('yanina@demo.com')[0].subject).toBe('Nueva solicitud de acceso: Paula Herrera');

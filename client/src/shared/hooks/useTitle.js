@@ -1,10 +1,12 @@
 import { useEffect } from 'react';
+import { useSite } from '../site/useSite.js';
 
-const APP = 'Punto Almagro';
-
-/** Título de la pestaña según la pantalla ("Mis reservas · Punto Almagro"). */
+/** Título de la pestaña según la pantalla y el consultorio ("Mis reservas · Punto Almagro"). */
 export function useTitle(title) {
+  const { site } = useSite();
+  const { name, slug } = site;
   useEffect(() => {
-    document.title = title ? `${title} · ${APP}` : `${APP} · Alquiler de boxes`;
-  }, [title]);
+    const home = slug ? `${name} · Alquiler de boxes` : name;
+    document.title = title ? `${title} · ${name}` : home;
+  }, [title, name, slug]);
 }

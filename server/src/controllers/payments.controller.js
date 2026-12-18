@@ -5,12 +5,25 @@ import { idParams } from '../validations/common.validation.js';
 import { simulateBody } from '../validations/payments.validation.js';
 import { AppError, unauthorized } from '../handlers/errors/custom-error.js';
 import { isValidSignature } from '../adapters/mercadopago.adapter.js';
+import { runInSite } from '../utils/site-context.util.js';
 
-/** /api/payments: aviso de Mercado Pago, estado de un pago y simulador de desarrollo. */
-export function paymentsController({ env, logger, paymentsService, mpAccountService }) {
+/**
+ * /api/payments/mp: lo que manda Mercado Pago. No entra por la dirección de un consultorio, así que acá se
+ * averigua de cuál es antes de hacer nada.
+ */
+export function mpInboundController({ env, logger, paymentsService, mpAccountService, sitesService }) {
   const router = Router();
 
-  router.post('/mp/webhook', async (req, res) => {
+  /** De qué consultorio es un aviso: lo dice su dirección (?site=…) o, si no, la cuenta que cobró. */
+  async function siteOfNotification(req) {
+    const slug = typeof req.query.site === 'string' ? req.query.site.toLowerCase() : '';
+    const bySlug = slug ? await sitesService.resolve(slug) : null;
+    if (bySlug) return bySlug;
+    const mpUser = req.body?.user_id;
+    return mpUser ? mpAccountService.siteOfMpUser(String(mpUser)) : null;
+  }
+
+  router.post('/webhook', async (req, res) => {
     const type = req.query.type ?? req.query.topic ?? req.body?.type;
     const dataId = req.query['data.id'] ?? req.body?.data?.id ?? req.query.id;
     if (env.MP_WEBHOOK_SECRET) {
@@ -24,13 +37,44 @@ export function paymentsController({ env, logger, paymentsService, mpAccountServ
     }
     if (type !== 'payment' || !dataId) return res.sendStatus(200); // otros avisos no nos interesan
     try {
-      await paymentsService.handleNotification(String(dataId));
+      const site = await siteOfNotification(req);
+      if (!site) {
+        logger.warn({ dataId }, 'Aviso de Mercado Pago que no es de ningún consultorio');
+        return res.sendStatus(200);
+      }
+      await runInSite(site, () => paymentsService.handleNotification(String(dataId)));
       res.sendStatus(200);
     } catch (err) {
       logger.error({ err, dataId }, 'No se pudo procesar el aviso de Mercado Pago');
       res.sendStatus(500); // MP reintenta
     }
   });
+
+  /**
+   * Vuelta de Mercado Pago después de autorizar la cuenta. Es una sola dirección para todos los consultorios
+   * (la que se carga en la aplicación de Mercado Pago): acá solo se mira de cuál es el pedido y se lo manda a
+   * su página, donde está la sesión de la administradora y se termina de conectar (/mp/oauth/callback).
+   */
+  router.get('/oauth/return', async (req, res) => {
+    const site = await mpAccountService.siteOfState(req.query.state);
+    if (!site) {
+      return res
+        .status(400)
+        .type('text/plain; charset=utf-8')
+        .send('El pedido para conectar Mercado Pago venció o ya se usó. Volvé a Ajustes y probá de nuevo.');
+    }
+    const query = new URLSearchParams();
+    for (const k of ['code', 'state', 'error'])
+      if (typeof req.query[k] === 'string') query.set(k, req.query[k]);
+    res.redirect(302, `${sitesService.urlOf(site)}/api/payments/mp/oauth/callback?${query}`);
+  });
+
+  return router;
+}
+
+/** /api/payments: la cuenta de Mercado Pago del consultorio, el estado de un pago y el simulador de desarrollo. */
+export function paymentsController({ logger, paymentsService, mpAccountService, sitesService }) {
+  const router = Router();
 
   /* ---------- Cuenta de Mercado Pago del consultorio (la conecta la administradora) ---------- */
 
@@ -43,9 +87,10 @@ export function paymentsController({ env, logger, paymentsService, mpAccountServ
     res.json(await mpAccountService.startConnect(req.user));
   });
 
-  /** Vuelta de Mercado Pago después de autorizar: guarda la cuenta y vuelve a Ajustes. */
+  /** Vuelta de Mercado Pago, ya en la página del consultorio (ver /mp/oauth/return): guarda la cuenta y vuelve a Ajustes. */
   router.get('/mp/oauth/callback', requireAuth, requireRole('admin'), async (req, res) => {
-    const back = (q) => res.redirect(302, `${env.CLIENT_URL}/admin/ajustes?${new URLSearchParams(q)}`);
+    const back = (q) =>
+      res.redirect(302, `${sitesService.currentUrl()}/admin/ajustes?${new URLSearchParams(q)}`);
     try {
       await mpAccountService.finishConnect(req.user, {
         code: req.query.code,

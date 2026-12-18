@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { siteScope } from '../plugins/site-scope.plugin.js';
 
 /**
  * Candado por box y día. Toda escritura que ocupa horario (reserva, bloqueo, rato libre) incrementa
@@ -10,4 +11,5 @@ export const boxDaySchema = new mongoose.Schema({
   date: { type: String, required: true },
   v: { type: Number, default: 0 },
 });
+boxDaySchema.plugin(siteScope);
 boxDaySchema.index({ box: 1, date: 1 }, { unique: true });

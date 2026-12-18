@@ -64,7 +64,7 @@ function webhook(app, dataId) {
     .update(`id:${dataId};request-id:${requestId};ts:${ts};`)
     .digest('hex');
   return request(app)
-    .post(`/api/payments/mp/webhook?data.id=${dataId}&type=payment`)
+    .post(`/api/payments/mp/webhook?data.id=${dataId}&type=payment&site=demo`)
     .set('x-signature', `ts=${ts},v1=${v1}`)
     .set('x-request-id', requestId)
     .send({});

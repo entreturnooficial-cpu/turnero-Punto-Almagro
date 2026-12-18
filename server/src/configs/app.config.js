@@ -10,7 +10,8 @@ const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
   MONGODB_URI: z.string({ error: 'Falta MONGODB_URI (cadena de conexión de MongoDB Atlas).' }).min(1),
-  // Nombre de la base dentro del cluster (pisa el de la cadena): turnero-onzari-dev o turnero-onzari.
+  // Nombre de la base dentro del cluster (pisa el de la cadena): turnero-onzari-dev en la compu,
+  // entreturno-boxes en producción.
   MONGODB_DB: optional,
   JWT_SECRET: z
     .string({ error: 'Falta JWT_SECRET.' })
@@ -44,7 +45,18 @@ const schema = z.object({
   R2_SECRET_ACCESS_KEY: optional,
   R2_BUCKET: optional,
   RESEND_API_KEY: optional,
-  MAIL_FROM: z.string().default('Punto Almagro <avisos@entreturno.com.ar>'),
+  // De acá sale la DIRECCIÓN desde la que se mandan los mails; el nombre visible es el de cada consultorio.
+  MAIL_FROM: z.string().default('Entreturno <avisos@entreturno.com.ar>'),
+  // --- Consultorios ---
+  // Cada consultorio entra por <dirección>.<SITE_DOMAIN> (por ejemplo, puntoalmagro.entreturno.com.ar).
+  SITE_DOMAIN: optional,
+  // Cómo se escriben esas direcciones en los enlaces de los mails y las vueltas de Mercado Pago ({slug} se
+  // reemplaza). Por defecto https://{slug}.<SITE_DOMAIN>; sin SITE_DOMAIN, CLIENT_URL (un consultorio, en la compu).
+  SITE_URL: optional,
+  // El consultorio de las direcciones que no nombran a ninguno (localhost, la de prueba del hosting).
+  DEFAULT_SITE: optional,
+  // Con esto, la API solo atiende lo que le pasa el proxy de la página, que manda este mismo secreto.
+  PROXY_SECRET: optional,
 });
 
 /** Lee y valida las variables de entorno. Corta el arranque con un mensaje claro si falta algo. */
@@ -72,9 +84,49 @@ export function loadEnv(source = process.env) {
       'Configuración inválida:\n  - MP_TOKEN_KEY tiene que ser una llave de 32 bytes (base64 o 64 caracteres hexadecimales).',
     );
   }
+  const siteDomain = env.SITE_DOMAIN?.toLowerCase().replace(/^\.+|\.+$/g, '') || undefined;
+  const defaultSite = env.DEFAULT_SITE?.toLowerCase();
+  if (env.NODE_ENV === 'production' && !siteDomain && !defaultSite) {
+    throw new Error(
+      'Configuración inválida:\n  - Falta SITE_DOMAIN (por ejemplo entreturno.com.ar): sin eso no se sabe de qué consultorio es cada dirección.',
+    );
+  }
+  if (env.PROXY_SECRET && env.PROXY_SECRET.length < 32) {
+    throw new Error('Configuración inválida:\n  - PROXY_SECRET tiene que tener al menos 32 caracteres.');
+  }
+  if (env.SITE_URL && siteDomain && !env.SITE_URL.includes('{slug}')) {
+    throw new Error(
+      'Configuración inválida:\n  - SITE_URL tiene que decir dónde va la dirección de cada consultorio, con {slug} (por ejemplo https://{slug}.entreturno.com.ar).',
+    );
+  }
+  const isProd = env.NODE_ENV === 'production';
+  // Con varios consultorios, la dirección por la que se entró la cuenta el proxy de la página: sin el secreto,
+  // cualquiera podría decir que entró por otra, y todos los pedidos parecerían venir de la misma IP (la de
+  // Cloudflare), así que el límite de intentos de login frenaría a todos juntos.
+  if (isProd && siteDomain && !env.PROXY_SECRET) {
+    throw new Error(
+      'Configuración inválida:\n  - Falta PROXY_SECRET: con varios consultorios (SITE_DOMAIN), la API solo le cree al proxy de la página. El mismo secreto va en Cloudflare Pages.',
+    );
+  }
+  const publicApiUrl = env.PUBLIC_API_URL?.replace(/\/+$/, '') || undefined;
+  if (isProd && (someOAuth || env.MP_ACCESS_TOKEN) && !publicApiUrl) {
+    throw new Error(
+      'Configuración inválida:\n  - Falta PUBLIC_API_URL (la dirección del servidor, https://…): sin eso Mercado Pago no puede volver después de conectar la cuenta ni avisar los pagos.',
+    );
+  }
+  if (isProd && publicApiUrl && !publicApiUrl.startsWith('https://')) {
+    throw new Error('Configuración inválida:\n  - PUBLIC_API_URL tiene que empezar con https://.');
+  }
   return {
     ...env,
-    isProd: env.NODE_ENV === 'production',
+    PUBLIC_API_URL: publicApiUrl,
+    SITE_DOMAIN: siteDomain,
+    DEFAULT_SITE: defaultSite,
+    SITE_URL: (env.SITE_URL ?? (siteDomain ? `https://{slug}.${siteDomain}` : env.CLIENT_URL)).replace(
+      /\/+$/,
+      '',
+    ),
+    isProd,
     isTest: env.NODE_ENV === 'test',
     features: {
       mercadoPago: Boolean(env.MP_ACCESS_TOKEN),
@@ -83,4 +135,38 @@ export function loadEnv(source = process.env) {
       resend: Boolean(env.RESEND_API_KEY),
     },
   };
+}
+
+/**
+ * Lo que falta para trabajar de verdad. El servidor arranca igual (así se puede prender por partes), pero en
+ * producción lo muestra al arrancar, para que se vea en el registro del servicio. Recibe lo que devuelve loadEnv.
+ */
+export function productionWarnings(env) {
+  const faltan = [];
+  if (!env.features.mpOAuth) {
+    faltan.push(
+      'Mercado Pago: faltan MP_CLIENT_ID, MP_CLIENT_SECRET y MP_TOKEN_KEY. Sin eso nadie puede pagar, así que no se puede reservar.',
+    );
+  } else if (!env.MP_WEBHOOK_SECRET) {
+    faltan.push(
+      'Mercado Pago: falta MP_WEBHOOK_SECRET. Sin eso no se comprueba que los avisos vengan de Mercado Pago.',
+    );
+  }
+  if (env.MP_ACCESS_TOKEN && env.SITE_DOMAIN) {
+    faltan.push(
+      'Mercado Pago: está puesto MP_ACCESS_TOKEN. Con varios consultorios, lo que cobre uno que no conectó su cuenta iría a esa: sacalo.',
+    );
+  }
+  if (!env.features.resend)
+    faltan.push('Mails: falta RESEND_API_KEY. Los mails no salen: solo quedan en el registro.');
+  if (!env.features.r2) {
+    faltan.push(
+      'Archivos: faltan R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY y R2_BUCKET. Las fotos y las copias quedan en el disco del servidor, que se borra en cada publicación.',
+    );
+  }
+  if (!env.BACKUP_PUBLIC_KEYS)
+    faltan.push('Copia diaria: falta BACKUP_PUBLIC_KEYS. No se hace la copia de seguridad.');
+  else if (!env.SUPPORT_EMAIL)
+    faltan.push('Copia diaria: falta SUPPORT_EMAIL. Si una copia falla, no se avisa a nadie.');
+  return faltan;
 }

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { siteScope } from '../plugins/site-scope.plugin.js';
 import { jsonOptions } from '../../../utils/to-json.util.js';
 import { RESERVATION_STATUS, PAY_TYPES, METHODS } from '../../../utils/constants/reservation.constants.js';
 import { PAYMENT_KINDS, PAYMENT_STATUS } from '../../../utils/constants/payment.constants.js';
@@ -65,6 +66,7 @@ export const reservationSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+reservationSchema.plugin(siteScope);
 reservationSchema.index({ box: 1, date: 1 });
 
 // box y tenant: texto si no están poblados; el objeto (con su propio toJSON) si lo están.

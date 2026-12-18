@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { siteScope } from '../plugins/site-scope.plugin.js';
 import { ROLES, USER_STATUS } from '../../../utils/constants/user.constants.js';
 
 export const userSchema = new mongoose.Schema(
@@ -9,7 +10,8 @@ export const userSchema = new mongoose.Schema(
     support: { type: Boolean, default: false },
     status: { type: String, enum: USER_STATUS, default: 'pendiente', index: true },
     name: { type: String, required: true, trim: true },
-    email: { type: String, required: true, unique: true, lowercase: true, trim: true },
+    // Único por consultorio (índice de abajo): la misma persona puede tener cuenta en dos consultorios.
+    email: { type: String, required: true, lowercase: true, trim: true },
     phone: { type: String, trim: true, default: '' },
     profession: { type: String, trim: true, default: '' },
     // Categoría (define el precio por hora) y datos para facturar
@@ -33,11 +35,15 @@ export const userSchema = new mongoose.Schema(
   { timestamps: true },
 );
 
+userSchema.plugin(siteScope);
+userSchema.index({ site: 1, email: 1 }, { unique: true });
+
 userSchema.set('toJSON', {
   versionKey: false,
   transform: (_doc, ret) => {
     ret.id = String(ret._id);
     delete ret._id;
+    delete ret.site;
     delete ret.passwordHash;
     delete ret.tokenVersion;
     delete ret.resetTokenHash;

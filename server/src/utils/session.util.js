@@ -1,10 +1,12 @@
 import jwt from 'jsonwebtoken';
 
-export const SESSION_COOKIE = 'onzari_session';
+export const SESSION_COOKIE = 'entreturno_session';
 const SESSION_DAYS = 7;
 
 export function signSession(env, user) {
-  return jwt.sign({ sub: String(user._id), v: user.tokenVersion ?? 0 }, env.JWT_SECRET, {
+  // La sesión es de un consultorio (site): en la dirección de otro no vale.
+  const payload = { sub: String(user._id), v: user.tokenVersion ?? 0, site: String(user.site) };
+  return jwt.sign(payload, env.JWT_SECRET, {
     algorithm: 'HS256',
     expiresIn: `${SESSION_DAYS}d`,
   });

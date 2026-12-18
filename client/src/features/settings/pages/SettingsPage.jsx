@@ -11,7 +11,9 @@ import { useSettings } from '../hooks/useSettings.js';
 import { MpAccountPanel } from '../components/MpAccountPanel.jsx';
 import { CategoriesPanel, MachinesPanel, BoxPhotosPanel } from '../components/CatalogPanels.jsx';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
-import { invoicesApi } from '../../invoices/api/invoices.api.js';
+import { invoicesApi, downloadInvoicePdf } from '../../invoices/api/invoices.api.js';
+import { useSite } from '../../../shared/site/useSite.js';
+import { Icon } from '../../../shared/ui/Icon.jsx';
 import './settings.css';
 
 const DURATIONS = [1, 2, 3, 4, 6];
@@ -382,6 +384,39 @@ function SettingsForm({ settings, boxes }) {
   );
 }
 
+/** Bajar todos los datos del consultorio en un archivo, para tener una copia propia. */
+function SiteDataPanel() {
+  const toast = useToast();
+  const { site } = useSite();
+  const [busy, setBusy] = useState(false);
+  async function download() {
+    setBusy(true);
+    try {
+      const day = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Argentina/Buenos_Aires' });
+      await downloadInvoicePdf('/settings/export', `datos-${site.slug || 'consultorio'}-${day}.json`);
+    } catch (err) {
+      toast(`No se pudieron bajar los datos: ${err.message}`, { kind: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <section className="panel" aria-labelledby="site-data-title">
+      <h2 className="card-title" id="site-data-title">
+        Tus datos
+      </h2>
+      <p className="muted small">
+        Bajá todos los datos del consultorio en un archivo: cuentas, reservas, pagos, facturas y ajustes (sin
+        contraseñas). Sirve para tener una copia propia.
+      </p>
+      <button type="button" className="btn btn-ghost" onClick={download} disabled={busy}>
+        <Icon name="download" size={18} />
+        {busy ? 'Preparando el archivo…' : 'Bajar los datos'}
+      </button>
+    </section>
+  );
+}
+
 /** Ajustes: horarios, precios, cancelaciones, reglas, términos, boxes y la cuenta de Mercado Pago. */
 export function SettingsPage() {
   useTitle('Ajustes');
@@ -412,6 +447,7 @@ export function SettingsPage() {
       {ready && <MachinesPanel />}
       {ready && <BoxPhotosPanel boxes={boxes.data} />}
       {ready && <SettingsForm settings={settings.data} boxes={boxes.data} />}
+      {ready && <SiteDataPanel />}
     </>
   );
 }

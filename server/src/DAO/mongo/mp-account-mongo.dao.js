@@ -50,6 +50,18 @@ class MpAccountMongoDao {
     });
   }
 
+  /** Mira un state sin gastarlo (para saber de qué consultorio es). */
+  peekState(state, now) {
+    return MpOAuthState.findOne({ state, createdAt: { $gt: new Date(now.getTime() - STATE_TTL_MS) } }).lean();
+  }
+
+  /** Las cuentas conectadas con ese usuario de Mercado Pago. */
+  findByMpUser(mpUserId) {
+    return MpAccount.find({ mpUserId, simulated: { $ne: true } })
+      .limit(2)
+      .lean();
+  }
+
   /** Cobros por Mercado Pago abiertos hace poco (alguien puede estar pagando ahora). */
   countRecentOpenCheckouts(since) {
     return Checkout.countDocuments({ provider: 'mercadopago', status: 'abierto', createdAt: { $gt: since } });

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { siteScope } from '../plugins/site-scope.plugin.js';
 import { jsonOptions } from '../../../utils/to-json.util.js';
 
 const { ObjectId } = mongoose.Schema.Types;
@@ -14,6 +15,7 @@ export const waitlistSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+waitlistSchema.plugin(siteScope);
 waitlistSchema.index({ box: 1, date: 1 });
 waitlistSchema.index({ user: 1, box: 1, date: 1, start: 1, end: 1 }, { unique: true });
 waitlistSchema.set(

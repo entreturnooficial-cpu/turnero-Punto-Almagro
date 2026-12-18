@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { siteScope } from '../plugins/site-scope.plugin.js';
 import { jsonOptions } from '../../../utils/to-json.util.js';
 
 /** Horario que usa Yanina (RF06, RN03): nadie puede reservarlo. */
@@ -19,6 +20,7 @@ export const blockSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+blockSchema.plugin(siteScope);
 blockSchema.index({ box: 1, date: 1 });
 blockSchema.set(
   'toJSON',

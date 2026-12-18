@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { siteScope } from '../plugins/site-scope.plugin.js';
 import { jsonOptions } from '../../../utils/to-json.util.js';
 import { CHECKOUT_KINDS, CHECKOUT_STATUS } from '../../../utils/constants/payment.constants.js';
 
@@ -27,4 +28,5 @@ export const checkoutSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+checkoutSchema.plugin(siteScope);
 checkoutSchema.set('toJSON', jsonOptions());

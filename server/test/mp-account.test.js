@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { describe, it, expect, beforeEach } from 'vitest';
+import request from 'supertest';
 import { makeApp, seed, loginAs, FIXED_NOW } from './helpers.js';
 import { MpAccount, Reservation, Checkout } from '../src/DAO/mongo/models/index.js';
 import { decrypt, encrypt, parseKey } from '../src/utils/crypto.util.js';
@@ -13,7 +14,7 @@ const OAUTH_ENV = {
   MP_WEBHOOK_SECRET: 'clave-webhook',
   PUBLIC_API_URL: 'https://api.onzari.test',
 };
-const CALLBACK = 'https://api.onzari.test/api/payments/mp/oauth/callback';
+const CALLBACK = 'https://api.onzari.test/api/payments/mp/oauth/return';
 
 /** Mercado Pago falso para conectar la cuenta. */
 function fakeOAuth() {
@@ -94,10 +95,13 @@ async function prepare({ env = OAUTH_ENV, oauth = fakeOAuth(), factory = fakeFac
     const { url } = (await yanina.post('/api/payments/mp/account/connect')).body;
     const u = new URL(url);
     const state = u.searchParams.get('state');
-    // Simulada: la dirección ya es nuestra vuelta. Real: Mercado Pago vuelve con un código.
-    const back = u.searchParams.get('code')
-      ? u.pathname + u.search
-      : `/api/payments/mp/oauth/callback?code=TG-codigo&state=${state}`;
+    // Real: Mercado Pago vuelve con un código. Simulada: la dirección ya es nuestra vuelta (/oauth/return),
+    // que no mira la sesión y manda a la página del consultorio (/oauth/callback), donde se termina de conectar.
+    let back = `/api/payments/mp/oauth/callback?code=TG-codigo&state=${state}`;
+    if (u.searchParams.get('code')) {
+      const next = new URL((await request(ctx.app).get(u.pathname + u.search)).headers.location);
+      back = next.pathname + next.search;
+    }
     return { url, state, res: await yanina.get(back) };
   };
   return { ctx, oauth, factory, yanina, laura, bookMp, connect };

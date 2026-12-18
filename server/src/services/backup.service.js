@@ -3,6 +3,7 @@ import zlib from 'node:zlib';
 import mongoose from 'mongoose';
 import { localNow, addDays } from '../utils/time.util.js';
 import * as T from '../utils/mail-templates.util.js';
+import { hideLinkTokens } from '../utils/link-tokens.util.js';
 
 const { EJSON } = mongoose.mongo.BSON;
 export const BACKUP_FORMAT = 'onzari-copia-1';
@@ -10,7 +11,7 @@ const PREFIX = 'backups/';
 const KEEP_DAYS = 30;
 
 /*
- * Qué va en la copia: todos los datos del consultorio. NO van los pases de Mercado Pago (la cuenta
+ * Qué va en la copia: los datos de todos los consultorios. NO van los pases de Mercado Pago (la cuenta
  * se vuelve a conectar después de restaurar), los códigos de los mails (de un solo uso), el ticket
  * de ARCA, los candados ni las retenciones de días.
  */
@@ -94,6 +95,75 @@ export async function dumpDatabase() {
     collections[model.collection.collectionName] = docs;
   }
   return EJSON.stringify({ format: BACKUP_FORMAT, collections }, { relaxed: false });
+}
+
+/** Un dato de la base en JSON común: identificadores como texto y fechas en formato ISO. */
+function plain(v) {
+  if (v === null || v === undefined) return v;
+  if (v instanceof Date) return v.toISOString();
+  if (v._bsontype === 'ObjectId') return v.toHexString();
+  if (v._bsontype === 'Binary' || Buffer.isBuffer(v)) return Buffer.from(v.buffer ?? v).toString('base64');
+  if (Array.isArray(v)) return v.map(plain);
+  if (typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, plain(x)]));
+  return v;
+}
+
+export const EXPORT_FORMAT = 'entreturno-datos-1';
+const EXPORT_HIDDEN_USER_FIELDS = new Set(['passwordHash', 'tokenVersion', ...SECRET_USER_FIELDS]);
+
+/** Qué hay en cada parte del archivo, para quien lo abra. */
+const WHAT_IS = {
+  users: 'Las cuentas: administración y profesionales (sin contraseñas).',
+  settings: 'Los ajustes del consultorio (horarios, precios, reglas, facturación).',
+  boxes: 'Los boxes.',
+  categories: 'Las categorías de profesionales y su precio por hora.',
+  machines: 'Las máquinas que se alquilan con el box.',
+  reservations: 'Las reservas, con sus pagos.',
+  checkouts: 'Los cobros iniciados con Mercado Pago.',
+  refunds: 'Las devoluciones.',
+  invoices: 'Las facturas de ARCA.',
+  blocks: 'Los bloqueos de la agenda.',
+  windows: 'Los ratos libres agregados a mano.',
+  waitlistentries: 'La lista de espera.',
+  termsversions: 'Cada versión del reglamento.',
+  consents: 'Qué versión del aviso de datos personales aceptó cada profesional.',
+  notifications: 'Los avisos que se mostraron en la página.',
+  emaillogs: 'Los mails que se mandaron.',
+};
+
+/**
+ * Todos los datos de UN consultorio, para entregárselos (el contrato lo pide): legibles (JSON, fechas ISO),
+ * sin contraseñas, sin los códigos de los mails ni los pases de Mercado Pago, y sin lo que es interno del
+ * sistema (las retenciones de días). Las fotos no van: quedan en el almacenamiento.
+ */
+export async function exportSiteData(site, now = new Date()) {
+  const collections = {};
+  for (const [name, model] of Object.entries(mongoose.models)) {
+    if (SKIP.has(name) || !model.schema.path('site')) continue;
+    let docs = await model.collection.find({ site: site._id }).toArray();
+    if (name === 'User') {
+      docs = docs.map((u) =>
+        Object.fromEntries(Object.entries(u).filter(([k]) => !EXPORT_HIDDEN_USER_FIELDS.has(k))),
+      );
+    }
+    if (name === 'EmailLog') docs = docs.map((m) => ({ ...m, body: hideLinkTokens(m.body) }));
+    collections[model.collection.collectionName] = docs.map(plain);
+  }
+  const what = Object.fromEntries(Object.keys(collections).map((c) => [c, WHAT_IS[c] ?? '']));
+  return {
+    format: EXPORT_FORMAT,
+    exportedAt: now.toISOString(),
+    site: plain({
+      _id: site._id,
+      slug: site.slug,
+      name: site.name,
+      subtitle: site.subtitle ?? '',
+      tagline: site.tagline ?? '',
+      accreditation: site.accreditation ?? '',
+    }),
+    what,
+    collections,
+  };
 }
 
 /**

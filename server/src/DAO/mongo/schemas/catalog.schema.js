@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { siteScope } from '../plugins/site-scope.plugin.js';
 import { jsonOptions } from '../../../utils/to-json.util.js';
 
 const { ObjectId } = mongoose.Schema.Types;
@@ -17,6 +18,7 @@ export const categorySchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+categorySchema.plugin(siteScope);
 categorySchema.set('toJSON', jsonOptions());
 
 /** Máquina o equipo que se alquila junto con el turno (precio por hora, en cualquier box). */
@@ -31,6 +33,7 @@ export const machineSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+machineSchema.plugin(siteScope);
 machineSchema.set(
   'toJSON',
   jsonOptions((m) => {
@@ -42,11 +45,13 @@ machineSchema.set(
 /** Cada versión del reglamento, con su texto: así se sabe qué aceptó cada reserva. */
 export const termsVersionSchema = new mongoose.Schema(
   {
-    version: { type: Number, required: true, unique: true },
+    version: { type: Number, required: true }, // única por consultorio (índice de abajo)
     text: { type: String, required: true },
   },
   { timestamps: true },
 );
+termsVersionSchema.plugin(siteScope);
+termsVersionSchema.index({ site: 1, version: 1 }, { unique: true });
 termsVersionSchema.set('toJSON', jsonOptions());
 
 /** Constancia de que una persona aceptó una versión del aviso de datos personales (Ley 25.326). */
@@ -60,6 +65,7 @@ export const consentSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+consentSchema.plugin(siteScope);
 consentSchema.index({ user: 1, version: 1 }, { unique: true });
 consentSchema.set(
   'toJSON',
@@ -100,6 +106,7 @@ export const refundSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+refundSchema.plugin(siteScope);
 refundSchema.set(
   'toJSON',
   jsonOptions((r) => {

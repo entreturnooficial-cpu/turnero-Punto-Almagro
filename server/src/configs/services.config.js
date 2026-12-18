@@ -19,6 +19,7 @@ import { createPaymentsService } from '../services/payments.service.js';
 import { createWaitlistService } from '../services/waitlist.service.js';
 import { createStatsService } from '../services/stats.service.js';
 import { createJobsService } from '../services/jobs.service.js';
+import { createSitesService } from '../services/sites.service.js';
 
 /**
  * Arma los services y sus dependencias. Los tests pueden reemplazar piezas: el mailer, el reloj
@@ -38,6 +39,7 @@ export function createServices({
   mpFactory = (accessToken) => createMercadoPagoClient({ accessToken }),
   arca = {},
 }) {
+  const sitesService = createSitesService({ env, logger });
   const notifier = createNotificationsService({ mailer, logger });
   const mpAccountService = createMpAccountService({
     env,
@@ -47,6 +49,7 @@ export function createServices({
     oauth: mpOAuth,
     factory: mpFactory,
     fixed: mp,
+    sitesService,
   });
   const hooks = {}; // reacciones a cambios: hooks.slotFreed avisa a la lista de espera
   const settingsService = createSettingsService();
@@ -66,6 +69,7 @@ export function createServices({
   const paymentsService = createPaymentsService({
     env,
     logger,
+    sitesService,
     settingsService,
     availabilityService,
     bookingsService,
@@ -76,11 +80,12 @@ export function createServices({
   });
 
   return {
+    sitesService,
     clock,
     hooks,
     mailer,
     notifier,
-    authService: createAuthService({ env, notifier, settingsService }),
+    authService: createAuthService({ notifier, settingsService, sitesService }),
     usersService: createUsersService({ notifier, clock }),
     settingsService,
     boxesService: createBoxesService(),
@@ -94,6 +99,7 @@ export function createServices({
     invoicesService: createInvoicesService({ env, logger, notifier, clock, settingsService, arca }),
     backupService,
     jobsService: createJobsService({
+      sitesService,
       availabilityService,
       mpAccountService,
       refundsService,

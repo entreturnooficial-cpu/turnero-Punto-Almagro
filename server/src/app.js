@@ -15,7 +15,18 @@ export function createApp({ env, logger, services = createServices({ env, logger
   app.locals.env = env;
 
   app.use(helmet());
-  app.use(cors({ origin: env.CLIENT_URL, credentials: true }));
+  // La página de cada consultorio le habla a la API por su misma dirección (un proxy), así que CORS casi
+  // no se usa: queda para el desarrollo y por si la API se publica en una dirección aparte.
+  const allowed = (origin) => {
+    if (!origin || origin === env.CLIENT_URL) return true;
+    try {
+      const { protocol, hostname } = new URL(origin);
+      return Boolean(env.SITE_DOMAIN) && protocol === 'https:' && hostname.endsWith(`.${env.SITE_DOMAIN}`);
+    } catch {
+      return false;
+    }
+  };
+  app.use(cors({ origin: (origin, done) => done(null, allowed(origin)), credentials: true }));
   app.use(requestLogger({ env, logger }));
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());

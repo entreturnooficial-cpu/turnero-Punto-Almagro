@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { siteScope } from '../plugins/site-scope.plugin.js';
 import { jsonOptions } from '../../../utils/to-json.util.js';
 
 const { ObjectId } = mongoose.Schema.Types;
@@ -50,6 +51,7 @@ export const invoiceSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+invoiceSchema.plugin(siteScope);
 invoiceSchema.index({ tenant: 1, period: 1, env: 1 }, { unique: true });
 invoiceSchema.set(
   'toJSON',
@@ -60,7 +62,10 @@ invoiceSchema.set(
   }),
 );
 
-/** El ticket de acceso de ARCA (dura 12 horas y ARCA no da otro mientras ese valga: se guarda y se reusa). */
+/**
+ * El ticket de acceso de ARCA (dura 12 horas y ARCA no da otro mientras ese valga: se guarda y se reusa).
+ * Es uno por ambiente para todo el sistema: el certificado es el mismo para todos los consultorios.
+ */
 export const arcaTicketSchema = new mongoose.Schema({
   env: { type: String, required: true, unique: true },
   token: String,

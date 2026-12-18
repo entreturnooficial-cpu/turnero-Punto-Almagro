@@ -7,6 +7,7 @@ import * as T from '../utils/mail-templates.util.js';
  * jobs/index.js las programa con node-cron; los tests las llaman directo.
  */
 export function createJobsService({
+  sitesService,
   availabilityService,
   mpAccountService,
   refundsService,
@@ -62,11 +63,17 @@ export function createJobsService({
     return backupService?.run() ?? null;
   }
 
+  // Cada tarea corre adentro de cada consultorio activo (lo que falle en uno no frena a los demás).
+  // La copia de seguridad es una sola, de todo el sistema.
+  const total = (list) => list.reduce((sum, n) => sum + (Number(n) || 0), 0);
+  const perSite = (name, fn) => async () => total(await sitesService.forEachSite(name, fn));
+
   return {
     dailyBackup,
-    processRefunds,
-    refreshMpToken,
-    expireHolds,
-    sendReminders,
+    processRefunds: perSite('devoluciones de Mercado Pago', processRefunds),
+    refreshMpToken: async () =>
+      (await sitesService.forEachSite('renovar el pase de Mercado Pago', refreshMpToken)).some(Boolean),
+    expireHolds: perSite('vencer reservas impagas', expireHolds),
+    sendReminders: perSite('recordatorios de mañana', sendReminders),
   };
 }
