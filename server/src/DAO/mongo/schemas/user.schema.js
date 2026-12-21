@@ -14,6 +14,7 @@ export const userSchema = new mongoose.Schema(
     profession: { type: String, trim: true, default: '' },
     // Categoría (define el precio por hora) y datos para facturar
     category: { type: mongoose.Schema.Types.ObjectId, ref: 'Category' },
+    address: { type: String, trim: true, default: '' }, // domicilio fiscal, para la factura
     cuit: { type: String, trim: true, default: '' },
     ivaCondition: {
       type: String,

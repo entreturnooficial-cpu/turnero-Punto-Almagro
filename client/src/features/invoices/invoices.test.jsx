@@ -41,11 +41,11 @@ const rows = [
     invoice: null,
   },
   {
-    tenant: { id: 'u2', name: 'Martín Ruiz', cuit: '', ivaCondition: '' },
+    tenant: { id: 'u2', name: 'Martín Ruiz', cuit: '', ivaCondition: 'monotributo', address: '' },
     amount: 40000,
     hours: 4,
     reservations: ['r3'],
-    missing: 'Falta la CUIT',
+    missing: 'CUIT y domicilio fiscal',
     invoice: null,
   },
 ];
@@ -75,7 +75,10 @@ describe('facturación', () => {
     expect(await screen.findByRole('heading', { name: 'Facturación' })).toBeInTheDocument();
     expect(await screen.findByText('Laura Gómez')).toBeInTheDocument();
     expect(screen.getByLabelText('Mes')).toHaveValue('2026-10');
-    expect(screen.getByText('Falta la CUIT')).toBeInTheDocument();
+    expect(screen.getByText(/Para facturarle falta: CUIT y domicilio fiscal/)).toBeInTheDocument();
+    expect(
+      within(screen.getByText('Martín Ruiz').closest('tr')).getByRole('button', { name: 'Facturar' }),
+    ).toBeDisabled();
     expect(screen.getByText('Modo prueba (no vale fiscalmente)')).toBeInTheDocument();
     const total = screen.getByText(/Total de octubre de 2026/).closest('tr');
     expect(within(total).getByText('$120.000')).toBeInTheDocument();
@@ -83,11 +86,48 @@ describe('facturación', () => {
     expect(screen.queryByText('Facturar todo el mes')).not.toBeInTheDocument();
     await user.click(screen.getByText(/1 turnos/));
     expect(screen.getByText(/Consultorio 1.*Sculp/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Facturar' }));
+    await user.click(
+      within(screen.getByText('Laura Gómez').closest('tr')).getByRole('button', { name: 'Facturar' }),
+    );
     expect(await screen.findByText('Listo: 1 emitida, 1 con datos incompletos.')).toBeInTheDocument();
     const call = fetch.mock.calls.find(([url, o]) => o.method === 'POST' && url.endsWith('/invoices/run'));
     expect(JSON.parse(call[1].body)).toEqual({ period: '2026-10', tenant: 'u1' });
     expect(downloadInvoicePdf).toHaveBeenCalledWith('/invoices/f1/pdf', 'Factura C - Laura Gómez.pdf');
+  });
+
+  it('permite completar los datos de facturación', async () => {
+    const fetch = mockApi(
+      adminApi({
+        'GET /invoices': () => [200, { mode: 'prueba', rows }],
+        'PATCH /users/u2/profile': (body) => [200, { user: body }],
+      }),
+    );
+    renderApp('/admin/facturacion');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Completar datos' }));
+    const dialog = screen.getByRole('dialog', { name: 'Datos para facturar a Martín Ruiz' });
+    expect(within(dialog).queryByLabelText(/Categoría/)).not.toBeInTheDocument();
+    await user.type(within(dialog).getByLabelText('CUIT'), '20-12345678-6');
+    await user.type(within(dialog).getByLabelText('Domicilio fiscal'), 'Calle 123');
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+    await screen.findByText('Se guardaron los datos de Martín Ruiz.');
+    const call = fetch.mock.calls.find(
+      ([url, o]) => o.method === 'PATCH' && url.endsWith('/users/u2/profile'),
+    );
+    expect(JSON.parse(call[1].body)).toEqual({
+      cuit: '20-12345678-6',
+      ivaCondition: 'monotributo',
+      address: 'Calle 123',
+    });
+  });
+
+  it('bloquea todas las filas cuando faltan datos del consultorio', async () => {
+    mockApi(
+      adminApi({ 'GET /invoices': () => [200, { mode: 'prueba', rows, emitterMissing: 'Ingresos Brutos' }] }),
+    );
+    renderApp('/admin/facturacion');
+    expect(await screen.findByText(/faltan datos del consultorio/)).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Facturar' }).every((button) => button.disabled)).toBe(true);
   });
 
   it('descarga el PDF de una factura emitida', async () => {
@@ -111,7 +151,7 @@ describe('facturación', () => {
     );
     renderApp('/admin/facturacion');
     expect(await screen.findByText('Laura Gómez')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Facturar' })).toBeDisabled();
+    expect(screen.getAllByRole('button', { name: 'Facturar' }).every((button) => button.disabled)).toBe(true);
     expect(screen.getByText(/hace falta el certificado de ARCA/)).toBeInTheDocument();
   });
 });

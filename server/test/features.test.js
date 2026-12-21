@@ -8,6 +8,7 @@ import {
   User,
   Consent,
   Invoice,
+  Settings,
   MpAccount,
   Category,
   Machine,
@@ -119,6 +120,13 @@ describe('categorías y máquinas', () => {
     });
     // Martín sigue con la suya (Médicos, $10.000).
     expect((await t.book(t.martin, { boxId: t.b3 })).body.reservations[0].total).toBe(40000);
+  });
+
+  it('guarda y valida el domicilio fiscal del perfil', async () => {
+    const url = `/api/users/${t.data.users.laura._id}/profile`;
+    expect((await t.yanina.patch(url).send({ address: ' Calle 123 ' })).status).toBe(200);
+    expect((await User.findById(t.data.users.laura._id)).address).toBe('Calle 123');
+    expect((await t.yanina.patch(url).send({ address: '  ' })).status).toBe(400);
   });
 
   it('no se puede quitar una categoría que usan profesionales', async () => {
@@ -431,6 +439,17 @@ describe('facturación con ARCA (simulado)', () => {
       env: { ARCA_MODE: 'prueba', ARCA_TEST_CUIT: '20123456786', ARCA_TEST_POINT_OF_SALE: '3' },
       arca: { fetchFn: arcaSim.fetchFn, firmar: () => Buffer.from('CMS-DE-PRUEBA').toString('base64') },
     });
+    await Settings.updateOne(
+      {},
+      {
+        $set: {
+          'billing.businessName': 'Consultorio Prueba',
+          'billing.address': 'Calle 123',
+          'billing.activityStart': '2020-01-01',
+          'billing.grossIncome': 'Exento',
+        },
+      },
+    );
     const mk = (tenant, date) =>
       Reservation.create({
         tenant,
@@ -502,6 +521,70 @@ describe('facturación con ARCA (simulado)', () => {
     expect(arcaSim.cuantos('FECAESolicitar')).toBe(1);
     const view = (await t.yanina.get('/api/invoices?period=2026-10')).body;
     expect(view.rows.find((r) => r.tenant.name === 'Laura Gómez').invoice.status).toBe('emitida');
+  });
+
+  it('saltea a la profesional sin domicilio fiscal', async () => {
+    const arcaSim = crearArcaSimulado({ puntosDeVenta: [3] });
+    const t = await prepare({
+      env: { ARCA_MODE: 'prueba', ARCA_TEST_CUIT: '20123456786', ARCA_TEST_POINT_OF_SALE: '3' },
+      arca: { fetchFn: arcaSim.fetchFn, firmar: () => 'CMS' },
+    });
+    await Settings.updateOne(
+      {},
+      {
+        $set: {
+          'billing.businessName': 'Consultorio',
+          'billing.address': 'Calle 123',
+          'billing.activityStart': '2020-01-01',
+          'billing.grossIncome': 'Exento',
+        },
+      },
+    );
+    await User.updateOne({ _id: t.data.users.laura._id }, { address: '' });
+    await Reservation.create({
+      tenant: t.data.users.laura._id,
+      box: t.b1,
+      date: '2026-10-05',
+      start: H(8),
+      end: H(12),
+      payType: 'total',
+      method: 'mp',
+      total: 40000,
+      paid: 40000,
+      status: 'confirmada',
+      payments: [],
+    });
+    const vista = (await t.yanina.get('/api/invoices?period=2026-10')).body;
+    expect(vista.rows.find((r) => r.tenant.id === String(t.data.users.laura._id)).missing).toBe(
+      'domicilio fiscal',
+    );
+    const run = (await t.yanina.post('/api/invoices/run').send({ period: '2026-10' })).body;
+    expect(run.faltan).toEqual([expect.objectContaining({ missing: 'domicilio fiscal' })]);
+    expect(arcaSim.cuantos('FECAESolicitar')).toBe(0);
+  });
+
+  it('bloquea al consultorio sin razón social ni Ingresos Brutos', async () => {
+    const arcaSim = crearArcaSimulado({ puntosDeVenta: [3] });
+    const t = await prepare({
+      env: { ARCA_MODE: 'prueba', ARCA_TEST_CUIT: '20123456786', ARCA_TEST_POINT_OF_SALE: '3' },
+      arca: { fetchFn: arcaSim.fetchFn, firmar: () => 'CMS' },
+    });
+    await Settings.updateOne(
+      {},
+      {
+        $set: {
+          'billing.businessName': '',
+          'billing.address': 'Calle 123',
+          'billing.activityStart': '2020-01-01',
+          'billing.grossIncome': '',
+        },
+      },
+    );
+    const vista = (await t.yanina.get('/api/invoices?period=2026-10')).body;
+    expect(vista.emitterMissing).toBe('razón social y Ingresos Brutos');
+    const run = (await t.yanina.post('/api/invoices/run').send({ period: '2026-10' })).body;
+    expect(run.error.codigo).toBe('faltan_datos_facturacion');
+    expect(arcaSim.cuantos('FECAESolicitar')).toBe(0);
   });
 
   it('apagada no factura', async () => {

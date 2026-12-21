@@ -24,7 +24,7 @@ export const DEFAULT_SETTINGS = {
   rescheduleDaysBefore: 3,
   privacyText: null, // se completa con PRIVACY_TEMPLATE la primera vez
   privacyVersion: 1,
-  billing: { cuit: '', businessName: '', address: '', pointOfSale: null, activityStart: '' },
+  billing: { grossIncome: '', cuit: '', businessName: '', address: '', pointOfSale: null, activityStart: '' },
 };
 
 export const PAY_WINDOW_OPTIONS = [10, 15, 30, 60];

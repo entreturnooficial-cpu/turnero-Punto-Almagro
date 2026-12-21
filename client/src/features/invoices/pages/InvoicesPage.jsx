@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
+import { TenantProfileDialog } from '../../tenants/components/TenantProfileDialog.jsx';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { ErrorState, PageLoader } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
@@ -40,7 +41,6 @@ const STATUS = {
 };
 
 function InvoiceState({ row }) {
-  if (row.missing) return <span className="badge warn">{row.missing}</span>;
   if (!row.invoice) return <span className="badge muted">Sin emitir</span>;
   const [text, tone] = STATUS[row.invoice.status] ?? [row.invoice.status, 'muted'];
   return (
@@ -75,6 +75,16 @@ function runMessage(r) {
   return parts.length ? `Listo: ${parts.join(', ')}.` : 'No había nada nuevo para facturar.';
 }
 
+/** Por qué no se le puede facturar a esta fila todavía, o null si se puede. */
+function lockReason(row, mode, emitterMissing) {
+  if (mode === 'apagado') return 'La facturación está apagada en el servidor.';
+  if (emitterMissing) return 'Faltan datos del consultorio para la factura.';
+  // Una factura «incierta» ya se mandó a ARCA: se concilia aunque falten datos de la profesional.
+  if (row.missing && row.invoice?.status !== 'incierta')
+    return 'Faltan datos de la profesional para la factura.';
+  return null;
+}
+
 /**
  * Facturación: una Factura C por profesional y por mes, con lo que pagó por sus turnos cumplidos.
  * El modo (apagado / prueba / real) lo define el servidor con ARCA_MODE.
@@ -83,6 +93,7 @@ export function InvoicesPage() {
   useTitle('Facturación');
   const toast = useToast();
   const [period, setPeriod] = useState(lastMonth);
+  const [editingTenant, setEditingTenant] = useState(null);
   const q = useQuery({ queryKey: ['invoices', period], queryFn: () => invoicesApi.overview(period) });
   const downloadMonth = (value) =>
     downloadInvoicePdf('/invoices/pdf', `Facturas ${monthLabel(value)}.pdf`, { period: value });
@@ -164,6 +175,12 @@ export function InvoicesPage() {
             <Link to="/admin/ajustes">Ajustes → Facturación</Link>.
           </p>
         )}
+        {data?.emitterMissing && (
+          <p className="small warn-text">
+            Todavía no se puede facturar: faltan datos del consultorio ({data.emitterMissing}). Cargalos en{' '}
+            <Link to="/admin/ajustes">Ajustes → Facturación</Link>.
+          </p>
+        )}
         {q.isPending && <PageLoader />}
         {q.error && <ErrorState error={q.error} onRetry={q.refetch} />}
         {rows.some((r) => r.invoice?.status === 'emitida') && (
@@ -184,67 +201,81 @@ export function InvoicesPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((r) => (
-                    <tr key={r.tenant.id}>
-                      <td>
-                        <strong>{r.tenant.name}</strong>
-                        <details>
-                          <summary>
-                            {(r.items ?? []).length} turnos · {hoursLabel(Math.round(r.hours * 60))}
-                          </summary>
-                          <ul>
-                            {(r.items ?? []).map((item, index) => (
-                              <li key={index}>
-                                {itemDate(item.date)} · {item.space} · {timeLabel(item.start)} a{' '}
-                                {timeLabel(item.end)} · {money(item.amount)}
-                                {item.machines?.length ? ` · con ${item.machines.join(', ')}` : ''}
-                              </li>
-                            ))}
-                          </ul>
-                        </details>
-                        <div className="small muted">
-                          {r.tenant.cuit ? `CUIT ${r.tenant.cuit}` : 'Sin CUIT'}
-                        </div>
-                      </td>
-                      <td>{hoursLabel(Math.round(r.hours * 60))}</td>
-                      <td>{money(r.amount)}</td>
-                      <td>
-                        <InvoiceState row={r} />
-                        {r.invoice?.status !== 'emitida' && !r.missing && (
-                          <button
-                            type="button"
-                            className="btn btn-primary"
-                            disabled={mode === 'apagado' || run.isPending}
-                            title={
-                              mode === 'apagado' ? 'La facturación está apagada en el servidor.' : undefined
-                            }
-                            onClick={() => run.mutate({ period, tenant: r.tenant.id, name: r.tenant.name })}
-                          >
-                            {run.isPending && run.variables?.tenant === r.tenant.id && (
-                              <span className="spinner" aria-hidden="true" />
-                            )}
-                            Facturar
-                          </button>
-                        )}
-                        {r.invoice?.status === 'emitida' && (
-                          <button
-                            type="button"
-                            className="btn btn-ghost"
-                            onClick={() =>
-                              download(
-                                downloadInvoicePdf(
-                                  `/invoices/${r.invoice.id}/pdf`,
-                                  `Factura C ${String(r.invoice.pointOfSale).padStart(5, '0')}-${String(r.invoice.number).padStart(8, '0')} - ${r.tenant.name}.pdf`,
-                                ),
-                              )
-                            }
-                          >
-                            PDF
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                  {rows.map((r) => {
+                    const lock = lockReason(r, mode, data.emitterMissing);
+                    return (
+                      <tr key={r.tenant.id}>
+                        <td>
+                          <strong>{r.tenant.name}</strong>
+                          <details>
+                            <summary>
+                              {(r.items ?? []).length} turnos · {hoursLabel(Math.round(r.hours * 60))}
+                            </summary>
+                            <ul>
+                              {(r.items ?? []).map((item, index) => (
+                                <li key={index}>
+                                  {itemDate(item.date)} · {item.space} · {timeLabel(item.start)} a{' '}
+                                  {timeLabel(item.end)} · {money(item.amount)}
+                                  {item.machines?.length ? ` · con ${item.machines.join(', ')}` : ''}
+                                </li>
+                              ))}
+                            </ul>
+                          </details>
+                          <div className="small muted">
+                            {r.tenant.cuit ? `CUIT ${r.tenant.cuit}` : 'Sin CUIT'}
+                          </div>
+                        </td>
+                        <td>{hoursLabel(Math.round(r.hours * 60))}</td>
+                        <td>{money(r.amount)}</td>
+                        <td>
+                          <InvoiceState row={r} />
+                          {r.invoice?.status !== 'emitida' && (
+                            <button
+                              type="button"
+                              className="btn btn-primary"
+                              disabled={Boolean(lock) || run.isPending}
+                              title={lock ?? undefined}
+                              onClick={() => run.mutate({ period, tenant: r.tenant.id, name: r.tenant.name })}
+                            >
+                              {run.isPending && run.variables?.tenant === r.tenant.id && (
+                                <span className="spinner" aria-hidden="true" />
+                              )}
+                              {lock && <Icon name="lock" size={16} />}
+                              Facturar
+                            </button>
+                          )}
+                          {r.invoice?.status !== 'emitida' && r.missing && (
+                            <div className="small">
+                              <span className="warn-text">Para facturarle falta: {r.missing}.</span>{' '}
+                              <button
+                                type="button"
+                                className="link-btn"
+                                onClick={() => setEditingTenant(r.tenant)}
+                              >
+                                Completar datos
+                              </button>
+                            </div>
+                          )}
+                          {r.invoice?.status === 'emitida' && (
+                            <button
+                              type="button"
+                              className="btn btn-ghost"
+                              onClick={() =>
+                                download(
+                                  downloadInvoicePdf(
+                                    `/invoices/${r.invoice.id}/pdf`,
+                                    `Factura C ${String(r.invoice.pointOfSale).padStart(5, '0')}-${String(r.invoice.number).padStart(8, '0')} - ${r.tenant.name}.pdf`,
+                                  ),
+                                )
+                              }
+                            >
+                              PDF
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
                 <tfoot>
                   <tr>
@@ -259,6 +290,9 @@ export function InvoicesPage() {
             <p className="empty">No hay turnos cobrados en {monthLabel(period)}.</p>
           ))}
       </section>
+      {editingTenant && (
+        <TenantProfileDialog user={editingTenant} billingOnly onClose={() => setEditingTenant(null)} />
+      )}
     </>
   );
 }

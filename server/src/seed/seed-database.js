@@ -132,6 +132,7 @@ export async function seedDatabase({ password, now = new Date() }) {
         category: medicos._id,
         cuit: cuitFor(20 + (i % 2) * 7, 30111222 + i),
         ivaCondition: 'monotributo',
+        address: `Calle de Prueba ${100 + i}, CABA`,
       }),
     })),
   );

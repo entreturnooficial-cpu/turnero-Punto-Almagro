@@ -9,14 +9,19 @@ import { IVA_OPTIONS, formatCuit, isValidCuit } from '../../auth/index.js';
 import { tenantsApi } from '../api/tenants.api.js';
 
 /** La administradora cambia la categoría (el precio) o los datos para facturar de una profesional. */
-export function TenantProfileDialog({ user, category, onClose }) {
+export function TenantProfileDialog({ user, category, onClose, billingOnly = false }) {
   const toast = useToast();
   const refresh = useRefreshAll();
-  const categories = useQuery({ queryKey: ['categories'], queryFn: tenantsApi.categories });
+  const categories = useQuery({
+    queryKey: ['categories'],
+    queryFn: tenantsApi.categories,
+    enabled: !billingOnly,
+  });
   const [v, setV] = useState({
     category: category?.id ?? category?._id ?? user.category?.id ?? '',
     cuit: user.cuit ? formatCuit(user.cuit) : '',
     ivaCondition: user.ivaCondition ?? '',
+    address: user.address ?? '',
   });
   const [problem, setProblem] = useState(null);
   const save = useMutation({
@@ -30,12 +35,15 @@ export function TenantProfileDialog({ user, category, onClose }) {
   const set = (k) => (e) => setV((x) => ({ ...x, [k]: e.target.value }));
   const submit = (e) => {
     e.preventDefault();
+    if (billingOnly && (!v.cuit.trim() || !v.ivaCondition || !v.address.trim()))
+      return setProblem('Completá la CUIT, la condición frente al IVA y el domicilio fiscal.');
     if (v.cuit && !isValidCuit(v.cuit)) return setProblem('Revisá la CUIT: el último número no coincide.');
     setProblem(null);
     const patch = {};
-    if (v.category) patch.category = v.category;
+    if (!billingOnly && v.category) patch.category = v.category;
     if (v.cuit) patch.cuit = v.cuit;
     if (v.ivaCondition) patch.ivaCondition = v.ivaCondition;
+    if (v.address.trim()) patch.address = v.address.trim();
     save.mutate(patch);
   };
   const active = (categories.data ?? []).filter((c) => c.active);
@@ -44,7 +52,7 @@ export function TenantProfileDialog({ user, category, onClose }) {
     <Modal
       open
       stacked
-      title={`Datos de ${user.name}`}
+      title={billingOnly ? `Datos para facturar a ${user.name}` : `Datos de ${user.name}`}
       onClose={onClose}
       footer={
         <>
@@ -58,17 +66,19 @@ export function TenantProfileDialog({ user, category, onClose }) {
       }
     >
       <form id="tenant-profile" className="stack" noValidate onSubmit={submit}>
-        <label className="field">
-          <span>Categoría (define el precio por hora)</span>
-          <select value={v.category} onChange={set('category')}>
-            <option value="">Sin categoría (precio general)</option>
-            {active.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} · {money(c.pricePerHour)} la hora
-              </option>
-            ))}
-          </select>
-        </label>
+        {!billingOnly && (
+          <label className="field">
+            <span>Categoría (define el precio por hora)</span>
+            <select value={v.category} onChange={set('category')}>
+              <option value="">Sin categoría (precio general)</option>
+              {active.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} · {money(c.pricePerHour)} la hora
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <div className="grid-2">
           <label className="field">
             <span>CUIT</span>
@@ -86,6 +96,10 @@ export function TenantProfileDialog({ user, category, onClose }) {
             </select>
           </label>
         </div>
+        <label className="field">
+          <span>Domicilio fiscal</span>
+          <input type="text" maxLength={200} value={v.address} onChange={set('address')} />
+        </label>
         <FormError>{problem ?? save.error?.message}</FormError>
       </form>
     </Modal>

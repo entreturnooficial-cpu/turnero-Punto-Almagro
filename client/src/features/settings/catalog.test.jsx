@@ -61,13 +61,14 @@ describe('ajustes: categorías, máquinas y reglas', () => {
     await user.click(screen.getByRole('checkbox', { name: /La seña no se devuelve nunca/ }));
     await user.type(screen.getByLabelText('CUIT del consultorio'), '20-12345678-6');
     await user.type(screen.getByLabelText('Punto de venta (web services)'), '3');
+    await user.type(screen.getByLabelText('Ingresos Brutos'), 'Exento');
     await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
     expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
     expect(sent(fetch, 'PATCH', '/settings')).toMatchObject({
       payWindowMin: 30,
       maxBalances: 0,
       depositNonRefundable: true,
-      billing: { cuit: '20123456786', pointOfSale: 3 },
+      billing: { cuit: '20123456786', pointOfSale: 3, grossIncome: 'Exento' },
     });
   });
 });

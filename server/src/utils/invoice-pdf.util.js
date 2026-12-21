@@ -98,8 +98,9 @@ export async function renderInvoicesPdf(items, { compress = true } = {}) {
       .text(`Punto de venta: ${numberLabel(invoice).replace('-', '  Comp. Nro: ')}`, 310, top + 68);
     doc.text(`Fecha de emisión: ${dateLabel(c.fecha ?? c.CbteFch)}`, 310, top + 89);
     doc.text(`CUIT: ${cuitLabel(invoice.emitterCuit)}`, 310, top + 110);
+    if (billing.grossIncome) doc.text(`Ingresos Brutos: ${billing.grossIncome}`, 310, top + 131);
     if (billing.activityStart)
-      doc.text(`Inicio de actividades: ${dateLabel(billing.activityStart)}`, 310, top + 131);
+      doc.text(`Inicio de actividades: ${dateLabel(billing.activityStart)}`, 310, top + 152);
     let y = top + 184;
     const from = c.servicioDesde ?? c.FchServDesde;
     const until = c.servicioHasta ?? c.FchServHasta;
@@ -128,6 +129,7 @@ export async function renderInvoicesPdf(items, { compress = true } = {}) {
       y + 29,
     );
     doc.text('Condición de venta: Otra', 320, y + 29);
+    doc.text(`Domicilio: ${tenant?.address ?? ''}`, 45, y + 45, { width: 505, lineBreak: false, ellipsis: true });
     y += 72;
     doc.rect(36, y, 523, 22).fillAndStroke('#eeeeee', 'black').fillColor('black').font('Helvetica-Bold');
     doc.text('Detalle', 43, y + 6);

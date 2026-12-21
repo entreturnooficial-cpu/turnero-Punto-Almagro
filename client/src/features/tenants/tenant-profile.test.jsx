@@ -50,6 +50,7 @@ describe('profesionales: categoría, deuda y datos para facturar', () => {
     await user.click(within(card).getByRole('button', { name: 'Cambiar datos' }));
     const form = screen.getByRole('dialog', { name: 'Datos de Laura Gómez' });
     await user.selectOptions(await within(form).findByLabelText(/Categoría/), 'c2');
+    await user.type(within(form).getByLabelText('Domicilio fiscal'), 'Calle 123');
     await user.click(within(form).getByRole('button', { name: 'Guardar' }));
     expect(await screen.findByText('Se guardaron los datos de Laura Gómez.')).toBeInTheDocument();
     const call = fetch.mock.calls.find(
@@ -59,6 +60,7 @@ describe('profesionales: categoría, deuda y datos para facturar', () => {
       category: 'c2',
       cuit: '27-12345678-0',
       ivaCondition: 'monotributo',
+      address: 'Calle 123',
     });
   });
 });

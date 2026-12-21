@@ -37,6 +37,7 @@ function toForm(s, boxes) {
     rescheduleDaysBefore: String(s.rescheduleDaysBefore ?? 3),
     privacyText: s.privacyText ?? '',
     billingCuit: s.billing?.cuit ?? '',
+    billingGrossIncome: s.billing?.grossIncome ?? '',
     billingName: s.billing?.businessName ?? '',
     billingAddress: s.billing?.address ?? '',
     billingPos: s.billing?.pointOfSale ? String(s.billing.pointOfSale) : '',
@@ -98,6 +99,7 @@ function toPatch(f) {
       privacyText: f.privacyText.trim(),
       billing: {
         cuit: billingCuit,
+        grossIncome: f.billingGrossIncome.trim(),
         businessName: f.billingName.trim(),
         address: f.billingAddress.trim(),
         pointOfSale: f.billingPos ? Number(f.billingPos) : null,
@@ -344,9 +346,14 @@ function SettingsForm({ settings, boxes }) {
       </details>
       <div className="grid-3">
         {field('CUIT del consultorio', 'billingCuit', { type: 'text', inputMode: 'numeric' })}
+        {field('Ingresos Brutos', 'billingGrossIncome', {
+          type: 'text',
+          maxLength: 40,
+          placeholder: 'Número de inscripción, o «Exento»',
+        })}
         {field('Razón social', 'billingName', { type: 'text', maxLength: 120 })}
         {field('Punto de venta (web services)', 'billingPos', { type: 'number', min: 1 })}
-        {field('Domicilio fiscal', 'billingAddress', { type: 'text', maxLength: 200 })}
+        {field('Domicilio comercial', 'billingAddress', { type: 'text', maxLength: 200 })}
         {field('Inicio de actividades', 'billingStart', { type: 'date' })}
       </div>
 

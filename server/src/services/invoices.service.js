@@ -31,6 +31,11 @@ const IVA_CODE = {
   exento: CONDICION_IVA.exento,
   consumidor_final: CONDICION_IVA.consumidorFinal,
 };
+const listMissing = (items) => {
+  const values = items.filter(Boolean);
+  return values.length > 1 ? `${values.slice(0, -1).join(', ')} y ${values.at(-1)}` : (values[0] ?? null);
+};
+const blank = (value) => !String(value ?? '').trim();
 const messageOf = (e) => (e instanceof Error ? e.message : String(e));
 const notesText = (list) => list.map((a) => `${a.codigo}: ${a.mensaje}`).join(' | ');
 const fingerprintOf = (c) => crypto.createHash('sha256').update(JSON.stringify(c)).digest('hex');
@@ -139,9 +144,20 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
   async function overview(period) {
     assertPeriod(period);
     const ambiente = mode === 'apagado' ? null : mode;
-    const [reservations, invoices] = await Promise.all([
+    const [reservations, invoices, settings, from] = await Promise.all([
       reservationDao.findConfirmedInMonth(period),
       ambiente ? invoiceDao.findForPeriod(period, ambiente) : [],
+      settingsService.get(),
+      emitter(),
+    ]);
+    const billing = settings.billing ?? {};
+    const emitterMissing = listMissing([
+      blank(billing.businessName) && 'razón social',
+      blank(billing.address) && 'domicilio comercial',
+      !isValidCuit(from.cuit) && 'CUIT',
+      !from.pointOfSale && 'punto de venta',
+      blank(billing.activityStart) && 'inicio de actividades',
+      blank(billing.grossIncome) && 'Ingresos Brutos',
     ]);
     const byTenant = new Map();
     for (const r of reservations) {
@@ -164,18 +180,19 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     const invByTenant = new Map(invoices.map((i) => [String(i.tenant._id ?? i.tenant), i]));
     const rows = [...byTenant.values()].map((row) => {
       const inv = invByTenant.get(String(row.tenant._id));
-      const missing = [
+      const missing = listMissing([
+        blank(row.tenant.name) && 'nombre',
         !isValidCuit(row.tenant.cuit) && 'CUIT',
         !IVA_CODE[row.tenant.ivaCondition] && 'condición frente al IVA',
-      ]
-        .filter(Boolean)
-        .join(' y ');
+        blank(row.tenant.address) && 'domicilio fiscal',
+      ]);
       return {
         tenant: {
           id: String(row.tenant._id),
           name: row.tenant.name,
           cuit: row.tenant.cuit,
           ivaCondition: row.tenant.ivaCondition,
+          address: row.tenant.address,
         },
         amount: row.amount,
         hours: row.hours,
@@ -186,7 +203,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
         changed: Boolean(inv && inv.status === 'emitida' && inv.amount !== row.amount),
       };
     });
-    return { mode, period, rows };
+    return { mode, period, rows, emitterMissing };
   }
 
   /** "Facturar todo el mes". Lo que no se pudo queda para la próxima corrida. */
@@ -199,7 +216,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
       );
     }
     const ambiente = mode;
-    const { rows } = await overview(period);
+    const { rows, emitterMissing } = await overview(period);
     if (tenantId && !rows.some((row) => row.tenant.id === tenantId)) {
       throw notFound('Esta persona no tiene turnos para facturar en ese mes.');
     }
@@ -223,10 +240,10 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
       faltan: [],
       sinIntentar: [],
     };
-    if (!isValidCuit(from.cuit) || !from.pointOfSale) {
+    if (emitterMissing) {
       summary.error = {
         codigo: 'faltan_datos_facturacion',
-        mensaje: 'Faltan la CUIT o el punto de venta del consultorio (Ajustes → Facturación).',
+        mensaje: `Faltan datos del consultorio para facturar: ${emitterMissing}. Cargalos en Ajustes → Facturación.`,
       };
       return summary;
     }

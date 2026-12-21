@@ -2,15 +2,18 @@ import { Invoice, ArcaTicket, Lock } from './models/invoice.model.js';
 
 class InvoiceMongoDao {
   findForPeriod(period, env) {
-    return Invoice.find({ period, env }).populate('tenant', 'name email cuit ivaCondition');
+    return Invoice.find({ period, env }).populate('tenant', 'name email cuit ivaCondition address');
   }
   findIssuedById(id) {
-    return Invoice.findOne({ _id: id, status: 'emitida' }).populate('tenant', 'name cuit ivaCondition');
+    return Invoice.findOne({ _id: id, status: 'emitida' }).populate(
+      'tenant',
+      'name cuit ivaCondition address',
+    );
   }
   findIssuedForPeriod(period, env) {
     return Invoice.find({ period, env, status: 'emitida' })
       .sort({ number: 1 })
-      .populate('tenant', 'name cuit ivaCondition');
+      .populate('tenant', 'name cuit ivaCondition address');
   }
   findOne(tenant, period, env) {
     return Invoice.findOne({ tenant, period, env });
@@ -52,7 +55,7 @@ class InvoiceMongoDao {
   setResult(id, patch) {
     return Invoice.findByIdAndUpdate(id, { $set: patch }, { returnDocument: 'after' }).populate(
       'tenant',
-      'name email cuit ivaCondition',
+      'name email cuit ivaCondition address',
     );
   }
 

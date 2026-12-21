@@ -36,6 +36,7 @@ export const registerSchema = z.object({
       'Revisá la CUIT: son 11 números y el último tiene que coincidir (está en tu constancia).',
     ),
   ivaCondition: z.enum(IVA_CONDITIONS, { error: 'Elegí tu condición frente al IVA.' }),
+  address: text('tu domicilio fiscal', 200),
   acceptPrivacy: z.literal(true, { error: 'Para pedir acceso, leé y aceptá el aviso de datos personales.' }),
   privacyVersion: z.number().int().min(1),
 });

@@ -22,8 +22,8 @@ const invoice = {
 };
 const item = {
   invoice,
-  tenant: { name: 'Laura Gómez', ivaCondition: 'consumidor_final' },
-  billing: { businessName: 'Consultorio', address: 'Almagro' },
+  tenant: { name: 'Laura Gómez', ivaCondition: 'consumidor_final', address: 'Calle 123' },
+  billing: { businessName: 'Consultorio', address: 'Almagro', grossIncome: 'Exento' },
 };
 
 describe('PDF de facturas', () => {
@@ -88,7 +88,15 @@ describe('PDF de facturas', () => {
     const decoded = [...content.matchAll(/<([0-9a-f]+)>/gi)]
       .map((match) => Buffer.from(match[1], 'hex').toString('latin1'))
       .join('');
-    for (const text of ['COD. 011', '00001', '00000012', '12345678901234', 'SIN VALIDEZ FISCAL']) {
+    for (const text of [
+      'COD. 011',
+      '00001',
+      '00000012',
+      '12345678901234',
+      'SIN VALIDEZ FISCAL',
+      'Domicilio:',
+      'Ingresos Brutos:',
+    ]) {
       expect(decoded).toContain(text);
     }
   });

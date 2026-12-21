@@ -77,6 +77,8 @@ export function TenantCard({ user, onClose, onOpenReservation }) {
             <dd>{user.cuit ? formatCuit(user.cuit) : 'Sin cargar'}</dd>
             <dt>IVA</dt>
             <dd>{IVA_OPTIONS.find(([v]) => v === user.ivaCondition)?.[1] ?? 'Sin cargar'}</dd>
+            <dt>Domicilio fiscal</dt>
+            <dd>{user.address?.trim() || 'Sin cargar'}</dd>
             <dt>Datos personales</dt>
             <dd>
               {sm.consent

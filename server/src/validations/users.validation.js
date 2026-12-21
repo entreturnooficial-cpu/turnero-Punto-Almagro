@@ -15,6 +15,7 @@ export const userProfileBody = z
       .trim()
       .refine(isValidCuit, 'Revisá la CUIT: son 11 números y el último tiene que coincidir.'),
     ivaCondition: z.enum(IVA_CONDITIONS, { error: 'Elegí la condición frente al IVA.' }),
+    address: z.string().trim().min(1, 'Completá el domicilio fiscal.').max(200),
   })
   .partial()
   .strict();

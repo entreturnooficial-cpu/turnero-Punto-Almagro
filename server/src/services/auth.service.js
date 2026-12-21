@@ -44,6 +44,7 @@ export function createAuthService({ env, notifier, settingsService }) {
         category: categories.length ? data.category : undefined,
         cuit: normalizeCuit(data.cuit),
         ivaCondition: data.ivaCondition,
+        address: data.address,
         emailVerified: false,
         emailTokenHash: sha256(token),
         emailTokenExpires: new Date(Date.now() + EMAIL_TTL_MS),

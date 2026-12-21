@@ -35,7 +35,7 @@ export const settings = {
   privacyText:
     'Aviso de privacidad (Ley 25.326). Responsable: Yanina Onzari. Tus datos se usan solo para gestionar las reservas.',
   privacyVersion: 1,
-  billing: { cuit: '', businessName: '', address: '', pointOfSale: null, activityStart: '' },
+  billing: { grossIncome: '', cuit: '', businessName: '', address: '', pointOfSale: null, activityStart: '' },
 };
 
 export const categories = [

@@ -61,7 +61,7 @@ export function RegisterPage() {
       markInvalid(form, name);
       setError(msg);
     };
-    const required = ['name', 'profession', 'email', 'phone', 'cuit', 'ivaCondition', 'password'];
+    const required = ['name', 'profession', 'email', 'phone', 'cuit', 'ivaCondition', 'address', 'password'];
     if (categories.length) required.splice(2, 0, 'category');
     const missing = required.find((k) => !data[k]);
     if (missing) return fail(missing, 'Completá todos los datos.');
@@ -140,6 +140,15 @@ export function RegisterPage() {
             </select>
           </div>
         </div>
+        <Field
+          label="Domicilio fiscal"
+          name="address"
+          autoComplete="street-address"
+          maxLength={200}
+          hint="El que figura en tu constancia de ARCA."
+          placeholder="Calle 1234, piso y depto, localidad"
+          required
+        />
         <PasswordField
           name="password"
           autoComplete="new-password"
