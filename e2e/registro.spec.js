@@ -26,7 +26,6 @@ test('registro → confirma el mail → solicitud en revisión → Yanina aprueb
   await page.getByLabel('¿En qué categoría entrás?').selectOption({ label: 'Psicólogos y nutricionistas' });
   await page.getByLabel('CUIT').fill('20-12345678-6');
   await page.getByLabel('Condición frente al IVA').selectOption('monotributo');
-  await page.getByLabel('Domicilio fiscal').fill('Calle de Prueba 123, CABA');
   await page.getByLabel('Contraseña', { exact: true }).fill(person.password);
   await page.getByRole('checkbox', { name: /Leí y acepto/ }).check();
   await page.getByRole('button', { name: 'Enviar solicitud' }).click();

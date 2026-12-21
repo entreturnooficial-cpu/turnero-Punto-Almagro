@@ -121,6 +121,27 @@ describe('facturación', () => {
     });
   });
 
+  it('a una consumidora final no le pide el domicilio', async () => {
+    const fetch = mockApi(
+      adminApi({
+        'GET /invoices': () => [200, { mode: 'prueba', rows }],
+        'PATCH /users/u2/profile': (body) => [200, { user: body }],
+      }),
+    );
+    renderApp('/admin/facturacion');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Completar datos' }));
+    const dialog = screen.getByRole('dialog', { name: 'Datos para facturar a Martín Ruiz' });
+    await user.type(within(dialog).getByLabelText('CUIT'), '20-12345678-6');
+    await user.selectOptions(within(dialog).getByLabelText('Condición frente al IVA'), 'consumidor_final');
+    await user.click(within(dialog).getByRole('button', { name: 'Guardar' }));
+    await screen.findByText('Se guardaron los datos de Martín Ruiz.');
+    const call = fetch.mock.calls.find(
+      ([url, o]) => o.method === 'PATCH' && url.endsWith('/users/u2/profile'),
+    );
+    expect(JSON.parse(call[1].body)).toEqual({ cuit: '20-12345678-6', ivaCondition: 'consumidor_final' });
+  });
+
   it('bloquea todas las filas cuando faltan datos del consultorio', async () => {
     mockApi(
       adminApi({ 'GET /invoices': () => [200, { mode: 'prueba', rows, emitterMissing: 'Ingresos Brutos' }] }),

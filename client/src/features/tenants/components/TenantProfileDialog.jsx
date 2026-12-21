@@ -35,8 +35,14 @@ export function TenantProfileDialog({ user, category, onClose, billingOnly = fal
   const set = (k) => (e) => setV((x) => ({ ...x, [k]: e.target.value }));
   const submit = (e) => {
     e.preventDefault();
-    if (billingOnly && (!v.cuit.trim() || !v.ivaCondition || !v.address.trim()))
-      return setProblem('Completá la CUIT, la condición frente al IVA y el domicilio fiscal.');
+    // A consumidor final no le hace falta el domicilio en la factura (RG 1415, Anexo II).
+    const needsAddress = v.ivaCondition !== 'consumidor_final';
+    if (billingOnly && (!v.cuit.trim() || !v.ivaCondition || (needsAddress && !v.address.trim())))
+      return setProblem(
+        needsAddress
+          ? 'Completá la CUIT, la condición frente al IVA y el domicilio fiscal.'
+          : 'Completá la CUIT y la condición frente al IVA.',
+      );
     if (v.cuit && !isValidCuit(v.cuit)) return setProblem('Revisá la CUIT: el último número no coincide.');
     setProblem(null);
     const patch = {};

@@ -561,6 +561,15 @@ describe('facturación con ARCA (simulado)', () => {
     const run = (await t.yanina.post('/api/invoices/run').send({ period: '2026-10' })).body;
     expect(run.faltan).toEqual([expect.objectContaining({ missing: 'domicilio fiscal' })]);
     expect(arcaSim.cuantos('FECAESolicitar')).toBe(0);
+
+    // A consumidor final no se le pide el domicilio (RG 1415, Anexo II): se factura igual.
+    await User.updateOne({ _id: t.data.users.laura._id }, { ivaCondition: 'consumidor_final' });
+    const cf = (await t.yanina.get('/api/invoices?period=2026-10')).body;
+    expect(cf.rows.find((r) => r.tenant.id === String(t.data.users.laura._id)).missing).toBeNull();
+    const again = (await t.yanina.post('/api/invoices/run').send({ period: '2026-10' })).body;
+    expect(again.faltan ?? []).toEqual([]);
+    expect(again.emitidas).toHaveLength(1);
+    expect(arcaSim.cuantos('FECAESolicitar')).toBe(1);
   });
 
   it('bloquea al consultorio sin razón social ni Ingresos Brutos', async () => {

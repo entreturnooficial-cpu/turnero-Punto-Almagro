@@ -12,7 +12,6 @@ const nueva = {
   profession: 'Psicóloga',
   cuit: '20-12345678-6',
   ivaCondition: 'monotributo',
-  address: 'Calle 123, CABA',
   acceptPrivacy: true,
 };
 
@@ -44,7 +43,8 @@ describe('auth', () => {
         emailVerified: false,
         cuit: '20123456786',
         ivaCondition: 'monotributo',
-        address: 'Calle 123, CABA',
+        // El domicilio no se pide al registrarse: lo carga Yani al facturar, si hace falta.
+        address: '',
       });
       expect(await Consent.findOne({ user: u._id })).toMatchObject({ version: 1 });
 
@@ -92,14 +92,6 @@ describe('auth', () => {
         ).body.error.message;
       expect(await send({ password: 'corta' })).toBe('La contraseña tiene que tener al menos 8 caracteres.');
       expect(await send({ email: 'no-es-mail' })).toBe('Ingresá un mail válido.');
-      expect(await send({ address: undefined })).toBe('Completá tu domicilio fiscal.');
-      expect(
-        (
-          await request(ctx.app)
-            .post('/api/auth/register')
-            .send(await body({ address: undefined }))
-        ).status,
-      ).toBe(400);
       expect(await send({ cuit: '20123456780' })).toMatch(/Revisá la CUIT/);
       expect(await send({ acceptPrivacy: false })).toMatch(/aviso de datos personales/);
       expect(await send({ category: undefined })).toBe('Elegí en qué categoría entrás.');

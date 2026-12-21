@@ -184,7 +184,8 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
         blank(row.tenant.name) && 'nombre',
         !isValidCuit(row.tenant.cuit) && 'CUIT',
         !IVA_CODE[row.tenant.ivaCondition] && 'condición frente al IVA',
-        blank(row.tenant.address) && 'domicilio fiscal',
+        // RG 1415, Anexo II, A-II: el domicilio va si es monotributista, inscripta o exenta; a consumidor final no.
+        row.tenant.ivaCondition !== 'consumidor_final' && blank(row.tenant.address) && 'domicilio fiscal',
       ]);
       return {
         tenant: {

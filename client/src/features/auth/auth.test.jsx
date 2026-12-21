@@ -93,7 +93,6 @@ async function fillRegister(user, { cuit = '20-12345678-6', password = 'claveSeg
   await user.type(screen.getByLabelText('Teléfono'), '11 5555-9999');
   await user.type(screen.getByLabelText('CUIT'), cuit);
   await user.selectOptions(screen.getByLabelText('Condición frente al IVA'), 'monotributo');
-  await user.type(screen.getByLabelText('Domicilio fiscal'), 'Calle 123');
   await user.type(screen.getByLabelText('Contraseña'), password);
 }
 
@@ -119,7 +118,6 @@ describe('pedir acceso', () => {
       category: 'c2',
       cuit: '20-12345678-6',
       ivaCondition: 'monotributo',
-      address: 'Calle 123',
       acceptPrivacy: true,
       privacyVersion: 2,
     });
