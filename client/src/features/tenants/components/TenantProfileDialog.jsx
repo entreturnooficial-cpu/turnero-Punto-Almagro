@@ -33,6 +33,34 @@ export function TenantProfileDialog({ user, category, onClose, billingOnly = fal
     },
   });
   const set = (k) => (e) => setV((x) => ({ ...x, [k]: e.target.value }));
+  // "Traer de ARCA": el domicilio fiscal sale del padrón, con la CUIT. Se muestra el nombre que tiene ARCA para
+  // que se vea si la CUIT es de esta persona.
+  const [arcaNote, setArcaNote] = useState(null);
+  const lookup = useMutation({
+    mutationFn: (cuit) => tenantsApi.arcaLookup(cuit),
+    onSuccess: (r) => {
+      if (!r.ok) {
+        const why = {
+          sin_autorizacion: 'Todavía no está habilitada la consulta a ARCA (la autoriza Entreturno).',
+          apagado: 'La conexión con ARCA está apagada.',
+        };
+        return setArcaNote(
+          `${why[r.error.codigo] ?? `ARCA no contestó: ${r.error.mensaje}.`} Cargalo a mano.`,
+        );
+      }
+      if (!r.found) return setArcaNote('ARCA no tiene a nadie con esa CUIT: revisala.');
+      if (!r.address) return setArcaNote(`ARCA no tiene el domicilio de ${r.name}: cargalo a mano.`);
+      setV((x) => ({ ...x, address: r.address }));
+      setArcaNote(`Lo trajo ARCA. En ARCA figura: ${r.name}.`);
+    },
+    onError: (err) => setArcaNote(`No se pudo consultar ARCA: ${err.message} Cargalo a mano.`),
+  });
+  const fromArca = () => {
+    if (!isValidCuit(v.cuit)) return setProblem('Revisá la CUIT: el último número no coincide.');
+    setProblem(null);
+    setArcaNote(null);
+    lookup.mutate(v.cuit);
+  };
   const submit = (e) => {
     e.preventDefault();
     // A consumidor final no le hace falta el domicilio en la factura (RG 1415, Anexo II).
@@ -106,6 +134,21 @@ export function TenantProfileDialog({ user, category, onClose, billingOnly = fal
           <span>Domicilio fiscal</span>
           <input type="text" maxLength={200} value={v.address} onChange={set('address')} />
         </label>
+        <div className="row-actions">
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={fromArca}
+            disabled={lookup.isPending}
+          >
+            {lookup.isPending ? 'Buscando en ARCA…' : 'Traer de ARCA'}
+          </button>
+          {arcaNote && (
+            <span className="small muted" role="status">
+              {arcaNote}
+            </span>
+          )}
+        </div>
         <FormError>{problem ?? save.error?.message}</FormError>
       </form>
     </Modal>

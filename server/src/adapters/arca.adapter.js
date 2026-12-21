@@ -23,10 +23,12 @@ export const DIRECCIONES = {
   prueba: {
     wsaa: 'https://wsaahomo.afip.gov.ar/ws/services/LoginCms',
     wsfe: 'https://wswhomo.afip.gov.ar/wsfev1/service.asmx',
+    padron: 'https://awshomo.afip.gov.ar/sr-padron/webservices/personaServiceA13',
   },
   real: {
     wsaa: 'https://wsaa.afip.gov.ar/ws/services/LoginCms',
     wsfe: 'https://servicios1.afip.gov.ar/wsfev1/service.asmx',
+    padron: 'https://aws.afip.gov.ar/sr-padron/webservices/personaServiceA13',
   },
 };
 
@@ -791,4 +793,74 @@ export async function emitirComprobante(o) {
     return { ...r, recuperado: false };
   }
   throw new ErrorArca('sin_numero', 'No se pudo conseguir el número que sigue después de 3 intentos');
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Padrón (ws_sr_padron_a13): el nombre y el domicilio fiscal de una CUIT
+// ---------------------------------------------------------------------------------------------------------------
+// Lo consulta el titular del certificado en nombre propio (no hace falta que nadie le delegue nada): alcanza con que
+// tenga el servicio «Consulta a Padrón Alcance 13» autorizado para su computador fiscal. Lleva su propio ticket del
+// WSAA (otro servicio). Fuente: el WSDL de homologación (awshomo.afip.gov.ar/sr-padron/webservices/personaServiceA13).
+
+export const SERVICIO_PADRON = 'ws_sr_padron_a13';
+const NS_PADRON = 'http://a13.soap.ws.server.puc.sr/';
+
+/** El domicilio en una línea, como va en la factura: calle y número, localidad, código postal y provincia. */
+export function textoDomicilio(d) {
+  const calle =
+    d.direccion ||
+    [d.calle, d.numero, d.piso && `piso ${d.piso}`, d.oficinaDptoLocal && `dto. ${d.oficinaDptoLocal}`]
+      .filter(Boolean)
+      .join(' ');
+  const partes = [];
+  for (const p of [calle, d.localidad, d.codigoPostal && `CP ${d.codigoPostal}`, d.descripcionProvincia]) {
+    const t = String(p ?? '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (t && !partes.some((x) => x.toUpperCase() === t.toUpperCase())) partes.push(t);
+  }
+  return partes.join(', ').slice(0, 200);
+}
+
+/**
+ * Nombre (o razón social) y domicilio fiscal de una CUIT según el padrón; null si ARCA no la tiene.
+ * `cred`: el ticket del servicio ws_sr_padron_a13 y, en `cuit`, la CUIT del titular del certificado.
+ */
+export async function consultarPadron(ambiente, cred, cuit, fetchFn = fetch) {
+  const sobre =
+    `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/" xmlns:a13="${NS_PADRON}">` +
+    `<soapenv:Header/><soapenv:Body><a13:getPersona><token>${escaparXml(cred.token)}</token>` +
+    `<sign>${escaparXml(cred.sign)}</sign><cuitRepresentada>${cuitValida(cred.cuit)}</cuitRepresentada>` +
+    `<idPersona>${cuitValida(cuit)}</idPersona></a13:getPersona></soapenv:Body></soapenv:Envelope>`;
+  let resp;
+  try {
+    resp = await soap(DIRECCIONES[ambiente].padron, '""', sobre, fetchFn);
+  } catch (e) {
+    if (e instanceof ErrorArca && /no existe|no se encontr|inexistente/i.test(e.message)) return null;
+    throw e;
+  }
+  const persona = etiqueta(resp, 'persona');
+  if (persona === null) return null;
+  const campo = (xml, nombre) => texto(xml, nombre) ?? '';
+  const nombre = (
+    campo(persona, 'razonSocial') ||
+    [campo(persona, 'apellido'), campo(persona, 'nombre')].filter(Boolean).join(' ')
+  ).replace(/\s+/g, ' ');
+  const domicilios = etiquetas(persona, 'domicilio').map((d) =>
+    Object.fromEntries(
+      [
+        'tipoDomicilio',
+        'direccion',
+        'calle',
+        'numero',
+        'piso',
+        'oficinaDptoLocal',
+        'localidad',
+        'codigoPostal',
+        'descripcionProvincia',
+      ].map((k) => [k, campo(d, k)]),
+    ),
+  );
+  const fiscal = domicilios.find((d) => /fiscal/i.test(d.tipoDomicilio)) ?? domicilios[0];
+  return { nombre, domicilio: fiscal ? textoDomicilio(fiscal) : '', estado: campo(persona, 'estadoClave') };
 }

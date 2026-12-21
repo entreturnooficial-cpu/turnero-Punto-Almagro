@@ -3,6 +3,7 @@ import { z } from 'zod';
 import mongoose from 'mongoose';
 import { validate } from '../middlewares/validate.middleware.js';
 import { requireAuth, requireRole } from '../middlewares/auth.middleware.js';
+import { isValidCuit } from '../utils/cuit.util.js';
 
 const period = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Elegí un mes válido.');
 
@@ -64,6 +65,19 @@ export function invoicesController({ invoicesService }) {
   router.post('/test', async (_req, res) => {
     res.json(await invoicesService.testConnection());
   });
+
+  /** "Traer de ARCA": nombre y domicilio fiscal de una CUIT. Va en el cuerpo para que no quede en los registros. */
+  router.post(
+    '/padron',
+    validate({
+      body: z
+        .object({ cuit: z.string().refine(isValidCuit, 'Revisá la CUIT: el último número no coincide.') })
+        .strict(),
+    }),
+    async (req, res) => {
+      res.json(await invoicesService.padron(req.valid.body.cuit));
+    },
+  );
 
   return router;
 }

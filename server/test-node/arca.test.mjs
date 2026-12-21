@@ -777,3 +777,102 @@ test('emitirComprobante: un pendiente que nunca llegó a ARCA se emite como nuev
   assert.equal(r.numero, 5);
   assert.deepEqual(anotados, [5]);
 });
+
+// ---------------------------------------------------------------------------------------------------------------
+// Padrón A13 (datos inventados)
+// ---------------------------------------------------------------------------------------------------------------
+
+const personaA13 = (persona) =>
+  sobre(
+    `<ns2:getPersonaResponse xmlns:ns2="http://a13.soap.ws.server.puc.sr/"><personaReturn><metadata>` +
+      `<fechaHora>2026-12-21T12:00:00-03:00</fechaHora><servidor>setiwsh2</servidor></metadata>` +
+      `<persona>${persona}</persona></personaReturn></ns2:getPersonaResponse>`,
+  );
+const faltaA13 = (mensaje) => ({
+  status: 500,
+  body: sobre(
+    `<soap:Fault><faultcode>soap:Server</faultcode><faultstring>${mensaje}</faultstring></soap:Fault>`,
+  ),
+});
+const credPadron = { token: 'TOKEN+/=', sign: 'SIGN&==', cuit: '20111111112' };
+
+test('consultarPadron: pide getPersona con el ticket y devuelve el domicilio fiscal en una línea', async () => {
+  const f = fetchFalso([
+    {
+      body: personaA13(
+        '<apellido>GOMEZ</apellido>' +
+          '<domicilio><codigoPostal>1878</codigoPostal><descripcionProvincia>BUENOS AIRES</descripcionProvincia>' +
+          '<direccion>CALLE FALSA 123</direccion><localidad>QUILMES</localidad>' +
+          '<tipoDomicilio>LEGAL/REAL</tipoDomicilio></domicilio>' +
+          '<domicilio><codigoPostal>1414</codigoPostal>' +
+          '<descripcionProvincia>CIUDAD AUTONOMA BUENOS AIRES</descripcionProvincia>' +
+          '<direccion>AV SIEMPRE VIVA 742 Piso:3 Dpto:B</direccion><idProvincia>0</idProvincia>' +
+          '<localidad>CIUDAD AUTONOMA BUENOS AIRES</localidad><tipoDomicilio>FISCAL</tipoDomicilio></domicilio>' +
+          '<estadoClave>ACTIVO</estadoClave><idPersona>27123456780</idPersona>' +
+          '<nombre>LAURA  BEATRIZ</nombre><tipoPersona>FISICA</tipoPersona>',
+      ),
+    },
+  ]);
+  const p = await arca.consultarPadron('real', credPadron, '27-12345678-0', f);
+  assert.deepEqual(p, {
+    nombre: 'GOMEZ LAURA BEATRIZ',
+    domicilio: 'AV SIEMPRE VIVA 742 Piso:3 Dpto:B, CIUDAD AUTONOMA BUENOS AIRES, CP 1414',
+    estado: 'ACTIVO',
+  });
+  assert.equal(f.pedidos[0].url, arca.DIRECCIONES.real.padron);
+  assert.equal(f.pedidos[0].accion, '""');
+  assert.match(
+    f.pedidos[0].cuerpo,
+    /<a13:getPersona><token>TOKEN\+\/=<\/token><sign>SIGN&amp;==<\/sign><cuitRepresentada>20111111112<\/cuitRepresentada><idPersona>27123456780<\/idPersona><\/a13:getPersona>/,
+  );
+});
+
+test('consultarPadron: razón social, sin domicilio, CUIT que ARCA no tiene y otras fallas', async () => {
+  const f = fetchFalso([
+    {
+      body: personaA13(
+        '<estadoClave>ACTIVO</estadoClave><idPersona>30123456781</idPersona>' +
+          '<razonSocial>CONSULTORIOS &amp; CIA SA</razonSocial><tipoPersona>JURIDICA</tipoPersona>',
+      ),
+    },
+    faltaA13('No existe persona con ese Id'),
+    faltaA13('token invalido'),
+  ]);
+  assert.deepEqual(await arca.consultarPadron('prueba', credPadron, '30123456781', f), {
+    nombre: 'CONSULTORIOS & CIA SA',
+    domicilio: '',
+    estado: 'ACTIVO',
+  });
+  assert.equal(f.pedidos[0].url, arca.DIRECCIONES.prueba.padron);
+  assert.equal(await arca.consultarPadron('prueba', credPadron, '27123456780', f), null);
+  await assert.rejects(arca.consultarPadron('prueba', credPadron, '27123456780', f), {
+    codigo: 'Server',
+    message: 'token invalido',
+  });
+  // Una CUIT mal escrita no sale.
+  await assert.rejects(arca.consultarPadron('prueba', credPadron, '27123456781', f), {
+    codigo: 'cuit_invalido',
+  });
+  assert.equal(f.pedidos.length, 3);
+});
+
+test('textoDomicilio: calle y número si no viene la dirección, sin repetir la provincia y con tope', () => {
+  assert.equal(
+    arca.textoDomicilio({
+      calle: 'AV RIVADAVIA',
+      numero: '3500',
+      piso: '2',
+      oficinaDptoLocal: 'A',
+      localidad: 'ALMAGRO',
+      codigoPostal: '1203',
+      descripcionProvincia: 'CIUDAD AUTONOMA BUENOS AIRES',
+    }),
+    'AV RIVADAVIA 3500 piso 2 dto. A, ALMAGRO, CP 1203, CIUDAD AUTONOMA BUENOS AIRES',
+  );
+  assert.equal(
+    arca.textoDomicilio({ direccion: 'X 1', localidad: 'Salta', descripcionProvincia: 'SALTA' }),
+    'X 1, Salta',
+  );
+  assert.equal(arca.textoDomicilio({}), '');
+  assert.equal(arca.textoDomicilio({ direccion: 'A'.repeat(250) }).length, 200);
+});

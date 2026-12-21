@@ -1,9 +1,13 @@
 // ARCA de mentira, para las pruebas y para el servidor local: contesta los pedidos que arma
-// supabase/functions/_compartido/arca.ts (WSAA y WSFEv1) con la misma forma que el ARCA de verdad, y guarda los
-// comprobantes en memoria. Se le pueden pedir fallas para el próximo pedido de un método:
+// supabase/functions/_compartido/arca.ts (WSAA, WSFEv1 y el padrón A13) con la misma forma que el ARCA de verdad, y
+// guarda los comprobantes en memoria. Se le pueden pedir fallas para el próximo pedido de un método:
 //   arca.fallar('FECAESolicitar', 'cortar')            — no contesta (el pedido no llegó)
 //   arca.fallar('FECAESolicitar', 'procesar-y-cortar') — lo procesa, pero la respuesta se pierde
 //   arca.fallar('FECAESolicitar', 'rechazar', { codigo: 10015, mensaje: '...' })
+//   arca.fallar('loginCms', 'no-autorizado')           — el certificado no tiene autorizado ese servicio
+// Da un ticket por servicio. Sabe de qué servicio es el pedido si la prueba firma con el TRA en base64
+// (firmar: (_, tra) => Buffer.from(tra).toString('base64')); si no, lo toma como de factura (wsfe).
+// El padrón contesta con las personas de `padron`: { [cuit]: { apellido, nombre, razonSocial, domicilios: [...] } }.
 import { etiqueta } from '../../src/adapters/arca.adapter.js';
 
 const sobre = (cuerpo) =>
@@ -14,12 +18,13 @@ const err = (codigo, mensaje) =>
   `<Errors><Err><Code>${codigo}</Code><Msg>${escapar(mensaje)}</Msg></Err></Errors>`;
 const CONDICIONES = [1, 4, 5, 6, 7, 8, 9, 10, 13, 15, 16];
 
-export function crearArcaSimulado({ puntosDeVenta = [] } = {}) {
+export function crearArcaSimulado({ puntosDeVenta = [], padron = {} } = {}) {
   const comprobantes = new Map(); // «cuit:pv:tipo:número» → lo que se mandó + CAE
   const ultimos = new Map(); // «cuit:pv:tipo» → último número
   const pedidos = []; // los métodos que se llamaron, en orden
+  const logins = []; // los servicios para los que se dio ticket, en orden
   const fallas = [];
-  let ticket = null;
+  const tickets = new Map(); // servicio → ticket vigente
   let cae = 86471000000000;
 
   const leer = (xml, nombre) => {
@@ -27,20 +32,37 @@ export function crearArcaSimulado({ puntosDeVenta = [] } = {}) {
     return v === null ? null : v.trim();
   };
 
-  function loginCms() {
-    if (ticket && Date.parse(ticket.vence) > Date.now()) {
-      return new Response(
-        `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Body><soapenv:Fault>` +
-          `<faultcode xmlns:ns1="http://xml.apache.org/axis/">ns1:coe.alreadyAuthenticated</faultcode>` +
-          `<faultstring>El CEE ya posee un TA valido para el acceso al WSN solicitado</faultstring></soapenv:Fault></soapenv:Body></soapenv:Envelope>`,
-        { status: 500 },
+  const faltaWsaa = (codigo, mensaje) =>
+    new Response(
+      `<soapenv:Envelope xmlns:soapenv="http://schemas.xmlsoap.org/soap/envelope/"><soapenv:Body><soapenv:Fault>` +
+        `<faultcode xmlns:ns1="http://xml.apache.org/axis/">ns1:${codigo}</faultcode>` +
+        `<faultstring>${escapar(mensaje)}</faultstring></soapenv:Fault></soapenv:Body></soapenv:Envelope>`,
+      { status: 500 },
+    );
+
+  const servicioDe = (xml) => {
+    const tra = Buffer.from(leer(xml, 'in0') ?? '', 'base64').toString('utf8');
+    return leer(tra, 'service') ?? 'wsfe';
+  };
+
+  function loginCms(xml, falla) {
+    if (falla?.tipo === 'no-autorizado')
+      return faltaWsaa('coe.notAuthorized', 'Computador no autorizado a acceder al servicio');
+    const servicio = servicioDe(xml);
+    const vigente = tickets.get(servicio);
+    if (vigente && Date.parse(vigente.vence) > Date.now()) {
+      return faltaWsaa(
+        'coe.alreadyAuthenticated',
+        'El CEE ya posee un TA valido para el acceso al WSN solicitado',
       );
     }
-    ticket = {
+    const ticket = {
       token: `TOKEN-${pedidos.length}`,
-      sign: 'SIGN-SIM',
+      sign: servicio === 'wsfe' ? 'SIGN-SIM' : `SIGN-SIM-${servicio}`,
       vence: new Date(Date.now() + 12 * 3600e3).toISOString(),
     };
+    tickets.set(servicio, ticket);
+    logins.push(servicio);
     const ta =
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><loginTicketResponse version="1.0"><header>` +
       `<expirationTime>${ticket.vence}</expirationTime></header><credentials><token>${ticket.token}</token>` +
@@ -52,7 +74,41 @@ export function crearArcaSimulado({ puntosDeVenta = [] } = {}) {
   }
 
   function autenticado(xml) {
+    const ticket = tickets.get('wsfe');
     return ticket && leer(xml, 'Token') === ticket.token && leer(xml, 'Sign') === ticket.sign;
+  }
+
+  /** Padrón A13: getPersona, con el ticket de ws_sr_padron_a13. */
+  function padronA13(metodo, xml) {
+    const falta = (mensaje) =>
+      new Response(
+        sobre(
+          `<soap:Fault><faultcode>soap:Server</faultcode><faultstring>${escapar(mensaje)}</faultstring></soap:Fault>`,
+        ),
+        { status: 500 },
+      );
+    const ticket = tickets.get('ws_sr_padron_a13');
+    if (!ticket || leer(xml, 'token') !== ticket.token || leer(xml, 'sign') !== ticket.sign)
+      return falta('El token no es valido para el servicio');
+    if (metodo !== 'getPersona') return new Response('no previsto', { status: 500 });
+    const id = leer(xml, 'idPersona');
+    const p = padron[id];
+    if (!p) return falta('No existe persona con ese Id');
+    const xmlDe = (o) =>
+      Object.entries(o)
+        .map(([k, v]) => `<${k}>${escapar(v)}</${k}>`)
+        .join('');
+    const { domicilios = [], ...datos } = p;
+    return new Response(
+      sobre(
+        `<ns2:getPersonaResponse xmlns:ns2="http://a13.soap.ws.server.puc.sr/"><personaReturn><metadata>` +
+          `<fechaHora>2026-12-21T12:00:00-03:00</fechaHora><servidor>simulado</servidor></metadata><persona>` +
+          `${xmlDe(datos)}${domicilios.map((d) => `<domicilio>${xmlDe(d)}</domicilio>`).join('')}` +
+          `<estadoClave>ACTIVO</estadoClave><idPersona>${id}</idPersona>` +
+          `<tipoPersona>${p.razonSocial ? 'JURIDICA' : 'FISICA'}</tipoPersona></persona></personaReturn>` +
+          `</ns2:getPersonaResponse>`,
+      ),
+    );
   }
 
   function wsfe(metodo, xml, falla) {
@@ -189,14 +245,23 @@ export function crearArcaSimulado({ puntosDeVenta = [] } = {}) {
   }
 
   const fetchFn = async (url, init) => {
+    const cuerpo = String(init.body);
+    const esPadron = String(url).includes('personaServiceA13');
     const metodo = String(url).includes('LoginCms')
       ? 'loginCms'
-      : String(init.headers.SOAPAction).replace(/^"http:\/\/ar\.gov\.afip\.dif\.FEV1\/|"$/g, '');
+      : esPadron
+        ? (/<(?:[\w.-]+:)?(getPersona|dummy)[\s>]/.exec(cuerpo)?.[1] ?? 'padron')
+        : String(init.headers.SOAPAction).replace(/^"http:\/\/ar\.gov\.afip\.dif\.FEV1\/|"$/g, '');
     pedidos.push(metodo);
     const i = fallas.findIndex((f) => f.metodo === metodo);
     const falla = i >= 0 ? fallas.splice(i, 1)[0] : null;
     if (falla?.tipo === 'cortar') throw new TypeError('fetch failed');
-    const r = metodo === 'loginCms' ? loginCms() : wsfe(metodo, String(init.body), falla);
+    const r =
+      metodo === 'loginCms'
+        ? loginCms(cuerpo, falla)
+        : esPadron
+          ? padronA13(metodo, cuerpo)
+          : wsfe(metodo, cuerpo, falla);
     if (falla?.tipo === 'procesar-y-cortar') throw new TypeError('fetch failed');
     return r;
   };
@@ -204,6 +269,7 @@ export function crearArcaSimulado({ puntosDeVenta = [] } = {}) {
   return {
     fetchFn,
     pedidos,
+    logins,
     comprobantes,
     fallar(metodo, tipo, extra = {}) {
       fallas.push({ metodo, tipo, ...extra });

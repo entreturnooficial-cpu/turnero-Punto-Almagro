@@ -5,7 +5,9 @@ import {
   CONDICION_IVA,
   DOC,
   ErrorArca,
+  SERVICIO_PADRON,
   TIPO,
+  consultarPadron,
   emitirComprobante,
   estadoServidores,
   firmarTRA,
@@ -16,9 +18,10 @@ import {
 } from '../adapters/arca.adapter.js';
 import { invoiceDao } from '../DAO/mongo/invoice-mongo.dao.js';
 import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
+import { userDao } from '../DAO/mongo/user-mongo.dao.js';
 import { AppError, badRequest, notFound } from '../handlers/errors/custom-error.js';
 import { localNow, monthName } from '../utils/time.util.js';
-import { isValidCuit } from '../utils/cuit.util.js';
+import { isValidCuit, normalizeCuit } from '../utils/cuit.util.js';
 import * as T from '../utils/mail-templates.util.js';
 import { renderInvoicesPdf } from '../utils/invoice-pdf.util.js';
 import mongoose from 'mongoose';
@@ -37,6 +40,21 @@ const listMissing = (items) => {
 };
 const blank = (value) => !String(value ?? '').trim();
 const messageOf = (e) => (e instanceof Error ? e.message : String(e));
+
+/** Palabras de 3 letras o más, sin tildes ni mayúsculas, salvo las que se repiten en cualquier nombre. */
+const NOT_A_NAME = new Set(['DEL', 'LOS', 'LAS', 'DRA', 'LIC']);
+const nameWords = (name) =>
+  String(name ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toUpperCase()
+    .split(/[^A-Z]+/)
+    .filter((w) => w.length >= 3 && !NOT_A_NAME.has(w));
+/** ¿Es la misma persona? Alcanza con una palabra en común: «Laura Gómez» y «GOMEZ LAURA BEATRIZ» sí. */
+const sameName = (a, b) => {
+  const words = new Set(nameWords(a));
+  return nameWords(b).some((w) => words.has(w));
+};
 const notesText = (list) => list.map((a) => `${a.codigo}: ${a.mensaje}`).join(' | ');
 const fingerprintOf = (c) => crypto.createHash('sha256').update(JSON.stringify(c)).digest('hex');
 const lastDayOf = (period) => {
@@ -78,16 +96,25 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
   const mode = env.ARCA_MODE ?? 'apagado';
   const fetchFn = arca.fetchFn ?? fetch;
 
-  function representativeCuit() {
-    if (!env.ARCA_CERT) return null;
+  function certCuit(pem) {
+    if (!pem) return null;
     try {
-      const subject = new crypto.X509Certificate(normalizePem(env.ARCA_CERT)).subject;
+      const subject = new crypto.X509Certificate(normalizePem(pem)).subject;
       return /(?:^|\n)serialNumber=CUIT\s+(\d{11})(?:\n|$)/i.exec(subject)?.[1] ?? null;
     } catch {
       logger.warn('No se pudo leer el certificado de ARCA');
       return null;
     }
   }
+
+  /** La CUIT de Entreturno: la del certificado real, la que los consultorios autorizan en ARCA. */
+  const representativeCuit = () => certCuit(env.ARCA_CERT);
+
+  /** Quién consulta el padrón: el titular del certificado de ese ambiente. */
+  const padronCuit = (ambiente) =>
+    ambiente === 'real'
+      ? representativeCuit()
+      : (certCuit(env.ARCA_TEST_CERT) ?? (env.ARCA_TEST_CUIT || null));
 
   function firmar(ambiente, tra) {
     if (arca.firmar) return arca.firmar(ambiente, tra);
@@ -104,11 +131,13 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     return { cuit: s.billing?.cuit ?? '', pointOfSale: s.billing?.pointOfSale ?? null };
   }
 
-  async function ticketFor(ambiente, owner) {
-    const read = () => invoiceDao.getTicket(ambiente);
+  /** El ticket de cada servicio va aparte: el de factura se sigue guardando como antes (solo con el ambiente). */
+  async function ticketFor(ambiente, owner, servicio = 'wsfe') {
+    const slot = servicio === 'wsfe' ? ambiente : `${ambiente}:${servicio}`;
+    const read = () => invoiceDao.getTicket(slot);
     const saved = await read();
     if (ticketVigente(saved)) return saved;
-    const key = `arca-ticket:${ambiente}`;
+    const key = `arca-ticket:${slot}`;
     for (let i = 1; ; i++) {
       if (await invoiceDao.lock(key, owner, TICKET_LOCK_SECONDS, clock())) break;
       if (i >= 10)
@@ -123,13 +152,77 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     try {
       return await obtenerTicket({
         ambiente,
+        servicio,
         leer: read,
-        guardar: (t) => invoiceDao.saveTicket(ambiente, t),
+        guardar: (t) => invoiceDao.saveTicket(slot, t),
         firmar: (tra) => firmar(ambiente, tra),
         fetchFn,
       });
     } finally {
       await invoiceDao.unlock(key, owner).catch(() => {});
+    }
+  }
+
+  /**
+   * Nombre y domicilio fiscal de una CUIT, del padrón de ARCA (ws_sr_padron_a13). { found: false } si ARCA no la
+   * tiene; lanza ErrorArca si no se pudo consultar.
+   */
+  async function lookupTaxpayer(cuit) {
+    if (mode === 'apagado') throw new ErrorArca('apagado', 'La conexión con ARCA está apagada');
+    const id = normalizeCuit(cuit);
+    if (!isValidCuit(id)) throw badRequest('Revisá la CUIT: el último número no coincide.');
+    const ambiente = mode;
+    const asker = padronCuit(ambiente);
+    if (!asker) throw new ErrorArca('falta_configurar', 'Falta el certificado de ARCA en el servidor');
+    try {
+      const ticket = await ticketFor(ambiente, crypto.randomUUID(), SERVICIO_PADRON);
+      const cred = { token: ticket.token, sign: ticket.sign, cuit: asker };
+      const persona = await consultarPadron(ambiente, cred, id, fetchFn);
+      return persona ? { found: true, name: persona.nombre, address: persona.domicilio } : { found: false };
+    } catch (e) {
+      if (e instanceof ErrorArca && /notAuthorized|no autorizado/i.test(`${e.codigo} ${e.message}`)) {
+        throw new ErrorArca(
+          'sin_autorizacion',
+          'Falta autorizar en ARCA la consulta al padrón (ws_sr_padron_a13) para el certificado de Entreturno',
+        );
+      }
+      throw e;
+    }
+  }
+
+  /** El botón "Traer de ARCA": como "Probar la conexión", contesta siempre y dice qué pasó. */
+  async function padron(cuit) {
+    try {
+      return { ok: true, ...(await lookupTaxpayer(cuit)) };
+    } catch (e) {
+      if (!(e instanceof ErrorArca)) throw e;
+      logger.warn({ code: e.codigo }, 'No se pudo consultar el padrón de ARCA');
+      return { ok: false, error: { codigo: e.codigo, mensaje: messageOf(e) } };
+    }
+  }
+
+  /**
+   * Al confirmar el mail: si la profesional necesita el domicilio fiscal en la factura (no es consumidora final) y
+   * no lo tiene, se trae del padrón. Solo si el nombre que tiene ARCA para esa CUIT se parece al de la cuenta, así una
+   * CUIT equivocada no trae el domicilio de otra persona. Nunca falla: si no se puede, lo carga la dueña.
+   */
+  async function fillAddressFromArca(user) {
+    if (mode === 'apagado' || user?.role !== 'tenant') return false;
+    if (user.ivaCondition === 'consumidor_final' || !blank(user.address) || !isValidCuit(user.cuit))
+      return false;
+    try {
+      const found = await lookupTaxpayer(user.cuit);
+      if (!found.found || blank(found.address)) return false;
+      if (!sameName(user.name, found.name)) {
+        logger.info(
+          'El nombre que tiene ARCA no se parece al de la cuenta: el domicilio no se completó solo',
+        );
+        return false;
+      }
+      return await userDao.setAddressIfBlank(user._id, found.address);
+    } catch (e) {
+      logger.warn({ code: e?.codigo }, 'No se pudo traer el domicilio fiscal de ARCA');
+      return false;
     }
   }
 
@@ -453,5 +546,15 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     };
   }
 
-  return { overview, runMonth, testConnection, pdfForId, pdfForPeriod, representativeCuit, mode: () => mode };
+  return {
+    overview,
+    runMonth,
+    testConnection,
+    pdfForId,
+    pdfForPeriod,
+    representativeCuit,
+    padron,
+    fillAddressFromArca,
+    mode: () => mode,
+  };
 }

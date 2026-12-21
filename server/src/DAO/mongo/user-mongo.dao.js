@@ -73,6 +73,15 @@ class UserMongoDao {
     );
   }
 
+  /** El domicilio fiscal que trajo ARCA, solo si sigue vacío (no pisa lo que haya cargado alguien). */
+  async setAddressIfBlank(id, address) {
+    const r = await User.updateOne(
+      { _id: id, $or: [{ address: { $exists: false } }, { address: null }, { address: '' }] },
+      { $set: { address } },
+    );
+    return r.modifiedCount === 1;
+  }
+
   countByCategory(categoryId) {
     return User.countDocuments({
       category: categoryId,
