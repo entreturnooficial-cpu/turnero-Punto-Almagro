@@ -105,6 +105,83 @@ describe('varios consultorios en un solo sistema', () => {
     expect(await Invoice.countDocuments()).toBe(1);
   });
 
+  /** ARCA de mentira que tarda en contestar, así dos corridas de «Facturar» se superponen de verdad. */
+  function slowArca(ms) {
+    const arcaSim = crearArcaSimulado({ puntosDeVenta: [3] });
+    const fetchFn = async (url, init) => {
+      await new Promise((done) => setTimeout(done, ms));
+      return arcaSim.fetchFn(url, init);
+    };
+    const firmar = () => Buffer.from('CMS-DE-PRUEBA').toString('base64');
+    return { arcaSim, arca: { fetchFn, firmar } };
+  }
+
+  it('dos consultorios facturan a la vez: no se esperan, cada uno numera con su CUIT y comparten el pase de ARCA', async () => {
+    const { arcaSim, arca } = slowArca(50);
+    const ctx = makeApp({ ARCA_MODE: 'real' }, { arca });
+    const yaninaDemo = await loginAs(ctx.app, 'yanina');
+    const yaninaOther = await loginAlmagro(ctx.app, 'yanina');
+    // Cada uno con su CUIT y, a propósito, el mismo número de punto de venta.
+    const billing = (who, cuit) => who.patch('/api/settings').send({ billing: { cuit, pointOfSale: 3 } });
+    expect((await billing(yaninaDemo, '20123456786')).status).toBe(200);
+    expect((await billing(yaninaOther, '27123456780')).status).toBe(200);
+    await paidOctober(demo.users.laura._id, demo.boxes[0]._id);
+    await inOther(() => paidOctober(other.users.laura._id, other.boxes[0]._id));
+    await inOther(() => paidOctober(other.users.martin._id, other.boxes[1]._id, '2026-10-06'));
+
+    const [mine, theirs] = (
+      await Promise.all([
+        yaninaDemo.post('/api/invoices/run').send({ period: '2026-10' }),
+        yaninaOther.post('/api/invoices/run').send({ period: '2026-10' }),
+      ])
+    ).map((res) => res.body);
+    expect(mine.error).toBeUndefined();
+    expect(theirs.error).toBeUndefined();
+    expect(mine.emitidas.map((e) => e.number)).toEqual([1]);
+    expect(theirs.emitidas.map((e) => e.number).sort()).toEqual([1, 2]);
+    const numbers = (list) => list.map((i) => `${i.emitterCuit} PV ${i.pointOfSale} N.º ${i.number}`).sort();
+    expect(numbers(await Invoice.find().lean())).toEqual(['20123456786 PV 3 N.º 1']);
+    expect(numbers(await inOther(() => Invoice.find().lean()))).toEqual([
+      '27123456780 PV 3 N.º 1',
+      '27123456780 PV 3 N.º 2',
+    ]);
+    // Un solo pase de ARCA para los dos (el certificado es el mismo) y tres facturas pedidas.
+    expect(arcaSim.cuantos('loginCms')).toBe(1);
+    expect(arcaSim.cuantos('FECAESolicitar')).toBe(3);
+  });
+
+  it('en el mismo consultorio, dos «Facturar» a la vez no repiten número: el segundo espera su turno', async () => {
+    const { arcaSim, arca } = slowArca(100);
+    const ctx = makeApp({ ARCA_MODE: 'real' }, { arca });
+    const yanina = await loginAlmagro(ctx.app, 'yanina');
+    const settings = await yanina
+      .patch('/api/settings')
+      .send({ billing: { cuit: '27123456780', pointOfSale: 3 } });
+    expect(settings.status).toBe(200);
+    await inOther(() => paidOctober(other.users.laura._id, other.boxes[0]._id));
+    await inOther(() => paidOctober(other.users.martin._id, other.boxes[1]._id, '2026-10-06'));
+
+    const run = (tenant) =>
+      yanina.post('/api/invoices/run').send({ period: '2026-10', ...(tenant && { tenant: String(tenant) }) });
+    const results = (await Promise.all([run(other.users.laura._id), run(other.users.martin._id)])).map(
+      (res) => res.body,
+    );
+    const busy = results.filter((r) => r.error);
+    expect(busy).toHaveLength(1);
+    expect(busy[0].error).toEqual({
+      codigo: 'ocupado',
+      mensaje: expect.stringMatching(/^Ya se está facturando/),
+    });
+    expect(results.flatMap((r) => r.emitidas).map((e) => e.number)).toEqual([1]);
+    // Al volver a tocar «Facturar», la que quedó sale con el número siguiente.
+    const again = (await run()).body;
+    expect(again.error).toBeUndefined();
+    expect(again.emitidas.map((e) => e.number)).toEqual([2]);
+    const issued = await inOther(() => Invoice.find({ status: 'emitida' }).lean());
+    expect(issued.map((i) => i.number).sort()).toEqual([1, 2]);
+    expect(arcaSim.cuantos('FECAESolicitar')).toBe(2);
+  });
+
   it('los avisos de la administración le llegan a la dueña de ese consultorio y no a la del otro', async () => {
     const ctx = makeApp();
     await inOther(() => User.updateOne({ email: 'yanina@demo.com' }, { email: 'duena@almagro.com' }));
