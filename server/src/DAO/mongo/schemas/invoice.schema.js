@@ -37,6 +37,8 @@ export const invoiceSchema = new mongoose.Schema(
       ],
       default: undefined,
     },
+    // El nombre de la profesional como figura en el padrón de ARCA al facturar; si no se pudo consultar, va el de la cuenta.
+    receptorName: String,
     comprobante: { type: Object, required: true },
     fingerprint: { type: String, required: true },
     emitterCuit: String,

@@ -16,6 +16,7 @@ import {
   ticketVigente,
   ultimoAutorizado,
 } from '../adapters/arca.adapter.js';
+import { arcaFetch } from '../adapters/arca-fetch.js';
 import { invoiceDao } from '../DAO/mongo/invoice-mongo.dao.js';
 import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
 import { userDao } from '../DAO/mongo/user-mongo.dao.js';
@@ -94,7 +95,7 @@ export function normalizePem(value) {
  */
 export function createInvoicesService({ env, logger, notifier, clock, settingsService, arca = {} }) {
   const mode = env.ARCA_MODE ?? 'apagado';
-  const fetchFn = arca.fetchFn ?? fetch;
+  const fetchFn = arca.fetchFn ?? arcaFetch;
 
   function certCuit(pem) {
     if (!pem) return null;
@@ -226,6 +227,26 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     }
   }
 
+  /**
+   * El nombre de la profesional como lo tiene ARCA, para imprimirlo en la factura (como el facturador de Jarvis). Si
+   * ARCA no la tiene o no contesta, va el de la cuenta: eso nunca frena la factura. Si el padrón falla una vez, en esa
+   * corrida no se insiste con las demás.
+   */
+  async function receptorNameFrom(cuit, padronState) {
+    if (padronState.down) return null;
+    try {
+      const found = await lookupTaxpayer(cuit);
+      return found.found && !blank(found.name) ? found.name : null;
+    } catch (e) {
+      padronState.down = true;
+      logger.warn(
+        { code: e?.codigo },
+        'No se pudo traer de ARCA el nombre para la factura: va el de la cuenta',
+      );
+      return null;
+    }
+  }
+
   function assertPeriod(period) {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw badRequest('Elegí un mes válido.');
     if (period >= localNow(clock()).date.slice(0, 7)) {
@@ -343,6 +364,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     }
     const today = localNow(clock()).date;
     const queue = [];
+    const padronState = { down: false };
     for (const row of rows) {
       if (tenantId && row.tenant.id !== tenantId && row.invoice?.status !== 'incierta') continue;
       if (row.missing && row.invoice?.status !== 'incierta') {
@@ -375,6 +397,8 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
         hours: row.hours,
         reservations: row.reservations,
         items: row.items,
+        // Solo se imprime: a ARCA va la CUIT (no entra en lo congelado ni en el fingerprint).
+        receptorName: await receptorNameFrom(row.tenant.cuit, padronState),
         comprobante,
         fingerprint: fingerprintOf(comprobante),
       };
@@ -529,7 +553,9 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     const invoice = mongoose.isValidObjectId(id) ? await invoiceDao.findIssuedById(id) : null;
     if (!invoice) throw notFound('No encontramos una factura emitida con ese identificador.');
     const billing = (await settingsService.get()).billing ?? {};
-    const name = `Factura C ${String(invoice.pointOfSale).padStart(5, '0')}-${String(invoice.number).padStart(8, '0')} - ${invoice.tenant?.name ?? 'Profesional'}.pdf`;
+    // "Factura - Laura Gómez - noviembre de 2026.pdf": la profesional y el mes (el número va adentro).
+    const [year, month] = invoice.period.split('-').map(Number);
+    const name = `Factura - ${invoice.tenant?.name ?? 'Profesional'} - ${monthName(month - 1)} de ${year}.pdf`;
     return { buffer: await renderInvoicesPdf([{ invoice, tenant: invoice.tenant, billing }]), name };
   }
 

@@ -2,7 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import request from 'supertest';
 import { makeApp, agent, seed, loginAs } from './helpers.js';
 import { crearArcaSimulado } from './support/arca-simulado.js';
-import { User } from '../src/DAO/mongo/models/index.js';
+import { Box, Invoice, Reservation, Settings, User } from '../src/DAO/mongo/models/index.js';
 
 // Todo inventado: las CUIT solo tienen bien el dígito verificador y los domicilios no existen.
 const PAULA = '20123456786';
@@ -143,5 +143,75 @@ describe('padrón de ARCA: el domicilio fiscal se completa solo', () => {
     await laura({ address: '' });
     expect(await fill()).toBe(true);
     expect((await User.findOne({ email: 'laura@demo.com' })).address).toBe(DOMICILIO);
+  });
+});
+
+describe('la factura sale con el nombre que tiene ARCA', () => {
+  beforeEach(() => seed());
+
+  /** Octubre de 2026 (el mes pasado para el reloj de las pruebas): un turno cobrado de Laura y uno de Martín. */
+  async function conTurnos() {
+    await Settings.updateOne(
+      {},
+      {
+        $set: {
+          'billing.businessName': 'Consultorio Prueba',
+          'billing.address': 'Calle 123',
+          'billing.activityStart': '2020-01-01',
+          'billing.grossIncome': 'Exento',
+        },
+      },
+    );
+    const box = await Box.findOne();
+    const laura = await User.findOne({ email: 'laura@demo.com' });
+    const martin = await User.findOne({ email: 'martin@demo.com' });
+    for (const u of [laura, martin])
+      await Reservation.create({
+        tenant: u._id,
+        box: box._id,
+        date: '2026-10-05',
+        start: 8 * 60,
+        end: 12 * 60,
+        payType: 'total',
+        method: 'mp',
+        total: 40000,
+        paid: 40000,
+        status: 'confirmada',
+        payments: [],
+      });
+    // La cuenta de Laura pasa a ser de Paula (que está en el padrón); la CUIT de Martín ARCA no la tiene.
+    const datos = { ivaCondition: 'monotributo', address: 'Calle 1, CABA' };
+    await User.updateOne({ _id: laura._id }, { name: 'Paula Herrera', cuit: PAULA, ...datos });
+    await User.updateOne({ _id: martin._id }, { cuit: SIN_PADRON, ...datos });
+    return { paula: laura._id, martin: martin._id };
+  }
+
+  it('con el nombre del padrón, y con el de la cuenta si ARCA no la tiene', async () => {
+    const t = conArca();
+    const ids = await conTurnos();
+    const yanina = await loginAs(t.app, 'yanina');
+    const run = (id) => yanina.post('/api/invoices/run').send({ period: '2026-10', tenant: String(id) });
+    expect((await run(ids.paula)).body.emitidas).toHaveLength(1);
+    expect((await run(ids.martin)).body.emitidas).toHaveLength(1);
+    expect((await Invoice.findOne({ tenant: ids.paula })).receptorName).toBe('HERRERA PAULA');
+    expect((await Invoice.findOne({ tenant: ids.martin })).receptorName ?? null).toBeNull();
+    // El pase del padrón y el de factura son dos: se pidió uno de cada uno.
+    expect(t.sim.logins).toEqual(['ws_sr_padron_a13', 'wsfe']);
+    // El nombre del archivo es el de la cuenta (el que ve la dueña en la lista).
+    const pdf = await yanina.get(`/api/invoices/${(await Invoice.findOne({ tenant: ids.paula })).id}/pdf`);
+    expect(pdf.headers['content-disposition']).toContain(
+      "filename*=UTF-8''Factura%20-%20Paula%20Herrera%20-%20octubre%20de%202026.pdf",
+    );
+  });
+
+  it('si el padrón no contesta, se factura igual con el nombre de la cuenta y no se insiste', async () => {
+    const t = conArca();
+    await conTurnos();
+    t.sim.fallar('getPersona', 'cortar');
+    const yanina = await loginAs(t.app, 'yanina');
+    const r = (await yanina.post('/api/invoices/run').send({ period: '2026-10' })).body;
+    expect(r.emitidas).toHaveLength(2);
+    expect(t.sim.cuantos('getPersona')).toBe(1);
+    expect((await Invoice.find()).map((i) => i.receptorName ?? null)).toEqual([null, null]);
   });
 });

@@ -92,7 +92,10 @@ describe('facturación', () => {
     expect(await screen.findByText('Listo: 1 emitida, 1 con datos incompletos.')).toBeInTheDocument();
     const call = fetch.mock.calls.find(([url, o]) => o.method === 'POST' && url.endsWith('/invoices/run'));
     expect(JSON.parse(call[1].body)).toEqual({ period: '2026-10', tenant: 'u1' });
-    expect(downloadInvoicePdf).toHaveBeenCalledWith('/invoices/f1/pdf', 'Factura C - Laura Gómez.pdf');
+    expect(downloadInvoicePdf).toHaveBeenCalledWith(
+      '/invoices/f1/pdf',
+      'Factura - Laura Gómez - octubre de 2026.pdf',
+    );
   });
 
   it('permite completar los datos de facturación', async () => {
@@ -152,7 +155,9 @@ describe('facturación', () => {
   });
 
   it('descarga el PDF de una factura emitida', async () => {
-    const issued = [{ ...rows[0], invoice: { id: 'f1', status: 'emitida', pointOfSale: 1, number: 2 } }];
+    const issued = [
+      { ...rows[0], invoice: { id: 'f1', status: 'emitida', period: '2026-09', pointOfSale: 1, number: 2 } },
+    ];
     mockApi(
       adminApi({
         'GET /invoices': (_b, q) => [200, { mode: 'prueba', period: q.get('period'), rows: issued }],
@@ -162,7 +167,7 @@ describe('facturación', () => {
     await userEvent.setup().click(await screen.findByRole('button', { name: 'PDF' }));
     expect(downloadInvoicePdf).toHaveBeenCalledWith(
       '/invoices/f1/pdf',
-      'Factura C 00001-00000002 - Laura G\u00f3mez.pdf',
+      'Factura - Laura G\u00f3mez - septiembre de 2026.pdf',
     );
   });
 

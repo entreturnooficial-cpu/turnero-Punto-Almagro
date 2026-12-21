@@ -437,7 +437,7 @@ describe('facturación con ARCA (simulado)', () => {
     const arcaSim = crearArcaSimulado({ puntosDeVenta: [3] });
     const t = await prepare({
       env: { ARCA_MODE: 'prueba', ARCA_TEST_CUIT: '20123456786', ARCA_TEST_POINT_OF_SALE: '3' },
-      arca: { fetchFn: arcaSim.fetchFn, firmar: () => Buffer.from('CMS-DE-PRUEBA').toString('base64') },
+      arca: { fetchFn: arcaSim.fetchFn, firmar: (_, tra) => Buffer.from(tra).toString('base64') },
     });
     await Settings.updateOne(
       {},
@@ -506,6 +506,9 @@ describe('facturación con ARCA (simulado)', () => {
     expect(singlePdf.status).toBe(200);
     expect(singlePdf.headers['content-type']).toMatch(/application\/pdf/);
     expect(singlePdf.headers['content-disposition']).toContain('filename*=UTF-8');
+    expect(singlePdf.headers['content-disposition']).toContain(
+      'filename="Factura - Laura Gomez - octubre de 2026.pdf"',
+    );
     const monthPdf = await t.yanina.get('/api/invoices/pdf?period=2026-10');
     expect(monthPdf.status).toBe(200);
     expect(monthPdf.headers['content-type']).toMatch(/application\/pdf/);
@@ -527,7 +530,7 @@ describe('facturación con ARCA (simulado)', () => {
     const arcaSim = crearArcaSimulado({ puntosDeVenta: [3] });
     const t = await prepare({
       env: { ARCA_MODE: 'prueba', ARCA_TEST_CUIT: '20123456786', ARCA_TEST_POINT_OF_SALE: '3' },
-      arca: { fetchFn: arcaSim.fetchFn, firmar: () => 'CMS' },
+      arca: { fetchFn: arcaSim.fetchFn, firmar: (_, tra) => Buffer.from(tra).toString('base64') },
     });
     await Settings.updateOne(
       {},
@@ -576,7 +579,7 @@ describe('facturación con ARCA (simulado)', () => {
     const arcaSim = crearArcaSimulado({ puntosDeVenta: [3] });
     const t = await prepare({
       env: { ARCA_MODE: 'prueba', ARCA_TEST_CUIT: '20123456786', ARCA_TEST_POINT_OF_SALE: '3' },
-      arca: { fetchFn: arcaSim.fetchFn, firmar: () => 'CMS' },
+      arca: { fetchFn: arcaSim.fetchFn, firmar: (_, tra) => Buffer.from(tra).toString('base64') },
     });
     await Settings.updateOne(
       {},

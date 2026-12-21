@@ -79,6 +79,20 @@ describe('PDF de facturas', () => {
     expect(decoded).toContain('04/11/2026, 8 a 12 + Sculp');
     expect(decoded).toContain('Consultorio 2');
   });
+  it('imprime el nombre que tiene ARCA; las facturas de antes, el de la cuenta', async () => {
+    const text = async (inv) =>
+      [
+        ...(await renderInvoicesPdf([{ ...item, invoice: inv }], { compress: false }))
+          .toString('latin1')
+          .matchAll(/<([0-9a-f]+)>/gi),
+      ]
+        .map((m) => Buffer.from(m[1], 'hex').toString('latin1'))
+        .join('');
+    expect(await text({ ...invoice, receptorName: 'GOMEZ LAURA BEATRIZ' })).toContain(
+      'Apellido y nombre: GOMEZ LAURA BEATRIZ',
+    );
+    expect(await text(invoice)).toContain('Apellido y nombre: Laura Gómez');
+  });
   it('genera una página por factura con datos y aviso de prueba', async () => {
     const pdf = await renderInvoicesPdf([item, item], { compress: false });
     const content = pdf.toString('latin1');

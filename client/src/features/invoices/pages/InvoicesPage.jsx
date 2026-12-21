@@ -18,6 +18,8 @@ const monthLabel = (period) => {
   const [y, m] = period.split('-').map(Number);
   return `${MONTHS[m - 1].toLowerCase()} de ${y}`;
 };
+/** "Factura - Laura Gómez - noviembre de 2026.pdf": la profesional y el mes, igual que lo nombra el servidor. */
+const invoiceFileName = (name, period) => `Factura - ${name} - ${monthLabel(period)}.pdf`;
 
 const timeLabel = (minutes) =>
   `${Math.floor(minutes / 60)}${minutes % 60 ? `:${String(minutes % 60).padStart(2, '0')}` : ''}`;
@@ -105,7 +107,8 @@ export function InvoicesPage() {
       q.refetch();
       toast(runMessage(r), { kind: r.error ? 'error' : 'ok' });
       const issued = r.emitidas.find((item) => item.tenantId === value.tenant);
-      if (issued) download(downloadInvoicePdf(`/invoices/${issued.id}/pdf`, `Factura C - ${value.name}.pdf`));
+      if (issued)
+        download(downloadInvoicePdf(`/invoices/${issued.id}/pdf`, invoiceFileName(value.name, value.period)));
     },
     onError: (err) => toast(err.message, { kind: 'error' }),
   });
@@ -264,7 +267,7 @@ export function InvoicesPage() {
                                 download(
                                   downloadInvoicePdf(
                                     `/invoices/${r.invoice.id}/pdf`,
-                                    `Factura C ${String(r.invoice.pointOfSale).padStart(5, '0')}-${String(r.invoice.number).padStart(8, '0')} - ${r.tenant.name}.pdf`,
+                                    invoiceFileName(r.tenant.name, r.invoice.period ?? period),
                                   ),
                                 )
                               }

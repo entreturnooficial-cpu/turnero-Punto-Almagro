@@ -122,14 +122,19 @@ export async function renderInvoicesPdf(items, { compress = true } = {}) {
             ? 'Documento: no informado'
             : `Documento: ${recipientNumber}`;
     doc.text(docLine, 45, y + 8);
-    doc.text(`Apellido y nombre: ${tenant?.name ?? ''}`, 260, y + 8, { width: 285 });
+    // Como figura en ARCA (se guarda al facturar); las facturas de antes, con el nombre de la cuenta.
+    doc.text(`Apellido y nombre: ${invoice.receptorName || tenant?.name || ''}`, 260, y + 8, { width: 285 });
     doc.text(
       `Condición frente al IVA: ${conditions[c.condicionIva ?? c.CondicionIVAReceptorId] ?? conditions[tenant?.ivaCondition] ?? ''}`,
       45,
       y + 29,
     );
     doc.text('Condición de venta: Otra', 320, y + 29);
-    doc.text(`Domicilio: ${tenant?.address ?? ''}`, 45, y + 45, { width: 505, lineBreak: false, ellipsis: true });
+    doc.text(`Domicilio: ${tenant?.address ?? ''}`, 45, y + 45, {
+      width: 505,
+      lineBreak: false,
+      ellipsis: true,
+    });
     y += 72;
     doc.rect(36, y, 523, 22).fillAndStroke('#eeeeee', 'black').fillColor('black').font('Helvetica-Bold');
     doc.text('Detalle', 43, y + 6);
@@ -154,16 +159,14 @@ export async function renderInvoicesPdf(items, { compress = true } = {}) {
       }
       lines = [...grouped.values()];
       if (lines.length > 22) {
-        const rest = lines
-          .slice(21)
-          .reduce(
-            (acc, line) => ({
-              label: 'Otros espacios',
-              hours: acc.hours + line.hours,
-              amount: acc.amount + line.amount,
-            }),
-            { hours: 0, amount: 0 },
-          );
+        const rest = lines.slice(21).reduce(
+          (acc, line) => ({
+            label: 'Otros espacios',
+            hours: acc.hours + line.hours,
+            amount: acc.amount + line.amount,
+          }),
+          { hours: 0, amount: 0 },
+        );
         lines = [...lines.slice(0, 21), rest];
       }
     }
