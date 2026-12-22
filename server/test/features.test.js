@@ -817,7 +817,7 @@ describe('facturación con ARCA (simulado)', () => {
     expect(arcaSim.cuantos('FECAESolicitar')).toBe(1);
   });
 
-  it('bloquea al consultorio sin razón social ni Ingresos Brutos', async () => {
+  it('bloquea al consultorio sin razón social (Ingresos Brutos e inicio de actividades no hacen falta)', async () => {
     const arcaSim = crearArcaSimulado({ puntosDeVenta: [3] });
     const t = await prepare({
       env: { ARCA_MODE: 'prueba', ARCA_TEST_CUIT: '20123456786', ARCA_TEST_POINT_OF_SALE: '3' },
@@ -829,16 +829,54 @@ describe('facturación con ARCA (simulado)', () => {
         $set: {
           'billing.businessName': '',
           'billing.address': 'Calle 123',
-          'billing.activityStart': '2020-01-01',
+          'billing.activityStart': '',
           'billing.grossIncome': '',
         },
       },
     );
     const vista = (await t.yanina.get('/api/invoices?period=2026-10')).body;
-    expect(vista.emitterMissing).toBe('razón social y Ingresos Brutos');
+    expect(vista.emitterMissing).toBe('razón social');
     const run = (await t.yanina.post('/api/invoices/run').send({ period: '2026-10' })).body;
     expect(run.error.codigo).toBe('faltan_datos_facturacion');
     expect(arcaSim.cuantos('FECAESolicitar')).toBe(0);
+  });
+
+  it('factura sin Ingresos Brutos ni inicio de actividades (ARCA no los pide)', async () => {
+    const arcaSim = crearArcaSimulado({ puntosDeVenta: [3] });
+    const t = await prepare({
+      env: { ARCA_MODE: 'prueba', ARCA_TEST_CUIT: '20123456786', ARCA_TEST_POINT_OF_SALE: '3' },
+      arca: { fetchFn: arcaSim.fetchFn, firmar: (_, tra) => Buffer.from(tra).toString('base64') },
+    });
+    await Settings.updateOne(
+      {},
+      {
+        $set: {
+          'billing.businessName': 'Consultorio',
+          'billing.address': 'Calle 123',
+          'billing.activityStart': '',
+          'billing.grossIncome': '',
+        },
+      },
+    );
+    await Reservation.create({
+      tenant: t.data.users.laura._id,
+      box: t.b1,
+      date: '2026-10-05',
+      start: H(8),
+      end: H(12),
+      payType: 'total',
+      method: 'mp',
+      total: 40000,
+      paid: 40000,
+      status: 'confirmada',
+      payments: [],
+    });
+    const vista = (await t.yanina.get('/api/invoices?period=2026-10')).body;
+    expect(vista.emitterMissing).toBeNull();
+    const run = (await t.yanina.post('/api/invoices/run').send({ period: '2026-10' })).body;
+    expect(run.error).toBeUndefined();
+    expect(run.emitidas).toHaveLength(1);
+    expect(arcaSim.cuantos('FECAESolicitar')).toBe(1);
   });
 
   it('apagada no factura', async () => {

@@ -281,13 +281,13 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
       for (const id of i.reservations) takenBy.set(String(id), i.status);
     }
     const billing = settings.billing ?? {};
+    // Ingresos Brutos e inicio de actividades no hacen falta: ARCA no los pide para autorizar la
+    // factura. Si están cargados, salen impresos en el PDF; si no, esas líneas no aparecen.
     const emitterMissing = listMissing([
       blank(billing.businessName) && 'razón social',
       blank(billing.address) && 'domicilio comercial',
       !isValidCuit(emitterInfo.cuit) && 'CUIT',
       !emitterInfo.pointOfSale && 'punto de venta',
-      blank(billing.activityStart) && 'inicio de actividades',
-      blank(billing.grossIncome) && 'Ingresos Brutos',
     ]);
     const byTenant = new Map();
     for (const r of reservations) {

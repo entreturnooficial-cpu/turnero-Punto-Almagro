@@ -366,7 +366,7 @@ describe('facturación', () => {
 
   it('bloquea todas las filas cuando faltan datos del consultorio', async () => {
     mockApi(
-      adminApi({ 'GET /invoices': () => [200, { mode: 'prueba', rows, emitterMissing: 'Ingresos Brutos' }] }),
+      adminApi({ 'GET /invoices': () => [200, { mode: 'prueba', rows, emitterMissing: 'razón social' }] }),
     );
     renderApp('/admin/facturacion');
     expect(await screen.findByText(/faltan datos del consultorio/)).toBeInTheDocument();

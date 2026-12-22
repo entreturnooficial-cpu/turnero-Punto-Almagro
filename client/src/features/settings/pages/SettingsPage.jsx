@@ -362,16 +362,20 @@ function SettingsForm({ settings, boxes }) {
       </details>
       <div className="grid-3">
         {field('CUIT del consultorio', 'billingCuit', { type: 'text', inputMode: 'numeric' })}
-        {field('Ingresos Brutos', 'billingGrossIncome', {
+        {field('Razón social', 'billingName', { type: 'text', maxLength: 120 })}
+        {field('Punto de venta (web services)', 'billingPos', { type: 'number', min: 1 })}
+        {field('Domicilio comercial', 'billingAddress', { type: 'text', maxLength: 200 })}
+        {field('Ingresos Brutos (opcional)', 'billingGrossIncome', {
           type: 'text',
           maxLength: 40,
           placeholder: 'Número de inscripción, o «Exento»',
         })}
-        {field('Razón social', 'billingName', { type: 'text', maxLength: 120 })}
-        {field('Punto de venta (web services)', 'billingPos', { type: 'number', min: 1 })}
-        {field('Domicilio comercial', 'billingAddress', { type: 'text', maxLength: 200 })}
-        {field('Inicio de actividades', 'billingStart', { type: 'date' })}
+        {field('Inicio de actividades (opcional)', 'billingStart', { type: 'date' })}
       </div>
+      <p className="muted small">
+        Ingresos Brutos e inicio de actividades no hacen falta para facturar: si los completás, salen impresos
+        en la factura.
+      </p>
 
       <h2 className="card-title">Boxes</h2>
       <div className="grid-3">
