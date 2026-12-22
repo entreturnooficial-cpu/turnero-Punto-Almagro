@@ -63,15 +63,20 @@ describe('ajustes: categorías, máquinas y reglas', () => {
     await user.click(screen.getByRole('checkbox', { name: /La seña no se devuelve nunca/ }));
     await user.type(screen.getByLabelText('CUIT del consultorio'), '20-12345678-6');
     await user.type(screen.getByLabelText('Punto de venta (web services)'), '3');
-    await user.type(screen.getByLabelText('Ingresos Brutos (opcional)'), 'Exento');
     await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
     expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
-    expect(sent(fetch, 'PATCH', '/settings')).toMatchObject({
+    const body = sent(fetch, 'PATCH', '/settings');
+    expect(body).toMatchObject({
       payWindowMin: 30,
       maxBalances: 0,
       depositCap: 300000,
       depositNonRefundable: true,
-      billing: { cuit: '20123456786', pointOfSale: 3, grossIncome: 'Exento' },
+      billing: { cuit: '20123456786', pointOfSale: 3 },
     });
+    // Ingresos Brutos e inicio de actividades ya no existen: ni se piden ni se mandan.
+    expect(screen.queryByLabelText(/Ingresos Brutos/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Inicio de actividades/)).not.toBeInTheDocument();
+    expect(body.billing).not.toHaveProperty('grossIncome');
+    expect(body.billing).not.toHaveProperty('activityStart');
   });
 });

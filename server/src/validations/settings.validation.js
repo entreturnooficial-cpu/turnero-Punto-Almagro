@@ -57,8 +57,10 @@ export const settingsPatchBody = z
           ),
         businessName: z.string().trim().max(120),
         address: z.string().trim().max(200),
-        grossIncome: z.string().trim().max(40),
         pointOfSale: z.number().int().min(1).max(99998).nullable(),
+        // Ya no se usan ni se guardan: se aceptan para que una pestaña abierta con la versión
+        // anterior pueda guardar los Ajustes igual.
+        grossIncome: z.string().trim().max(40),
         activityStart: z.union([z.literal(''), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]),
       })
       .partial()

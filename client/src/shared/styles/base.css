@@ -374,6 +374,120 @@ code {
   gap: 6px;
   margin-left: auto;
 }
+
+/* Interruptor de sol y luna (modo claro / oscuro), al lado del nombre del consultorio.
+   La perilla se desliza hasta el modo elegido; el botón mide 40 px de alto para tocarlo fácil. */
+.theme-switch {
+  flex: none;
+  display: grid;
+  place-items: center;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.theme-switch:focus-visible {
+  outline: none;
+}
+.theme-switch:focus-visible .theme-switch-track {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.theme-switch-track {
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px 24px;
+  place-items: center;
+  width: 54px;
+  height: 30px;
+  padding: 2px;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface-2);
+  transition: border-color 0.15s;
+}
+.theme-switch-knob {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  transition: transform 0.2s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.theme-switch[aria-checked='true'] .theme-switch-knob {
+  transform: translateX(24px);
+}
+.theme-switch .ico {
+  position: relative; /* encima de la perilla */
+  color: var(--muted);
+  transition: color 0.15s;
+}
+.theme-switch[aria-checked='false'] .theme-switch-sun,
+.theme-switch[aria-checked='true'] .theme-switch-moon {
+  color: var(--accent-strong);
+}
+@media (hover: hover) and (pointer: fine) {
+  .theme-switch:hover .theme-switch-track {
+    border-color: var(--accent);
+  }
+}
+/* Celular: la barra se compacta un poco para que el nombre, el interruptor, la campana y la cuenta
+   entren en 360 px sin cortarse (el espacio entre las partes se achica en «Barra con muchas secciones»). */
+@container app (max-width: 720px) {
+  .topbar .user-area {
+    gap: 2px;
+  }
+  .topbar .brand {
+    gap: 8px;
+  }
+  .topbar .brand-mark {
+    width: 34px;
+    height: 34px;
+  }
+  .topbar .brand strong {
+    font-size: 1rem;
+  }
+  .topbar .brand small {
+    font-size: 0.72rem;
+  }
+}
+/* Pantallas medianas y celular: el interruptor, un poco más chico. */
+@container app (max-width: 1100px) {
+  .theme-switch-track {
+    grid-template-columns: 20px 20px;
+    width: 46px;
+    height: 26px;
+  }
+  .theme-switch-knob {
+    width: 20px;
+    height: 20px;
+  }
+  .theme-switch[aria-checked='true'] .theme-switch-knob {
+    transform: translateX(20px);
+  }
+  .theme-switch .ico {
+    width: 13px;
+    height: 13px;
+  }
+}
+/* Celulares muy angostos (320 px): queda solo el logo «PA» para que no se corte la cuenta. */
+@container app (max-width: 340px) {
+  .topbar .brand > div {
+    display: none;
+  }
+}
+/* Al cambiar de modo, todos los colores cambian juntos (menos la perilla, que se desliza). */
+.theme-switching *:not(.theme-switch-knob),
+.theme-switching *::before,
+.theme-switching *::after {
+  transition: none !important;
+}
 .bell .dot {
   position: absolute;
   top: 4px;
@@ -1509,21 +1623,37 @@ textarea[aria-invalid='true'] {
 .nav::-webkit-scrollbar {
   display: none;
 }
-/* Con 6 secciones se achica de a poco: menos aire, sin íconos, sin el nombre de la persona y letra más chica. */
+/* Con 6 secciones (la administradora) se achica de a poco: menos aire, sin íconos y letra más chica.
+   Desde que está el interruptor de sol y luna, su cuenta muestra solo la inicial (el nombre completo
+   aparece al tocarla). */
 .topbar-inner:has(.nav > :nth-child(6)) .nav-btn {
   padding-inline: 11px;
+}
+.topbar-inner:has(.nav > :nth-child(6)) .user-name {
+  display: none;
+}
+.topbar-inner:has(.nav > :nth-child(6)) .user-chip {
+  padding: 3px;
 }
 @container app (max-width: 1240px) {
   .topbar-inner:has(.nav > :nth-child(6)) .nav-btn .ico {
     display: none;
   }
 }
+/* Pantallas medianas: la profesional (4 secciones) también ve solo la inicial, el interruptor es más
+   chico (más arriba) y todo se junta un poco. */
 @container app (max-width: 1100px) {
-  .topbar-inner:has(.nav > :nth-child(6)) .user-name {
+  .user-name {
     display: none;
   }
-  .topbar-inner:has(.nav > :nth-child(6)) .user-chip {
+  .user-chip {
     padding: 3px;
+  }
+  .topbar-inner {
+    gap: 8px;
+  }
+  .topbar-inner:has(.nav > :nth-child(6)) .nav-btn {
+    padding-inline: 8px;
   }
 }
 @container app (max-width: 960px) {
@@ -1531,12 +1661,12 @@ textarea[aria-invalid='true'] {
     gap: 2px;
   }
   .topbar-inner:has(.nav > :nth-child(6)) .nav-btn {
-    padding-inline: 9px;
+    padding-inline: 6px;
   }
 }
 @container app (max-width: 900px) {
   .topbar-inner:has(.nav > :nth-child(6)) .nav-btn {
-    padding-inline: 7px;
+    padding-inline: 5px;
     font-size: 0.9rem;
   }
 }

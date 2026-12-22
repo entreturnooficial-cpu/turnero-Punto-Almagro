@@ -157,8 +157,6 @@ describe('la factura sale con el nombre que tiene ARCA', () => {
         $set: {
           'billing.businessName': 'Consultorio Prueba',
           'billing.address': 'Calle 123',
-          'billing.activityStart': '2020-01-01',
-          'billing.grossIncome': 'Exento',
         },
       },
     );

@@ -24,7 +24,12 @@ const invoice = {
 const item = {
   invoice,
   tenant: { name: 'Laura Gómez', ivaCondition: 'consumidor_final', address: 'Calle 123' },
-  billing: { businessName: 'Consultorio', address: 'Almagro', grossIncome: 'Exento' },
+  billing: {
+    businessName: 'Consultorio',
+    address: 'Almagro',
+    grossIncome: 'Exento',
+    activityStart: '2020-01-01',
+  },
 };
 
 describe('PDF de facturas', () => {
@@ -128,9 +133,12 @@ describe('PDF de facturas', () => {
       '12345678901234',
       'SIN VALIDEZ FISCAL',
       'Domicilio:',
-      'Ingresos Brutos:',
     ]) {
       expect(decoded).toContain(text);
     }
+    // Ingresos Brutos e inicio de actividades no salen en la factura (como en Jarvis),
+    // aunque haya datos viejos guardados.
+    expect(decoded).not.toContain('Ingresos Brutos');
+    expect(decoded).not.toContain('Inicio de actividades');
   });
 });

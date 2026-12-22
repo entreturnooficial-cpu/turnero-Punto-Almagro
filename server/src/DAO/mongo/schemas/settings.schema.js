@@ -25,13 +25,12 @@ export const settingsSchema = new mongoose.Schema(
     privacyText: String,
     privacyVersion: Number,
     // Facturación con ARCA (los datos del consultorio)
+    // (Ingresos Brutos e inicio de actividades se sacaron: no hacen falta para facturar.)
     billing: {
-      grossIncome: String, // Ingresos Brutos: número de inscripción o Exento
       cuit: String,
       businessName: String,
       address: String,
       pointOfSale: Number,
-      activityStart: String, // AAAA-MM-DD
     },
   },
   { timestamps: true },

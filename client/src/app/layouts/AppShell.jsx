@@ -1,6 +1,7 @@
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { Brand } from '../../shared/ui/Brand.jsx';
 import { Icon } from '../../shared/ui/Icon.jsx';
+import { ThemeSwitch } from '../../shared/ui/ThemeSwitch.jsx';
 import { AccountMenu, useSession } from '../../features/auth/index.js';
 import { useStats } from '../../features/stats/index.js';
 import { NotificationBell } from '../../features/notifications/index.js';
@@ -29,6 +30,7 @@ export function AppShell() {
       <header className="topbar">
         <div className="topbar-inner">
           <Brand />
+          <ThemeSwitch />
           {nav.length > 0 && (
             <nav className="nav" aria-label="Secciones">
               {nav.map((item) => (

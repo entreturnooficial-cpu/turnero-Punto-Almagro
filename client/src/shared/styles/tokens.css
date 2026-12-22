@@ -42,6 +42,9 @@
   --gutter-r: max(16px, env(safe-area-inset-right, 0px));
 }
 
+/* Modo oscuro: sigue al celular o la compu, salvo que se haya elegido otro con el interruptor de sol
+   y luna (data-theme en <html>). Las dos listas de abajo tienen que ser iguales: lo controla
+   tokens.test.js. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme='light']) {
     --bg: #0d1614;
@@ -50,9 +53,6 @@
     --ink: #e5efec;
     --muted: #98aba7;
     --line: #253734;
-    --field-border: #5e7a74;
-    --now-text: var(--now);
-    --busy-text: var(--muted);
     --field-border: #5e7a74;
     --now-text: var(--now);
     --busy-text: var(--muted);
@@ -88,6 +88,9 @@
   --ink: #e5efec;
   --muted: #98aba7;
   --line: #253734;
+  --field-border: #5e7a74;
+  --now-text: var(--now);
+  --busy-text: var(--muted);
   --line-strong: #34504b;
   --accent: #5cc4b2;
   --accent-strong: #8fdccf;

@@ -8,6 +8,14 @@
     <link rel="icon" href="/favicon.png" type="image/png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Punto Almagro · Alquiler de boxes</title>
+    <script>
+      // Modo claro u oscuro elegido con el interruptor de sol y luna, antes de dibujar la página
+      // (así no parpadea). La clave y los valores son los de src/shared/utils/theme.js.
+      try {
+        var tema = localStorage.getItem('onzari-tema');
+        if (tema === 'dark' || tema === 'light') document.documentElement.dataset.theme = tema;
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="shell"><div id="app"></div></div>

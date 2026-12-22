@@ -38,11 +38,9 @@ function toForm(s, boxes) {
     rescheduleDaysBefore: String(s.rescheduleDaysBefore ?? 3),
     privacyText: s.privacyText ?? '',
     billingCuit: s.billing?.cuit ?? '',
-    billingGrossIncome: s.billing?.grossIncome ?? '',
     billingName: s.billing?.businessName ?? '',
     billingAddress: s.billing?.address ?? '',
     billingPos: s.billing?.pointOfSale ? String(s.billing.pointOfSale) : '',
-    billingStart: s.billing?.activityStart ?? '',
     boxes: Object.fromEntries(boxes.map((b) => [b.id, { name: b.name, desc: b.desc ?? '' }])),
   };
 }
@@ -110,11 +108,9 @@ function toPatch(f) {
       privacyText: f.privacyText.trim(),
       billing: {
         cuit: billingCuit,
-        grossIncome: f.billingGrossIncome.trim(),
         businessName: f.billingName.trim(),
         address: f.billingAddress.trim(),
         pointOfSale: f.billingPos ? Number(f.billingPos) : null,
-        activityStart: f.billingStart,
       },
     },
   };
@@ -365,17 +361,7 @@ function SettingsForm({ settings, boxes }) {
         {field('Razón social', 'billingName', { type: 'text', maxLength: 120 })}
         {field('Punto de venta (web services)', 'billingPos', { type: 'number', min: 1 })}
         {field('Domicilio comercial', 'billingAddress', { type: 'text', maxLength: 200 })}
-        {field('Ingresos Brutos (opcional)', 'billingGrossIncome', {
-          type: 'text',
-          maxLength: 40,
-          placeholder: 'Número de inscripción, o «Exento»',
-        })}
-        {field('Inicio de actividades (opcional)', 'billingStart', { type: 'date' })}
       </div>
-      <p className="muted small">
-        Ingresos Brutos e inicio de actividades no hacen falta para facturar: si los completás, salen impresos
-        en la factura.
-      </p>
 
       <h2 className="card-title">Boxes</h2>
       <div className="grid-3">

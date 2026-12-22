@@ -525,8 +525,6 @@ describe('facturación con ARCA (simulado)', () => {
         $set: {
           'billing.businessName': 'Consultorio Prueba',
           'billing.address': 'Calle 123',
-          'billing.activityStart': '2020-01-01',
-          'billing.grossIncome': 'Exento',
         },
       },
     );
@@ -682,8 +680,6 @@ describe('facturación con ARCA (simulado)', () => {
         $set: {
           'billing.businessName': 'Consultorio Prueba',
           'billing.address': 'Calle 123',
-          'billing.activityStart': '2020-01-01',
-          'billing.grossIncome': 'Exento',
         },
       },
     );
@@ -780,8 +776,6 @@ describe('facturación con ARCA (simulado)', () => {
         $set: {
           'billing.businessName': 'Consultorio',
           'billing.address': 'Calle 123',
-          'billing.activityStart': '2020-01-01',
-          'billing.grossIncome': 'Exento',
         },
       },
     );
@@ -817,7 +811,19 @@ describe('facturación con ARCA (simulado)', () => {
     expect(arcaSim.cuantos('FECAESolicitar')).toBe(1);
   });
 
-  it('bloquea al consultorio sin razón social (Ingresos Brutos e inicio de actividades no hacen falta)', async () => {
+  it('Ingresos Brutos e inicio de actividades ya no se guardan (una pestaña vieja guarda igual)', async () => {
+    const t = await prepare();
+    const res = await t.yanina.patch('/api/settings').send({
+      billing: { businessName: 'Consultorio', grossIncome: 'Exento', activityStart: '2020-01-01' },
+    });
+    expect(res.status).toBe(200);
+    const billing = (await t.yanina.get('/api/settings')).body.settings.billing;
+    expect(billing.businessName).toBe('Consultorio');
+    expect(billing).not.toHaveProperty('grossIncome');
+    expect(billing).not.toHaveProperty('activityStart');
+  });
+
+  it('bloquea al consultorio sin razón social', async () => {
     const arcaSim = crearArcaSimulado({ puntosDeVenta: [3] });
     const t = await prepare({
       env: { ARCA_MODE: 'prueba', ARCA_TEST_CUIT: '20123456786', ARCA_TEST_POINT_OF_SALE: '3' },
@@ -829,8 +835,6 @@ describe('facturación con ARCA (simulado)', () => {
         $set: {
           'billing.businessName': '',
           'billing.address': 'Calle 123',
-          'billing.activityStart': '',
-          'billing.grossIncome': '',
         },
       },
     );
@@ -853,8 +857,6 @@ describe('facturación con ARCA (simulado)', () => {
         $set: {
           'billing.businessName': 'Consultorio',
           'billing.address': 'Calle 123',
-          'billing.activityStart': '',
-          'billing.grossIncome': '',
         },
       },
     );
