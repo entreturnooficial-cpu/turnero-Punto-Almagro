@@ -1,16 +1,17 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Modal } from '../../../shared/ui/Modal.jsx';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { FormError } from '../../../shared/ui/feedback.jsx';
-import { fmtDateShort, money } from '../../../shared/utils/format.js';
+import { addDays, fmtDateShort, money, startOfWeek, today } from '../../../shared/utils/format.js';
 import { policyLines, quote } from '../../settings/index.js';
-import { useSeries } from '../../agenda/hooks/useAgenda.js';
+import { useSlotStates } from '../../agenda/hooks/useAgenda.js';
 import { openCheckout, paymentsApi } from '../../payments/checkout.js';
 import { useBook } from '../hooks/useBooking.js';
 import { Ticket } from './Ticket.jsx';
 import { TermsDialog } from './TermsDialog.jsx';
+import { DaysPicker } from './DaysPicker.jsx';
 import { bookingApi } from '../api/booking.api.js';
 import { PrivacyDialog, authApi } from '../../auth/index.js';
 
@@ -20,6 +21,17 @@ const WEEKS = [
   [4, '4 semanas'],
   [8, '8 semanas'],
 ];
+/** Turnos que se reservan juntos, en un solo pago (el mismo tope que pone el servidor). */
+const MAX_DATES = 8;
+
+/** Máquinas y en qué días elegidos están ocupadas en ese horario (busyOn). */
+async function machinesFor(dates, start, end) {
+  const lists = await Promise.all(dates.map((date) => bookingApi.machinesAvailability({ date, start, end })));
+  return lists[0].map((m) => {
+    const busyOn = dates.filter((_, i) => !lists[i].find((x) => x.id === m.id)?.available);
+    return { ...m, available: busyOn.length === 0, busyOn };
+  });
+}
 
 function Stepper({ step }) {
   return (
@@ -62,8 +74,9 @@ function Option({ selected, onClick, title, sub, amount, icon, flag, disabled })
 }
 
 /**
- * Reserva en dos pasos: cuánto pagar (seña o total, y si se repite todas las semanas) y confirmar
- * aceptando los términos. Se paga siempre por Mercado Pago (es el único medio de pago).
+ * Reserva en dos pasos: cuánto pagar (seña o total, si se repite todas las semanas y si se suman
+ * otros días) y confirmar aceptando los términos. Todos los días van en un solo pago, siempre por
+ * Mercado Pago (es el único medio de pago).
  * slot = { box, boxStyle, date, start, end }.
  */
 export function BookingDialog({ slot, settings, onClose }) {
@@ -73,6 +86,9 @@ export function BookingDialog({ slot, settings, onClose }) {
 
   const [step, setStep] = useState(1); // 1, 2 o 'redirect'
   const [weeks, setWeeks] = useState(1);
+  const [pickDays, setPickDays] = useState(false); // se abrió "Agregar días"
+  const [weekStart, setWeekStart] = useState(() => startOfWeek(slot.date)); // la semana que se mira
+  const [extra, setExtra] = useState([]); // días sumados a mano
   const [payType, setPayType] = useState(null);
   const [terms, setTerms] = useState(false);
   const [showTerms, setShowTerms] = useState(false);
@@ -84,16 +100,38 @@ export function BookingDialog({ slot, settings, onClose }) {
   const [askPrivacy, setAskPrivacy] = useState(false);
 
   const { box, boxStyle, date, start, end } = slot;
-  const series = useSeries({ boxId: box.id, date, start, end, weeks });
-  const dates = weeks <= 1 ? [date] : series.data?.filter((x) => x.ok).map((x) => x.date);
+  // El mismo horario en las semanas que se repite, en los días sumados y en la semana que se mira.
+  const weekly = Array.from({ length: weeks }, (_, i) => addDays(date, i * 7));
+  const span = [...weekly, ...extra, ...(pickDays ? [weekStart, addDays(weekStart, 6)] : [])].sort();
+  const slots = useSlotStates({
+    boxId: box.id,
+    start,
+    end,
+    from: span[0],
+    to: span.at(-1),
+    enabled: weeks > 1 || pickDays,
+  });
+  const states = slots.data ?? {};
+  // El día elegido en la agenda siempre va; las otras semanas y los días sumados, si siguen libres.
+  const later = [...weekly.slice(1), ...extra];
+  const dates = later.some((d) => states[d] === undefined)
+    ? undefined
+    : [...new Set([date, ...later.filter((d) => states[d] === 'libre')])].sort();
   const n = dates?.length ?? 0;
-  // Máquinas que se pueden sumar (y si están libres en ese horario).
+  const tooMany = n > MAX_DATES;
+  const weeklyKnown = weekly.slice(1).every((d) => states[d] !== undefined);
+  const weeklyOk = weekly.filter((d, i) => i === 0 || states[d] === 'libre').length;
+  // Último lunes que se puede mirar: la semana del último día que se puede reservar (como el servidor).
+  const lastWeek = addDays(startOfWeek(today()), (settings.bookingWeeksAhead ?? 8) * 7);
+  // Máquinas que se pueden sumar (y si están libres en ese horario todos los días elegidos).
+  const machineDates = dates ?? [date];
   const machinesQuery = useQuery({
-    queryKey: ['machines-availability', date, start, end],
-    queryFn: () => bookingApi.machinesAvailability({ date, start, end }),
+    queryKey: ['machines-availability', machineDates.join(','), start, end],
+    queryFn: () => machinesFor(machineDates, start, end),
+    placeholderData: keepPreviousData,
   });
   const machines = machinesQuery.data ?? [];
-  const chosen = machines.filter((m) => machineIds.includes(m.id));
+  const chosen = machines.filter((m) => m.available && machineIds.includes(m.id));
   // El precio por hora de quien reserva (su categoría) viene en el precio del turno de la agenda.
   const pricePerHour = slot.price ? slot.price / ((end - start) / 60) : settings.pricePerHour;
   const q = quote(settings, start, end, { pricePerHour, machines: chosen });
@@ -117,7 +155,8 @@ export function BookingDialog({ slot, settings, onClose }) {
           acceptTerms: true,
           termsVersion: settings.termsVersion,
           service: service.trim() || undefined,
-          machineIds: machineIds.length ? machineIds : undefined,
+          // Solo las que están libres todos los días elegidos (las otras quedan sin marcar).
+          machineIds: chosen.length ? chosen.map((m) => m.id) : undefined,
         });
         setCreated(res.reservations);
         if (!res.checkout)
@@ -190,33 +229,63 @@ export function BookingDialog({ slot, settings, onClose }) {
                   </button>
                 ))}
               </div>
-              {weeks > 1 && series.isPending && (
+              {weeks > 1 && !weeklyKnown && !slots.error && (
                 <p className="small muted">Buscando si está libre esas semanas…</p>
               )}
-              {weeks > 1 && series.error && <FormError>{series.error.message}</FormError>}
-              {weeks > 1 && series.data && (
+              {weeks > 1 && weeklyKnown && (
                 <>
                   <div className="series">
-                    {series.data.map((x) => (
-                      <span
-                        key={x.date}
-                        className={x.ok ? 'ok' : 'no'}
-                        title={x.ok ? 'Disponible' : 'Ocupado'}
-                      >
-                        {x.ok ? <Icon name="check" size={13} /> : '×'}
-                        {fmtDateShort(x.date)}
-                        <span className="sr-only">{x.ok ? ' disponible' : ' ocupado'}</span>
-                      </span>
-                    ))}
+                    {weekly.map((d, i) => {
+                      const ok = i === 0 || states[d] === 'libre';
+                      return (
+                        <span key={d} className={ok ? 'ok' : 'no'} title={ok ? 'Disponible' : 'Ocupado'}>
+                          {ok ? <Icon name="check" size={13} /> : '×'}
+                          {fmtDateShort(d)}
+                          <span className="sr-only">{ok ? ' disponible' : ' ocupado'}</span>
+                        </span>
+                      );
+                    })}
                   </div>
-                  {series.data.some((x) => !x.ok) && (
+                  {weeklyOk < weeks && (
                     <p className="small muted">
-                      Las fechas ocupadas se saltean. Se reservan {n} de {weeks}.
+                      Las fechas ocupadas se saltean. Se reservan {weeklyOk} de {weeks}.
                     </p>
                   )}
                 </>
               )}
             </div>
+            {pickDays ? (
+              <DaysPicker
+                boxName={box.name}
+                start={start}
+                end={end}
+                weekStart={weekStart}
+                lastWeek={lastWeek}
+                onWeek={setWeekStart}
+                base={date}
+                included={weekly}
+                extra={extra}
+                states={states}
+                count={n}
+                max={MAX_DATES}
+                onToggle={(d) => setExtra((xs) => (xs.includes(d) ? xs.filter((x) => x !== d) : [...xs, d]))}
+              />
+            ) : (
+              <button type="button" className="add-days" onClick={() => setPickDays(true)}>
+                <Icon name="plus" size={18} />
+                <span>
+                  <strong>Agregar días</strong>
+                  <small>El mismo box y horario otro día, todo en un solo pago</small>
+                </span>
+              </button>
+            )}
+            {(weeks > 1 || pickDays) && slots.error && <FormError>{slots.error.message}</FormError>}
+            {tooMany && (
+              <p className="small warn-text" role="status">
+                Son {n} turnos y se pueden reservar hasta {MAX_DATES} juntos: sacá algún día o elegí menos
+                semanas.
+              </p>
+            )}
             <div className="field">
               <label htmlFor="bk-service">¿Qué vas a hacer? (opcional)</label>
               <input
@@ -235,7 +304,7 @@ export function BookingDialog({ slot, settings, onClose }) {
                   <label key={m.id} className={`machine-opt${m.available ? '' : ' busy'}`}>
                     <input
                       type="checkbox"
-                      checked={machineIds.includes(m.id)}
+                      checked={m.available && machineIds.includes(m.id)}
                       disabled={!m.available || Boolean(created)}
                       onChange={(e) =>
                         setMachineIds((ids) =>
@@ -247,7 +316,11 @@ export function BookingDialog({ slot, settings, onClose }) {
                     <span>
                       <strong>{m.name}</strong>
                       <small>
-                        {m.available ? `${money(m.pricePerHour)} la hora` : 'Ocupada en ese horario'}
+                        {m.available
+                          ? `${money(m.pricePerHour)} la hora`
+                          : machineDates.length > 1 && m.busyOn?.length
+                            ? `Ocupada el ${fmtDateShort(m.busyOn[0]).toLowerCase()}${m.busyOn.length > 1 ? ' y otros días' : ''} en ese horario`
+                            : 'Ocupada en ese horario'}
                       </small>
                     </span>
                   </label>
@@ -262,7 +335,7 @@ export function BookingDialog({ slot, settings, onClose }) {
                   setPayType('total');
                   setStep(2);
                 }}
-                disabled={!n}
+                disabled={!n || tooMany}
                 title="Todo ahora"
                 amount={money(q.total * n)}
                 sub={many ? `${n} turnos abonados` : 'Ya queda todo abonado'}
@@ -274,7 +347,7 @@ export function BookingDialog({ slot, settings, onClose }) {
                   setPayType('sena');
                   setStep(2);
                 }}
-                disabled={!n}
+                disabled={!n || tooMany}
                 title={`Seña del ${settings.depositPct}%`}
                 amount={money(q.deposit * n)}
                 sub={`El resto (${money((q.total - q.deposit) * n)}) ${many ? 'antes de cada turno' : 'antes del turno'}`}

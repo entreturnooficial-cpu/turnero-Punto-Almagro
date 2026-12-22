@@ -82,7 +82,7 @@ class ReservationMongoDao {
     return Reservation.find(filter).populate(BOX).populate(TENANT).sort({ date: 1, start: 1 }).limit(limit);
   }
 
-  /** Las reservas de una serie semanal en un estado (con box y tenant). */
+  /** Las reservas que se hicieron juntas (semanas o días sumados) en un estado (con box y tenant). */
   findGroup(groupId, status) {
     return Reservation.find({ groupId, status }).populate(BOX).populate(TENANT).sort({ date: 1 });
   }

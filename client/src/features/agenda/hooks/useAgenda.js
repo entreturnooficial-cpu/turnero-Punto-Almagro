@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { agendaApi } from '../api/agenda.api.js';
-import { addDays } from '../../../shared/utils/format.js';
+import { addDays, daysBetween } from '../../../shared/utils/format.js';
 
 export const AGENDA_KEY = ['agenda'];
 
@@ -15,23 +15,39 @@ export function useWeekAgenda(weekStart) {
 }
 
 /**
- * Si el mismo horario está libre en las próximas semanas (reserva fija semanal).
- * Devuelve [{ date, ok }] con una fecha por semana.
+ * Cómo está un horario (box, desde, hasta) en un día de la agenda, para quien reserva:
+ * 'libre' (se puede reservar), 'ocupado' (es de otra persona o está bloqueado), 'tuyo' (ya lo
+ * reservaste) o 'no' (cerrado, ya pasó, ese día no hay ese horario o todavía no se puede reservar
+ * tan adelante). Sin datos del día devuelve undefined.
  */
-export function useSeries({ boxId, date, start, end, weeks }) {
-  const dates = Array.from({ length: weeks }, (_, i) => addDays(date, i * 7));
+export function slotState(day, boxId, start, end) {
+  if (!day) return undefined;
+  const items = day.boxes[boxId] ?? [];
+  const it = items.find((x) => x.start === start && x.end === end);
+  if (it?.kind === 'libre') return it.past || it.locked ? 'no' : 'libre';
+  // Si ese día no está ese horario justo, un bloque tomado que se le cruza (por ejemplo, ocupado
+  // de 8 a 14) quiere decir que está ocupado.
+  const taken =
+    it ?? items.find((x) => x.kind !== 'libre' && x.kind !== 'hueco' && x.start < end && x.end > start);
+  if (!taken) return 'no';
+  return taken.kind === 'reserva' && taken.mine ? 'tuyo' : 'ocupado';
+}
+
+/**
+ * El mismo horario (box, desde, hasta) en todos los días de from a to: { [fecha]: estado } (ver
+ * slotState). Sirve para fijar el turno varias semanas y para sumar otros días a la reserva.
+ */
+export function useSlotStates({ boxId, start, end, from, to, enabled = true }) {
   return useQuery({
-    queryKey: [...AGENDA_KEY, 'series', boxId, date, start, end, weeks],
+    queryKey: [...AGENDA_KEY, 'slots', boxId, start, end, from, to],
     queryFn: async () => {
+      const dates = Array.from({ length: daysBetween(from, to) + 1 }, (_, i) => addDays(from, i));
       const byDate = await agendaApi.days(dates);
-      return dates.map((d) => ({
-        date: d,
-        ok: (byDate[d]?.boxes[boxId] ?? []).some(
-          (it) => it.kind === 'libre' && !it.past && it.start === start && it.end === end,
-        ),
-      }));
+      return Object.fromEntries(dates.map((d) => [d, slotState(byDate[d], boxId, start, end)]));
     },
-    enabled: weeks > 1,
+    // Al ampliar el rango (otra semana, otro día) sigue mostrando lo que ya sabía mientras busca.
+    placeholderData: keepPreviousData,
+    enabled,
   });
 }
 

@@ -15,11 +15,13 @@ import { gcalUrl, isActive, payLabel, statusKey } from '../utils/reservations.js
 /**
  * Una reserva en Mis reservas: fecha, box, estado, cuánto se pagó y lo que se puede hacer
  * (pagar por Mercado Pago lo pendiente o el saldo, cambiar de día, agendarla en Google Calendar, cancelar).
+ * groupLabel: si se reservó junto con otras ("Semanal" o "Varios días").
  */
 export function ReservationCard({
   r,
   style,
   now,
+  groupLabel,
   onCancel,
   onPayBalance,
   onPay,
@@ -87,7 +89,7 @@ export function ReservationCard({
         <div className="res-top">
           {future && active && relDays(r.date) && <span className="when">{relDays(r.date)}</span>}
           <StatusBadge status={statusKey(r, now)} />
-          {r.groupId && <span className="badge muted">Semanal</span>}
+          {groupLabel && <span className="badge muted">{groupLabel}</span>}
         </div>
         <h3>
           <i className="box-dot" />

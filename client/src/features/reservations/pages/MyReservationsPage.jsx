@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { EmptyState, ErrorState, PageLoader } from '../../../shared/ui/feedback.jsx';
 import { useNow } from '../../../shared/hooks/useNow.js';
+import { weekday } from '../../../shared/utils/format.js';
 import { useBoxes, boxStyle } from '../../boxes/index.js';
 import { useSettings, quote } from '../../settings/index.js';
 import { useMyReservations } from '../hooks/useMyReservations.js';
@@ -27,7 +28,17 @@ export function MyReservationsPage() {
   const list = query.data ?? [];
   const { upcoming, rest } = splitReservations(list, now);
 
-  /** Lo que falta pagar de una reserva retenida (y de las otras semanas que se reservaron con ella). */
+  /**
+   * Las que se reservaron juntas: "Semanal" si caen todas el mismo día de la semana (fijo todas las
+   * semanas) y "Varios días" si se sumaron días distintos.
+   */
+  const groupLabel = (r) => {
+    if (!r.groupId) return null;
+    const dates = list.filter((x) => x.groupId === r.groupId).map((x) => x.date);
+    return dates.every((d) => weekday(d) === weekday(dates[0])) ? 'Semanal' : 'Varios días';
+  };
+
+  /** Lo que falta pagar de una reserva retenida (y de los otros días que se reservaron con ella). */
   const dueFor = (r) => {
     if (!settings) return 0;
     const q = quote(settings, r.start, r.end, {
@@ -47,6 +58,7 @@ export function MyReservationsPage() {
       key={r.id}
       r={r}
       now={now}
+      groupLabel={groupLabel(r)}
       style={boxStyle(boxes, r.box?.id)}
       onCancel={setCancelling}
       onReschedule={setMoving}

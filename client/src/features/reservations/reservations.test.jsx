@@ -45,6 +45,29 @@ describe('mis reservas', () => {
     );
   });
 
+  it('marca las reservadas juntas: «Semanal» o «Varios días»', async () => {
+    const group = (id, date, groupId) => reservation({ id, date, groupId, box: { id: 'b1', name: 'Box 1' } });
+    mockApi(
+      tenantApi({
+        'GET /bookings/mine': () => [
+          200,
+          {
+            reservations: [
+              group('a1', '2026-11-26', 'g1'),
+              group('a2', '2026-11-27', 'g1'),
+              group('b1', '2026-12-02', 'g2'),
+              group('b2', '2026-12-09', 'g2'),
+            ],
+          },
+        ],
+      }),
+    );
+    renderApp('/mis-reservas');
+    expect(await screen.findByText('Tenés 4 turnos próximos.')).toBeInTheDocument();
+    expect(screen.getAllByText('Varios días')).toHaveLength(2);
+    expect(screen.getAllByText('Semanal')).toHaveLength(2);
+  });
+
   it('cancela viendo antes cuánto le devuelven', async () => {
     const fetch = mockApi(
       tenantApi({

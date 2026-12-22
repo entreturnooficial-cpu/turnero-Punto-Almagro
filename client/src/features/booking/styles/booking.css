@@ -332,6 +332,167 @@
   white-space: nowrap;
 }
 
+/* "Agregar días": el botón y la semana para sumar otros días con el mismo box y horario. */
+.add-days {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1.5px dashed var(--line);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    transform 0.12s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.add-days > svg {
+  flex: none;
+  color: var(--accent);
+}
+.add-days > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.add-days strong {
+  font-size: 0.92rem;
+}
+.add-days small {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.add-days:active {
+  transform: scale(0.98);
+}
+.more-days {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.more-days-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 10px;
+}
+.more-days > p {
+  margin: 0;
+}
+.week-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.week-nav strong {
+  font-size: 0.9rem;
+  text-align: center;
+}
+.week-nav .icon-btn {
+  width: 34px;
+  height: 34px;
+}
+.pick-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.pick-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 2px 7px;
+  border-radius: 12px;
+  border: 1.5px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease,
+    transform 0.12s cubic-bezier(0.23, 1, 0.32, 1);
+}
+.pick-day .dow {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.pick-day .dnum {
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.pick-day:not(:disabled):active {
+  transform: scale(0.94);
+}
+.pick-day:disabled {
+  cursor: default;
+}
+.pick-day.base,
+.pick-day.serie,
+.pick-day.on {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.pick-day.base .dow,
+.pick-day.serie .dow,
+.pick-day.on .dow {
+  color: var(--accent-ink);
+}
+.pick-day.ocupado,
+.pick-day.tuyo,
+.pick-day.gone {
+  background: var(--busy);
+  border-color: transparent;
+}
+.pick-day.ocupado .dnum,
+.pick-day.gone .dnum {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+.pick-day.tuyo .dnum {
+  color: var(--muted);
+}
+.pick-day.gone {
+  border: 1.5px dashed var(--accent);
+}
+.pick-day.no,
+.pick-day.tope,
+.pick-day.cargando {
+  opacity: 0.45;
+}
+@media (hover: hover) and (pointer: fine) {
+  .add-days:hover,
+  .pick-day.libre:hover {
+    border-color: var(--accent);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .add-days,
+  .pick-day {
+    transition: none;
+  }
+}
+
 @container app (max-width: 720px) {
   .bk-modal {
     width: 100%;

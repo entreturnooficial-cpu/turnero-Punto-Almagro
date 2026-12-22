@@ -88,7 +88,7 @@ export function createBookingsService({ settingsService, availabilityService, no
       if (owing.length)
         throw conflict('Tenés un turno sin terminar de pagar. Pagalo en Mis reservas para reservar otro.');
       if (payType === 'sena' && count > 1) {
-        throw conflict('Con seña se reserva un turno por vez. Para fijarlo varias semanas, pagalo completo.');
+        throw conflict('Con seña se reserva un turno por vez. Para reservar varios juntos, pagá el total.');
       }
       return;
     }
@@ -104,9 +104,10 @@ export function createBookingsService({ settingsService, availabilityService, no
   }
 
   /**
-   * Reserva de una profesional: uno o varios días (reserva fija semanal) del mismo box y horario.
-   * El precio sale del servidor (categoría + máquinas). El turno queda retenido payWindowMin minutos
-   * hasta que se pague por Mercado Pago.
+   * Reserva de una profesional: uno o varios días del mismo box y horario (la reserva fija semanal,
+   * días sueltos sumados con "Agregar días", o las dos cosas), en un solo pago. El precio sale del
+   * servidor (categoría + máquinas). El turno queda retenido payWindowMin minutos hasta que se pague
+   * por Mercado Pago.
    */
   async function book(
     tenant,

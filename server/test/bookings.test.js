@@ -109,6 +109,18 @@ describe('reservas', () => {
     expect([...groups][0]).toBeTruthy();
   });
 
+  it('días sueltos («Agregar días»): lunes y martes del mismo box y horario en un solo pago', async () => {
+    const res = await laura
+      .post('/api/bookings')
+      .send(body({ dates: ['2026-11-30', '2026-12-01'], start: H(12), end: H(16) }));
+    expect(res.status).toBe(201);
+    expect(res.body.reservations.map((r) => r.date)).toEqual(['2026-11-30', '2026-12-01']);
+    expect(res.body.amountDue).toBe(80000);
+    expect(new Set(res.body.reservations.map((r) => r.groupId)).size).toBe(1);
+    // Un solo cobro por los dos días.
+    expect(res.body.checkout.amount).toBe(80000);
+  });
+
   it('si una fecha de la serie está ocupada no crea ninguna', async () => {
     const res = await laura
       .post('/api/bookings')

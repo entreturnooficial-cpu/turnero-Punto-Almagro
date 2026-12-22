@@ -17,7 +17,7 @@ export const CANCELLABLE_STATUS = ['pendiente_pago', 'confirmada'];
 export const HOLD_MINUTES = 15;
 /** Máximo de turnos retenidos sin pagar por persona: evita que alguien bloquee la agenda. */
 export const MAX_UNPAID_HOLDS = 8;
-/** Fechas que se pueden reservar juntas (reserva fija semanal). */
+/** Fechas que se pueden reservar juntas, en un solo pago (semanas y días sumados). */
 export const MAX_WEEKS = 8;
 /** Días que se pueden pedir de agenda de una vez. */
 export const MAX_AGENDA_DAYS = 42;

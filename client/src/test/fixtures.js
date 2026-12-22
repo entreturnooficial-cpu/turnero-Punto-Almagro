@@ -137,7 +137,7 @@ export const tenantApi = (over = {}) => ({
   'GET /catalog/machines': () => [200, { machines }],
   'GET /catalog/machines/availability': () => [
     200,
-    { machines: machines.map((m) => ({ ...m, free: true })) },
+    { machines: machines.map((m) => ({ ...m, available: true })) },
   ],
   ...over,
 });

@@ -7,7 +7,7 @@ const { ObjectId } = mongoose.Schema.Types;
 /**
  * Un intento de cobro por Mercado Pago (o simulado). Su _id viaja como external_reference:
  * cuando MP avisa un pago, se sabe qué reservas cubre y no se aplica dos veces.
- *  - kind 'reserva': seña o total de una o varias reservas (reserva semanal).
+ *  - kind 'reserva': seña o total de una o varias reservas (semanas o días sumados, en un solo pago).
  *  - kind 'saldo': lo que falta de una reserva confirmada.
  */
 export const checkoutSchema = new mongoose.Schema(

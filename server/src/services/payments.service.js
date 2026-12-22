@@ -29,7 +29,7 @@ export function createPaymentsService({
   const amountFor = (settings, r) =>
     r.payType === 'total' ? r.total : (r.deposit ?? quote(settings, r.start, r.end).deposit);
 
-  /** La reserva y las de su misma serie semanal que siguen en el mismo estado. */
+  /** La reserva y las que se hicieron con ella (semanas o días sumados) que siguen en el mismo estado. */
   async function withGroup(r, status) {
     if (!r.groupId) return [r];
     return reservationDao.findGroup(r.groupId, status);
