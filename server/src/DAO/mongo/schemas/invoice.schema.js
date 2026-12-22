@@ -11,7 +11,9 @@ const { ObjectId } = mongoose.Schema.Types;
  */
 export const invoiceSchema = new mongoose.Schema(
   {
-    period: { type: String, required: true }, // AAAA-MM
+    period: { type: String, required: true },
+    from: String,
+    to: String,
     tenant: { type: ObjectId, ref: 'User', required: true },
     env: { type: String, enum: ['prueba', 'real'], required: true },
     status: {

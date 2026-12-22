@@ -269,7 +269,11 @@ class ReservationMongoDao {
 
   /** Reservas confirmadas de un mes (para facturar). */
   findConfirmedInMonth(ym) {
-    return Reservation.find({ status: 'confirmada', date: { $gte: ym + '-01', $lte: ym + '-31' } })
+    return this.findConfirmedInRange(ym + '-01', ym + '-31');
+  }
+
+  findConfirmedInRange(from, to) {
+    return Reservation.find({ status: 'confirmada', date: { $gte: from, $lte: to } })
       .populate('tenant', 'name email cuit ivaCondition address')
       .populate('box', 'name')
       .sort({ date: 1, start: 1 });

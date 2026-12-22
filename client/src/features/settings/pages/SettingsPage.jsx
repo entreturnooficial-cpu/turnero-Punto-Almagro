@@ -297,7 +297,7 @@ function SettingsForm({ settings, boxes }) {
 
       <h2 className="card-title">Facturación (ARCA)</h2>
       <p className="muted small">
-        Con estos datos se emite una Factura C por mes a cada profesional desde{' '}
+        Con estos datos se emite una Factura C a cada profesional por las fechas que elijas desde{' '}
         <Link to="/admin/facturacion">Facturación</Link>. El punto de venta tiene que ser uno habilitado para
         web services.
       </p>

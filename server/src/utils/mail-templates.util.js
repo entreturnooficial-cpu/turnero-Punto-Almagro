@@ -192,10 +192,10 @@ Si no fuiste vos, ignorá este mensaje.`,
 /* ---------- Facturas ---------- */
 
 export const facturaEmitida = (t, inv) => [
-  `Factura del alquiler de ${inv.periodLabel}`,
+  `Factura del alquiler ${inv.periodLabel.startsWith('del ') ? '' : 'de '}${inv.periodLabel}`,
   `Hola ${t.name}:
 
-Se emitió la factura C N.º ${String(inv.pointOfSale).padStart(5, '0')}-${String(inv.number).padStart(8, '0')} por ${money(inv.amount)}, del alquiler de boxes de ${inv.periodLabel}.
+Se emitió la factura C N.º ${String(inv.pointOfSale).padStart(5, '0')}-${String(inv.number).padStart(8, '0')} por ${money(inv.amount)}, del alquiler de boxes ${inv.periodLabel.startsWith('del ') ? '' : 'de '}${inv.periodLabel}.
 CAE: ${inv.cae} (vence el ${inv.caeDue}).`,
 ];
 

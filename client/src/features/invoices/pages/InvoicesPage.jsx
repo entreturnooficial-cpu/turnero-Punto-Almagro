@@ -6,20 +6,57 @@ import { Icon } from '../../../shared/ui/Icon.jsx';
 import { ErrorState, PageLoader } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
+import { useRefreshAll } from '../../../shared/hooks/useRefreshAll.js';
 import { MONTHS, hoursLabel, money, today } from '../../../shared/utils/format.js';
 import { downloadInvoicePdf, invoicesApi } from '../api/invoices.api.js';
 
-/** El mes anterior (lo que normalmente se factura). */
 function lastMonth() {
   const [y, m] = today().split('-').map(Number);
-  return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+  const month = m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+  return {
+    from: `${month}-01`,
+    to: `${month}-${String(new Date(Date.UTC(y, m - 1, 0)).getUTCDate()).padStart(2, '0')}`,
+  };
 }
-const monthLabel = (period) => {
-  const [y, m] = period.split('-').map(Number);
-  return `${MONTHS[m - 1].toLowerCase()} de ${y}`;
+const rangeLabel = (from, to, file = false) => {
+  const [y, m] = from.split('-').map(Number);
+  const end = `${from.slice(0, 7)}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
+  if (from.endsWith('-01') && to === end) return `${MONTHS[m - 1].toLowerCase()} de ${y}`;
+  const date = (s) =>
+    s
+      .split('-')
+      .reverse()
+      .join(file ? '-' : '/');
+  return `del ${date(from)} al ${date(to)}`;
 };
-/** "Factura - Laura Gómez - noviembre de 2026.pdf": la profesional y el mes, igual que lo nombra el servidor. */
-const invoiceFileName = (name, period) => `Factura - ${name} - ${monthLabel(period)}.pdf`;
+const invoiceFileName = (name, from, to) => `Factura - ${name} - ${rangeLabel(from, to, true)}.pdf`;
+/** Desde y hasta de una factura; si no vinieran, salen de su clave («2026-09» es del 1 al último día). */
+const invoiceDates = (inv) => {
+  if (inv.from && inv.to) return inv;
+  if (inv.period.includes('..')) {
+    const [from, to] = inv.period.split('..');
+    return { from, to };
+  }
+  const [y, m] = inv.period.split('-').map(Number);
+  const last = String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0');
+  return { from: `${inv.period}-01`, to: `${inv.period}-${last}` };
+};
+
+/** Lo mismo que controla el servidor, para avisarlo al lado de las fechas sin consultarle. */
+function rangeProblem(from, to) {
+  if (!from || !to) return 'Elegí las dos fechas.';
+  if (from > to) return '"Desde" tiene que ser anterior o igual a "hasta".';
+  if (to > today()) return 'La fecha "hasta" no puede ser posterior a hoy.';
+  if ((Date.parse(to) - Date.parse(from)) / 86400000 + 1 > 366) return 'Elegí como mucho un año.';
+  return null;
+}
+
+/** Al lado de un turno que ya está en una factura, según cómo está esa factura. */
+const INVOICED = {
+  emitida: 'ya facturado',
+  incierta: 'en una factura en duda',
+  revisar: 'en una factura para revisar',
+};
 
 const timeLabel = (minutes) =>
   `${Math.floor(minutes / 60)}${minutes % 60 ? `:${String(minutes % 60).padStart(2, '0')}` : ''}`;
@@ -43,7 +80,8 @@ const STATUS = {
 };
 
 function InvoiceState({ row }) {
-  if (!row.invoice) return <span className="badge muted">Sin emitir</span>;
+  // Sin factura de estas fechas: «Sin emitir» solo si queda algo por facturar (si no, ya dice «Todo facturado»).
+  if (!row.invoice) return row.reservations?.length ? <span className="badge muted">Sin emitir</span> : null;
   const [text, tone] = STATUS[row.invoice.status] ?? [row.invoice.status, 'muted'];
   return (
     <span className="invoice-result">
@@ -94,23 +132,33 @@ function lockReason(row, mode, emitterMissing) {
 export function InvoicesPage() {
   useTitle('Facturación');
   const toast = useToast();
-  const [period, setPeriod] = useState(lastMonth);
+  const [dates, setDates] = useState(lastMonth);
+  const { from, to } = dates;
+  const problem = rangeProblem(from, to);
+  const valid = !problem;
   const [editingTenant, setEditingTenant] = useState(null);
-  const q = useQuery({ queryKey: ['invoices', period], queryFn: () => invoicesApi.overview(period) });
-  const downloadMonth = (value) =>
-    downloadInvoicePdf('/invoices/pdf', `Facturas ${monthLabel(value)}.pdf`, { period: value });
+  const refresh = useRefreshAll();
+  const q = useQuery({
+    queryKey: ['invoices', from, to],
+    queryFn: () => invoicesApi.overview(from, to),
+    enabled: valid,
+  });
+  const downloadMonth = () =>
+    downloadInvoicePdf('/invoices/pdf', `Facturas ${rangeLabel(from, to, true)}.pdf`, { from, to });
   const download = (action) =>
     action.catch((err) => toast(`No se pudo descargar el PDF: ${err.message}`, { kind: 'error' }));
   const run = useMutation({
-    mutationFn: ({ period: selectedPeriod, tenant }) => invoicesApi.run({ period: selectedPeriod, tenant }),
+    mutationFn: ({ from, to, tenant }) => invoicesApi.run({ from, to, tenant }),
     onSuccess: (r, value) => {
-      q.refetch();
       toast(runMessage(r), { kind: r.error ? 'error' : 'ok' });
       const issued = r.emitidas.find((item) => item.tenantId === value.tenant);
       if (issued)
-        download(downloadInvoicePdf(`/invoices/${issued.id}/pdf`, invoiceFileName(value.name, value.period)));
+        download(
+          downloadInvoicePdf(`/invoices/${issued.id}/pdf`, invoiceFileName(value.name, value.from, value.to)),
+        );
     },
     onError: (err) => toast(err.message, { kind: 'error' }),
+    onSettled: () => refresh(),
   });
   const test = useMutation({
     mutationFn: invoicesApi.test,
@@ -127,10 +175,10 @@ export function InvoicesPage() {
   });
 
   const data = q.data;
-  const mode = data?.mode ?? 'apagado';
-  const [modeText, modeTone] = MODE[mode] ?? MODE.apagado;
+  const mode = data?.mode;
+  const [modeText, modeTone] = mode ? (MODE[mode] ?? MODE.apagado) : [];
   const rows = data?.rows ?? [];
-  const total = rows.reduce((s, r) => s + r.amount, 0);
+  const total = rows.reduce((s, r) => s + (r.allAmount ?? r.amount), 0);
 
   return (
     <>
@@ -138,8 +186,8 @@ export function InvoicesPage() {
         <div>
           <h1>Facturación</h1>
           <p className="muted">
-            Una Factura C por profesional y por mes.{' '}
-            <span className={`invoice-mode ${modeTone}`}>{modeText}</span>
+            Una Factura C por profesional con lo que usó entre las fechas que elijas.{' '}
+            {mode && <span className={`invoice-mode ${modeTone}`}>{modeText}</span>}
           </p>
         </div>
         <div className="head-actions">
@@ -161,15 +209,18 @@ export function InvoicesPage() {
 
       <section className="panel stack">
         <div className="invoice-month">
-          <label className="field">
-            <span>Mes</span>
-            <input
-              type="month"
-              value={period}
-              max={today().slice(0, 7)}
-              onChange={(e) => e.target.value && setPeriod(e.target.value)}
-            />
-          </label>
+          {['from', 'to'].map((field) => (
+            <label className="field" key={field}>
+              <span>{field === 'from' ? 'Desde' : 'Hasta'}</span>
+              <input
+                type="date"
+                value={dates[field]}
+                max={today()}
+                onChange={(e) => setDates({ ...dates, [field]: e.target.value })}
+              />
+            </label>
+          ))}
+          {problem && <span className="warn-text">{problem}</span>}
         </div>
         {mode === 'apagado' && (
           <p className="small muted">
@@ -184,14 +235,15 @@ export function InvoicesPage() {
             <Link to="/admin/ajustes">Ajustes → Facturación</Link>.
           </p>
         )}
-        {q.isPending && <PageLoader />}
-        {q.error && <ErrorState error={q.error} onRetry={q.refetch} />}
-        {rows.some((r) => r.invoice?.status === 'emitida') && (
-          <button type="button" className="btn btn-ghost" onClick={() => download(downloadMonth(period))}>
+        {valid && q.isPending && <PageLoader />}
+        {valid && q.error && <ErrorState error={q.error} onRetry={q.refetch} />}
+        {(data?.hasIssued || rows.some((r) => r.invoice?.status === 'emitida' || r.billed?.length)) && (
+          <button type="button" className="btn btn-ghost" onClick={() => download(downloadMonth())}>
             Descargar todas (PDF)
           </button>
         )}
-        {data &&
+        {valid &&
+          data &&
           (rows.length ? (
             <div className="table-wrap">
               <table>
@@ -212,14 +264,16 @@ export function InvoicesPage() {
                           <strong>{r.tenant.name}</strong>
                           <details>
                             <summary>
-                              {(r.items ?? []).length} turnos · {hoursLabel(Math.round(r.hours * 60))}
+                              {(r.allItems ?? r.items ?? []).length} turnos ·{' '}
+                              {hoursLabel(Math.round((r.allHours ?? r.hours) * 60))}
                             </summary>
                             <ul>
-                              {(r.items ?? []).map((item, index) => (
+                              {(r.allItems ?? r.items ?? []).map((item, index) => (
                                 <li key={index}>
                                   {itemDate(item.date)} · {item.space} · {timeLabel(item.start)} a{' '}
                                   {timeLabel(item.end)} · {money(item.amount)}
                                   {item.machines?.length ? ` · con ${item.machines.join(', ')}` : ''}
+                                  {item.invoiced ? ` · ${INVOICED[item.invoiced]}` : ''}
                                 </li>
                               ))}
                             </ul>
@@ -228,25 +282,85 @@ export function InvoicesPage() {
                             {r.tenant.cuit ? `CUIT ${r.tenant.cuit}` : 'Sin CUIT'}
                           </div>
                         </td>
-                        <td>{hoursLabel(Math.round(r.hours * 60))}</td>
-                        <td>{money(r.amount)}</td>
+                        <td>{hoursLabel(Math.round((r.allHours ?? r.hours) * 60))}</td>
+                        <td>
+                          {money(r.allAmount ?? r.amount)}
+                          {r.amount > 0 && r.amount !== (r.allAmount ?? r.amount) && (
+                            <div className="small muted">Falta facturar {money(r.amount)}</div>
+                          )}
+                        </td>
                         <td>
                           <InvoiceState row={r} />
-                          {r.invoice?.status !== 'emitida' && (
+                          {r.invoice?.status === 'emitida' && (
                             <button
                               type="button"
-                              className="btn btn-primary"
-                              disabled={Boolean(lock) || run.isPending}
-                              title={lock ?? undefined}
-                              onClick={() => run.mutate({ period, tenant: r.tenant.id, name: r.tenant.name })}
+                              className="btn btn-ghost"
+                              onClick={() =>
+                                download(
+                                  downloadInvoicePdf(
+                                    `/invoices/${r.invoice.id}/pdf`,
+                                    invoiceFileName(
+                                      r.tenant.name,
+                                      invoiceDates(r.invoice).from,
+                                      invoiceDates(r.invoice).to,
+                                    ),
+                                  ),
+                                )
+                              }
                             >
-                              {run.isPending && run.variables?.tenant === r.tenant.id && (
-                                <span className="spinner" aria-hidden="true" />
-                              )}
-                              {lock && <Icon name="lock" size={16} />}
-                              Facturar
+                              PDF
                             </button>
                           )}
+                          {!r.reservations?.length && (!r.invoice || r.invoice.status === 'emitida') && (
+                            <div>Todo facturado</div>
+                          )}
+                          {r.billed?.map((bill) => (
+                            <div key={bill.id} className="small invoice-billed">
+                              {r.invoice ? 'También en otra factura' : 'Ya facturado en otra factura'}:{' '}
+                              <span className="nowrap">
+                                N.º{' '}
+                                {`${String(bill.pointOfSale).padStart(5, '0')}-${String(bill.number).padStart(8, '0')}`}
+                              </span>{' '}
+                              <button
+                                type="button"
+                                className="btn btn-ghost"
+                                onClick={() =>
+                                  download(
+                                    downloadInvoicePdf(
+                                      `/invoices/${bill.id}/pdf`,
+                                      invoiceFileName(r.tenant.name, bill.from, bill.to),
+                                    ),
+                                  )
+                                }
+                              >
+                                PDF
+                              </button>
+                            </div>
+                          ))}
+                          {r.invoice?.status === 'emitida' && r.reservations?.length > 0 && (
+                            <div>
+                              Hay turnos de estas fechas que no estaban cuando facturaste: para facturarlos,
+                              elegí otras fechas, por ejemplo solo el día de ese turno.
+                            </div>
+                          )}
+                          {r.invoice?.status !== 'emitida' &&
+                            (r.reservations?.length > 0 || r.invoice?.status === 'incierta') && (
+                              <button
+                                type="button"
+                                className="btn btn-primary"
+                                disabled={Boolean(lock) || run.isPending}
+                                title={lock ?? undefined}
+                                onClick={() =>
+                                  run.mutate({ from, to, tenant: r.tenant.id, name: r.tenant.name })
+                                }
+                              >
+                                {run.isPending && run.variables?.tenant === r.tenant.id && (
+                                  <span className="spinner" aria-hidden="true" />
+                                )}
+                                {lock && <Icon name="lock" size={16} />}
+                                Facturar
+                              </button>
+                            )}
                           {r.invoice?.status !== 'emitida' && r.missing && (
                             <div className="small">
                               <span className="warn-text">Para facturarle falta: {r.missing}.</span>{' '}
@@ -259,22 +373,6 @@ export function InvoicesPage() {
                               </button>
                             </div>
                           )}
-                          {r.invoice?.status === 'emitida' && (
-                            <button
-                              type="button"
-                              className="btn btn-ghost"
-                              onClick={() =>
-                                download(
-                                  downloadInvoicePdf(
-                                    `/invoices/${r.invoice.id}/pdf`,
-                                    invoiceFileName(r.tenant.name, r.invoice.period ?? period),
-                                  ),
-                                )
-                              }
-                            >
-                              PDF
-                            </button>
-                          )}
                         </td>
                       </tr>
                     );
@@ -282,7 +380,10 @@ export function InvoicesPage() {
                 </tbody>
                 <tfoot>
                   <tr>
-                    <th colSpan={2}>Total de {monthLabel(period)}</th>
+                    <th colSpan={2}>
+                      Total {rangeLabel(from, to).startsWith('del ') ? '' : 'de '}
+                      {rangeLabel(from, to)}
+                    </th>
                     <th>{money(total)}</th>
                     <th />
                   </tr>
@@ -290,7 +391,13 @@ export function InvoicesPage() {
               </table>
             </div>
           ) : (
-            <p className="empty">No hay turnos cobrados en {monthLabel(period)}.</p>
+            <p className="empty">
+              No hay turnos cobrados{' '}
+              {rangeLabel(from, to).startsWith('del ')
+                ? `entre el ${from.split('-').reverse().join('/')} y el ${to.split('-').reverse().join('/')}`
+                : `en ${rangeLabel(from, to)}`}
+              .
+            </p>
           ))}
       </section>
       {editingTenant && (

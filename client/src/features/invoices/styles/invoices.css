@@ -31,3 +31,10 @@
   flex-direction: column;
   gap: 4px;
 }
+/* Otras facturas que ya tienen turnos de las fechas elegidas: el número no se corta en dos renglones. */
+.invoice-billed {
+  margin-top: 4px;
+}
+.invoice-billed .nowrap {
+  white-space: nowrap;
+}

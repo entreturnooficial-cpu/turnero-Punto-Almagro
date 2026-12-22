@@ -21,7 +21,8 @@ import { invoiceDao } from '../DAO/mongo/invoice-mongo.dao.js';
 import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
 import { userDao } from '../DAO/mongo/user-mongo.dao.js';
 import { AppError, badRequest, notFound } from '../handlers/errors/custom-error.js';
-import { localNow, monthName } from '../utils/time.util.js';
+import { localNow } from '../utils/time.util.js';
+import { monthRange, rangeKey, rangeLabel, rangeOf } from '../utils/invoice-range.util.js';
 import { isValidCuit, normalizeCuit } from '../utils/cuit.util.js';
 import * as T from '../utils/mail-templates.util.js';
 import { renderInvoicesPdf } from '../utils/invoice-pdf.util.js';
@@ -58,11 +59,6 @@ const sameName = (a, b) => {
 };
 const notesText = (list) => list.map((a) => `${a.codigo}: ${a.mensaje}`).join(' | ');
 const fingerprintOf = (c) => crypto.createHash('sha256').update(JSON.stringify(c)).digest('hex');
-const lastDayOf = (period) => {
-  const [y, m] = period.split('-').map(Number);
-  return `${period}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
-};
-
 /**
  * Un certificado o una clave guardados como variable de entorno pueden llegar con los saltos de
  * línea perdidos, con "\n" escritos, o enteros en base64. Esto los deja como PEM de nuevo.
@@ -247,40 +243,65 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     }
   }
 
-  function assertPeriod(period) {
-    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(period)) throw badRequest('Elegí un mes válido.');
-    if (period >= localNow(clock()).date.slice(0, 7)) {
-      throw badRequest('El mes todavía no terminó: se factura desde el primer día del mes siguiente.');
-    }
+  function assertRange(from, to) {
+    const valid = (s) =>
+      /^\d{4}-\d{2}-\d{2}$/.test(s ?? '') &&
+      !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) &&
+      new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
+    if (!valid(from) || !valid(to)) throw badRequest('Elegí fechas válidas.');
+    if (from > to) throw badRequest('"Desde" tiene que ser anterior o igual a "hasta".');
+    if (to > localNow(clock()).date) throw badRequest('La fecha "hasta" no puede ser posterior a hoy.');
+    if ((Date.parse(to) - Date.parse(from)) / 86400000 + 1 > 366)
+      throw badRequest('Elegí como mucho un año.');
   }
 
-  /** Qué hay para facturar en un mes, por profesional, y cómo está cada factura. */
-  async function overview(period) {
-    assertPeriod(period);
+  async function overview(from, to) {
+    if (!to && /^\d{4}-\d{2}$/.test(from ?? '')) ({ from, to } = monthRange(from));
+    assertRange(from, to);
+    const period = rangeKey(from, to);
     const ambiente = mode === 'apagado' ? null : mode;
-    const [reservations, invoices, settings, from] = await Promise.all([
-      reservationDao.findConfirmedInMonth(period),
-      ambiente ? invoiceDao.findForPeriod(period, ambiente) : [],
+    const [reservations, allReservations, settings, emitterInfo] = await Promise.all([
+      reservationDao.findConfirmedInRange(from, to),
+      ambiente ? reservationDao.findInDateRange(from, to) : [],
       settingsService.get(),
       emitter(),
     ]);
+    const invoices = ambiente
+      ? await invoiceDao.findRelevant(
+          period,
+          ambiente,
+          allReservations.map((r) => r._id),
+        )
+      : [];
+    // Turnos que ya están en una factura (emitida, en duda o para revisar): no se vuelven a facturar.
+    // Se guarda en qué estado está esa factura para mostrarlo al lado de cada turno.
+    const takenBy = new Map();
+    for (const i of invoices) {
+      if (!['emitida', 'incierta', 'revisar'].includes(i.status)) continue;
+      for (const id of i.reservations) takenBy.set(String(id), i.status);
+    }
     const billing = settings.billing ?? {};
     const emitterMissing = listMissing([
       blank(billing.businessName) && 'razón social',
       blank(billing.address) && 'domicilio comercial',
-      !isValidCuit(from.cuit) && 'CUIT',
-      !from.pointOfSale && 'punto de venta',
+      !isValidCuit(emitterInfo.cuit) && 'CUIT',
+      !emitterInfo.pointOfSale && 'punto de venta',
       blank(billing.activityStart) && 'inicio de actividades',
       blank(billing.grossIncome) && 'Ingresos Brutos',
     ]);
     const byTenant = new Map();
     for (const r of reservations) {
       const id = String(r.tenant._id);
-      const row = byTenant.get(id) ?? { tenant: r.tenant, amount: 0, hours: 0, reservations: [], items: [] };
-      row.amount += r.total;
-      row.hours += (r.end - r.start) / 60;
-      row.reservations.push(r._id);
-      row.items.push({
+      const row = byTenant.get(id) ?? {
+        tenant: r.tenant,
+        amount: 0,
+        hours: 0,
+        reservations: [],
+        items: [],
+        all: { amount: 0, hours: 0, items: [] },
+      };
+      byTenant.set(id, row);
+      const item = {
         date: r.date,
         space: r.box?.name ?? 'Espacio',
         start: r.start,
@@ -288,10 +309,22 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
         hours: (r.end - r.start) / 60,
         machines: (r.machines ?? []).map((m) => m.name),
         amount: r.total,
-      });
-      byTenant.set(id, row);
+      };
+      // Para mostrar: todos los turnos de las fechas, con los que ya están en una factura marcados.
+      const invoiced = takenBy.get(String(r._id)) ?? null;
+      row.all.amount += r.total;
+      row.all.hours += item.hours;
+      row.all.items.push({ ...item, invoiced });
+      if (invoiced) continue;
+      // Para facturar: solo lo que todavía no está en ninguna factura.
+      row.amount += r.total;
+      row.hours += item.hours;
+      row.reservations.push(r._id);
+      row.items.push(item);
     }
-    const invByTenant = new Map(invoices.map((i) => [String(i.tenant._id ?? i.tenant), i]));
+    const invByTenant = new Map(
+      invoices.filter((i) => i.period === period).map((i) => [String(i.tenant._id ?? i.tenant), i]),
+    );
     const rows = [...byTenant.values()].map((row) => {
       const inv = invByTenant.get(String(row.tenant._id));
       const missing = listMissing([
@@ -313,16 +346,53 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
         hours: row.hours,
         reservations: row.reservations,
         items: row.items,
+        allAmount: row.all.amount,
+        allHours: row.all.hours,
+        allItems: row.all.items,
         missing: missing || null,
-        invoice: inv ? inv.toJSON() : null,
-        changed: Boolean(inv && inv.status === 'emitida' && inv.amount !== row.amount),
+        invoice: inv ? { ...inv.toJSON(), ...rangeOf(inv) } : null,
+        billed: invoices
+          .filter(
+            (i) =>
+              i.period !== period &&
+              i.status === 'emitida' &&
+              String(i.tenant._id ?? i.tenant) === String(row.tenant._id),
+          )
+          .map((i) => ({
+            ...i.toJSON(),
+            ...rangeOf(i),
+            count: i.reservations.filter((id) => reservations.some((r) => String(r._id) === String(id)))
+              .length,
+          }))
+          .filter((i) => i.count),
+        changed: Boolean(
+          inv &&
+          inv.status === 'emitida' &&
+          inv.amount !==
+            reservations
+              .filter((r) => inv.reservations.some((id) => String(id) === String(r._id)))
+              .reduce((sum, r) => sum + r.total, 0),
+        ),
       };
     });
-    return { mode, period, rows, emitterMissing };
+    return {
+      mode,
+      period,
+      from,
+      to,
+      rows,
+      emitterMissing,
+      hasIssued: invoices.some((invoice) => invoice.status === 'emitida'),
+    };
   }
 
   /** "Facturar todo el mes". Lo que no se pudo queda para la próxima corrida. */
-  async function runMonth(period, { tenantId } = {}) {
+  async function runMonth(period, options = {}) {
+    const { from, to } = monthRange(period);
+    return runRange(from, to, options);
+  }
+
+  async function runRange(rangeFrom, rangeTo, { tenantId } = {}) {
     if (mode === 'apagado') {
       throw new AppError(
         409,
@@ -331,18 +401,16 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
       );
     }
     const ambiente = mode;
-    const { rows, emitterMissing } = await overview(period);
+    const { rows, emitterMissing, period } = await overview(rangeFrom, rangeTo);
     if (tenantId && !rows.some((row) => row.tenant.id === tenantId)) {
       throw notFound('Esta persona no tiene turnos para facturar en ese mes.');
     }
-    if (tenantId) {
-      const invoices = await invoiceDao.findForPeriod(period, ambiente);
-      for (const inv of invoices) {
-        const id = String(inv.tenant._id ?? inv.tenant);
-        if (inv.status === 'incierta' && !rows.some((row) => row.tenant.id === id)) {
-          rows.push({ tenant: { id, name: inv.tenant.name }, invoice: inv.toJSON() });
-        }
-      }
+    const uncertain = await invoiceDao.findUncertain(ambiente);
+    for (const inv of uncertain) {
+      const id = String(inv.tenant._id ?? inv.tenant);
+      const existing = rows.find((row) => row.tenant.id === id && row.invoice?.id === String(inv._id));
+      if (!existing)
+        rows.push({ tenant: { id, name: inv.tenant.name }, invoice: inv.toJSON(), uncertainDoc: inv });
     }
     const from = await emitter();
     const summary = {
@@ -377,8 +445,19 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
         summary.revisar.push({ tenantId: row.tenant.id, name: row.tenant.name });
         continue;
       }
+      if (!row.reservations?.length && inv?.status !== 'incierta') {
+        if (inv?.status === 'pendiente') {
+          const previous = await invoiceDao.findOne(row.tenant.id, period, ambiente);
+          if (previous) queue.push({ doc: previous, row, pending: false, onlyCheck: true });
+        }
+        continue;
+      }
       if (inv?.status === 'incierta') {
-        queue.push({ doc: await invoiceDao.findOne(row.tenant.id, period, ambiente), row, pending: true });
+        queue.push({
+          doc: row.uncertainDoc ?? (await invoiceDao.findOne(row.tenant.id, period, ambiente)),
+          row,
+          pending: true,
+        });
         continue;
       }
       const comprobante = {
@@ -388,11 +467,13 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
         condicionIva: IVA_CODE[row.tenant.ivaCondition],
         total: row.amount,
         fecha: today,
-        servicioDesde: `${period}-01`,
-        servicioHasta: lastDayOf(period),
+        servicioDesde: rangeFrom,
+        servicioHasta: rangeTo,
         vencePago: today,
       };
       const data = {
+        from: rangeFrom,
+        to: rangeTo,
         amount: row.amount,
         hours: row.hours,
         reservations: row.reservations,
@@ -400,8 +481,9 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
         // Solo se imprime: a ARCA va la CUIT (no entra en lo congelado ni en el fingerprint).
         receptorName: await receptorNameFrom(row.tenant.cuit, padronState),
         comprobante,
-        fingerprint: fingerprintOf(comprobante),
+        fingerprint: fingerprintOf({ comprobante, reservations: row.reservations.map(String) }),
       };
+      const previous = inv ? await invoiceDao.findOne(row.tenant.id, period, ambiente) : null;
       const doc =
         (inv && (await invoiceDao.prepare(row.tenant.id, period, ambiente, data))) ||
         (await invoiceDao.create({
@@ -411,7 +493,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
           status: 'pendiente',
           ...data,
         }));
-      if (doc) queue.push({ doc, row, pending: false });
+      if (doc) queue.push({ doc, row, pending: false, previousReservations: previous?.reservations ?? [] });
     }
     // Las "inciertas" primero: si alguna sigue en duda, no se emite ninguna otra.
     queue.sort((a, b) => Number(b.pending) - Number(a.pending));
@@ -429,12 +511,33 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     try {
       await take(from.cuit, from.pointOfSale);
       const ticket = await ticketFor(ambiente, owner);
+      const currentUncertain = await invoiceDao.findUncertain(ambiente);
+      const queuedIds = new Set(queue.filter((item) => item.pending).map((item) => String(item.doc._id)));
+      if (currentUncertain.some((item) => !queuedIds.has(String(item._id)))) {
+        for (const q of queue)
+          summary.sinIntentar.push({
+            tenantId: q.row.tenant.id,
+            motivo: 'Hay una factura en duda: primero se concilia',
+          });
+        return summary;
+      }
       for (let i = 0; i < queue.length; i++) {
-        const { doc, row } = queue[i];
+        const { doc, row, previousReservations = [], onlyCheck = false } = queue[i];
         const cuit = doc.emitterCuit ?? from.cuit;
         const pv = doc.pointOfSale ?? from.pointOfSale;
         await take(cuit, pv);
         try {
+          if (
+            doc.status !== 'incierta' &&
+            (await invoiceDao.hasTaken([...doc.reservations, ...previousReservations], ambiente, doc._id))
+          ) {
+            summary.sinIntentar.push({
+              tenantId: row.tenant.id,
+              motivo: 'Algunos turnos ya se facturaron en otra factura: volvé a cargar la página.',
+            });
+            continue;
+          }
+          if (onlyCheck) continue;
           const r = await emitirComprobante({
             ambiente,
             cred: { token: ticket.token, sign: ticket.sign, cuit },
@@ -471,11 +574,11 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
               cae: r.cae,
             });
             if (ambiente === 'real' && done?.tenant) {
-              const [y, m] = period.split('-').map(Number);
+              const issuedRange = rangeOf(done);
               await notifier.notify(
                 done.tenant,
                 ...T.facturaEmitida(done.tenant, {
-                  periodLabel: `${monthName(m - 1)} de ${y}`,
+                  periodLabel: rangeLabel(issuedRange.from, issuedRange.to),
                   pointOfSale: pv,
                   number: r.numero,
                   amount: done.amount,
@@ -553,28 +656,40 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     const invoice = mongoose.isValidObjectId(id) ? await invoiceDao.findIssuedById(id) : null;
     if (!invoice) throw notFound('No encontramos una factura emitida con ese identificador.');
     const billing = (await settingsService.get()).billing ?? {};
-    // "Factura - Laura Gómez - noviembre de 2026.pdf": la profesional y el mes (el número va adentro).
-    const [year, month] = invoice.period.split('-').map(Number);
-    const name = `Factura - ${invoice.tenant?.name ?? 'Profesional'} - ${monthName(month - 1)} de ${year}.pdf`;
+    const { from, to } = rangeOf(invoice);
+    const name = `Factura - ${invoice.tenant?.name ?? 'Profesional'} - ${rangeLabel(from, to, true)}.pdf`;
     return { buffer: await renderInvoicesPdf([{ invoice, tenant: invoice.tenant, billing }]), name };
   }
 
-  async function pdfForPeriod(period) {
-    const invoices = mode === 'apagado' ? [] : await invoiceDao.findIssuedForPeriod(period, mode);
-    if (!invoices.length) throw notFound('No hay facturas emitidas para ese mes.');
+  async function pdfForPeriod(from, to) {
+    if (!to && /^\d{4}-\d{2}$/.test(from ?? '')) ({ from, to } = monthRange(from));
+    assertRange(from, to);
+    const period = rangeKey(from, to);
+    const reservations = await reservationDao.findInDateRange(from, to);
+    const invoices =
+      mode === 'apagado'
+        ? []
+        : (
+            await invoiceDao.findRelevant(
+              period,
+              mode,
+              reservations.map((r) => r._id),
+            )
+          ).filter((i) => i.status === 'emitida');
+    if (!invoices.length) throw notFound('No hay facturas emitidas para esas fechas.');
     const billing = (await settingsService.get()).billing ?? {};
-    const [year, month] = period.split('-').map(Number);
     return {
       buffer: await renderInvoicesPdf(
         invoices.map((invoice) => ({ invoice, tenant: invoice.tenant, billing })),
       ),
-      name: `Facturas ${monthName(month - 1)} de ${year}.pdf`,
+      name: `Facturas ${rangeLabel(from, to, true)}.pdf`,
     };
   }
 
   return {
     overview,
     runMonth,
+    runRange,
     testConnection,
     pdfForId,
     pdfForPeriod,

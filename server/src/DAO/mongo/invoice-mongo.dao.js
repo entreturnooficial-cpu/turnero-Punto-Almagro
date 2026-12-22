@@ -1,6 +1,26 @@
 import { Invoice, ArcaTicket, Lock } from './models/invoice.model.js';
 
 class InvoiceMongoDao {
+  findRelevant(period, env, ids) {
+    return Invoice.find({ env, $or: [{ period }, { reservations: { $in: ids } }] }).populate(
+      'tenant',
+      'name email cuit ivaCondition address',
+    );
+  }
+  findUncertain(env) {
+    return Invoice.find({ env, status: 'incierta' }).populate(
+      'tenant',
+      'name email cuit ivaCondition address',
+    );
+  }
+  hasTaken(ids, env, excludeId) {
+    return Invoice.exists({
+      env,
+      _id: { $ne: excludeId },
+      status: { $in: ['emitida', 'incierta', 'revisar'] },
+      reservations: { $in: ids },
+    });
+  }
   findForPeriod(period, env) {
     return Invoice.find({ period, env }).populate('tenant', 'name email cuit ivaCondition address');
   }

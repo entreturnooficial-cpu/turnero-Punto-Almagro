@@ -5,7 +5,12 @@ import { validate } from '../middlewares/validate.middleware.js';
 import { requireAuth, requireRole } from '../middlewares/auth.middleware.js';
 import { isValidCuit } from '../utils/cuit.util.js';
 
-const period = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Elegí un mes válido.');
+const period = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Elegí fechas válidas.');
+const date = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Elegí fechas válidas.');
+const fields = { period: period.optional(), from: date.optional(), to: date.optional() };
+const validRange = (v) => Boolean((v.period && !v.from && !v.to) || (!v.period && v.from && v.to));
+const rangeSchema = z.object(fields).refine(validRange, 'Elegí fechas válidas.');
+const args = (v) => (v.period ? [v.period] : [v.from, v.to]);
 
 /** /api/invoices: facturación con ARCA (solo la administradora). */
 export function invoicesController({ invoicesService }) {
@@ -13,8 +18,8 @@ export function invoicesController({ invoicesService }) {
   router.use(requireAuth, requireRole('admin'));
 
   /** Qué hay para facturar en un mes y cómo está cada factura. */
-  router.get('/', validate({ query: z.object({ period }) }), async (req, res) => {
-    res.json(await invoicesService.overview(req.valid.query.period));
+  router.get('/', validate({ query: rangeSchema }), async (req, res) => {
+    res.json(await invoicesService.overview(...args(req.valid.query)));
   });
 
   const sendPdf = (res, { buffer, name }) => {
@@ -30,8 +35,8 @@ export function invoicesController({ invoicesService }) {
     res.set('Content-Disposition', `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`);
     res.type('application/pdf').send(buffer);
   };
-  router.get('/pdf', validate({ query: z.object({ period }) }), async (req, res) => {
-    sendPdf(res, await invoicesService.pdfForPeriod(req.valid.query.period));
+  router.get('/pdf', validate({ query: rangeSchema }), async (req, res) => {
+    sendPdf(res, await invoicesService.pdfForPeriod(...args(req.valid.query)));
   });
   router.get('/:id/pdf', async (req, res) => {
     sendPdf(res, await invoicesService.pdfForId(req.params.id));
@@ -43,16 +48,22 @@ export function invoicesController({ invoicesService }) {
     validate({
       body: z
         .object({
-          period,
+          ...fields,
           tenant: z
             .string()
             .refine((v) => mongoose.isValidObjectId(v), 'Identificador inválido.')
             .optional(),
         })
-        .strict(),
+        .strict()
+        .refine(validRange, 'Elegí fechas válidas.'),
     }),
     async (req, res) => {
-      res.json(await invoicesService.runMonth(req.valid.body.period, { tenantId: req.valid.body.tenant }));
+      const { period, from, to, tenant } = req.valid.body;
+      res.json(
+        await (period
+          ? invoicesService.runMonth(period, { tenantId: tenant })
+          : invoicesService.runRange(from, to, { tenantId: tenant })),
+      );
     },
   );
 

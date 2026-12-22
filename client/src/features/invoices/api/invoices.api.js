@@ -3,7 +3,7 @@ import { api } from '../../../shared/api/client.js';
 /** Facturación con ARCA (Factura C mensual por profesional). */
 export const invoicesApi = {
   arca: () => api.get('/invoices/arca'),
-  overview: (period) => api.get('/invoices', { query: { period } }),
+  overview: (from, to) => api.get('/invoices', { query: { from, to } }),
   run: (body) => api.post('/invoices/run', body),
   test: () => api.post('/invoices/test'),
 };

@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import { arcaQrUrl, renderInvoicesPdf } from '../src/utils/invoice-pdf.util.js';
+import { facturaEmitida } from '../src/utils/mail-templates.util.js';
 
 const invoice = {
   period: '2026-11',
   env: 'prueba',
-  emitterCuit: '27279904228',
+  emitterCuit: '27123456780',
   pointOfSale: 1,
   number: 12,
   cae: '12345678901234',
@@ -32,7 +33,7 @@ describe('PDF de facturas', () => {
     expect(JSON.parse(Buffer.from(encoded, 'base64').toString('utf8'))).toEqual({
       ver: 1,
       fecha: '2026-12-01',
-      cuit: 27279904228,
+      cuit: 27123456780,
       ptoVta: 1,
       tipoCmp: 11,
       nroCmp: 12,
@@ -44,6 +45,24 @@ describe('PDF de facturas', () => {
       tipoCodAut: 'E',
       codAut: 12345678901234,
     });
+  });
+  it('imprime y comunica el rango elegido', async () => {
+    const ranged = { ...invoice, period: '2026-11-01..2026-11-15', from: '2026-11-01', to: '2026-11-15' };
+    const pdf = await renderInvoicesPdf([{ ...item, invoice: ranged }], { compress: false });
+    const text = [...pdf.toString('latin1').matchAll(/<([0-9a-f]+)>/gi)]
+      .map((m) => Buffer.from(m[1], 'hex').toString('latin1'))
+      .join('');
+    expect(text).toContain('del 01/11/2026 al 15/11/2026');
+    const [subject, body] = facturaEmitida(item.tenant, {
+      periodLabel: 'del 01/11/2026 al 15/11/2026',
+      pointOfSale: 1,
+      number: 12,
+      amount: 100,
+      cae: '12345678901234',
+      caeDue: '2026-12-11',
+    });
+    expect(subject).toBe('Factura del alquiler del 01/11/2026 al 15/11/2026');
+    expect(body).toContain('alquiler de boxes del 01/11/2026 al 15/11/2026');
   });
   it('incluye un renglón por turno', async () => {
     const detail = {

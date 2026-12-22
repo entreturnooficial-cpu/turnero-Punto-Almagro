@@ -1,6 +1,6 @@
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
-import { monthName } from './time.util.js';
+import { rangeLabel, rangeOf } from './invoice-range.util.js';
 
 const dateIso = (value) => {
   const s = String(value ?? '').replace(/-/g, '');
@@ -58,7 +58,7 @@ export async function renderInvoicesPdf(items, { compress = true } = {}) {
     const c = invoice.comprobante;
     const total = Number(c.total ?? c.ImpTotal);
     const hours = Number(invoice.hours) > 0 ? Number(invoice.hours) : 1;
-    const [year, month] = invoice.period.split('-').map(Number);
+    const invoiceRange = rangeOf(invoice);
     doc.addPage();
     if (invoice.env === 'prueba')
       doc
@@ -172,7 +172,11 @@ export async function renderInvoicesPdf(items, { compress = true } = {}) {
     }
     if (!lines.length)
       lines = [
-        { label: `Alquiler de consultorio — ${monthName(month - 1)} de ${year}`, hours, amount: total },
+        {
+          label: `Alquiler de consultorio — ${rangeLabel(invoiceRange.from, invoiceRange.to)}`,
+          hours,
+          amount: total,
+        },
       ];
     doc.font('Helvetica').fontSize(7);
     lines.forEach((line, index) => {

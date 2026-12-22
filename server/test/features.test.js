@@ -433,6 +433,134 @@ describe('saldos por cobrar', () => {
 });
 
 describe('facturación con ARCA (simulado)', () => {
+  it('factura el rango y luego solo los turnos restantes del mes', async () => {
+    const arcaSim = crearArcaSimulado({ puntosDeVenta: [3] });
+    const t = await prepare({
+      env: { ARCA_MODE: 'prueba', ARCA_TEST_CUIT: '20123456786', ARCA_TEST_POINT_OF_SALE: '3' },
+      arca: { fetchFn: arcaSim.fetchFn, firmar: (_, tra) => Buffer.from(tra).toString('base64') },
+    });
+    await Settings.updateOne(
+      {},
+      {
+        $set: {
+          'billing.businessName': 'Consultorio Prueba',
+          'billing.address': 'Calle 123',
+          'billing.activityStart': '2020-01-01',
+          'billing.grossIncome': 'Exento',
+        },
+      },
+    );
+    for (const date of ['2026-10-05', '2026-10-12'])
+      await Reservation.create({
+        tenant: t.data.users.laura._id,
+        box: t.b1,
+        date,
+        start: H(8),
+        end: H(12),
+        payType: 'total',
+        method: 'mp',
+        total: 40000,
+        paid: 40000,
+        status: 'confirmada',
+        payments: [],
+      });
+    const first = (await t.yanina.post('/api/invoices/run').send({ from: '2026-10-01', to: '2026-10-07' }))
+      .body;
+    expect(first.emitidas).toHaveLength(1);
+    expect([...arcaSim.comprobantes.values()][0].datos).toMatchObject({
+      FchServDesde: '20261001',
+      FchServHasta: '20261007',
+    });
+    const inv = await Invoice.findById(first.emitidas[0].id);
+    expect(inv).toMatchObject({
+      period: '2026-10-01..2026-10-07',
+      from: '2026-10-01',
+      to: '2026-10-07',
+      amount: 40000,
+      comprobante: { servicioDesde: '2026-10-01', servicioHasta: '2026-10-07' },
+    });
+    expect((await t.yanina.get(`/api/invoices/${inv.id}/pdf`)).headers['content-disposition']).toContain(
+      'del 01-10-2026 al 07-10-2026',
+    );
+    const pending = await Invoice.create({
+      ...inv.toObject(),
+      _id: undefined,
+      period: '2026-10-05..2026-10-05',
+      from: '2026-10-05',
+      to: '2026-10-05',
+      status: 'pendiente',
+    });
+    const blocked = (await t.yanina.post('/api/invoices/run').send({ from: '2026-10-05', to: '2026-10-05' }))
+      .body;
+    expect(blocked.sinIntentar).toEqual([
+      expect.objectContaining({
+        motivo: 'Algunos turnos ya se facturaron en otra factura: volvé a cargar la página.',
+      }),
+    ]);
+    expect(arcaSim.cuantos('FECAESolicitar')).toBe(1);
+    await Invoice.updateOne({ _id: pending._id }, { status: 'incierta', numberAt: FIXED_NOW });
+    const uncertain = (await t.yanina.post('/api/invoices/run').send({ period: '2026-10' })).body;
+    expect(uncertain.inciertas).toHaveLength(1);
+    expect(uncertain.sinIntentar).toHaveLength(1);
+    expect(arcaSim.cuantos('FECAESolicitar')).toBe(1);
+    await Invoice.updateOne({ _id: pending._id }, { status: 'rechazada' });
+    const overview = (await t.yanina.get('/api/invoices?period=2026-10')).body;
+    expect(overview.rows[0].amount).toBe(40000);
+    expect(overview.rows[0].billed).toHaveLength(1);
+    const second = (await t.yanina.post('/api/invoices/run').send({ period: '2026-10' })).body;
+    expect(second.emitidas).toHaveLength(1);
+    expect((await Invoice.findById(second.emitidas[0].id)).amount).toBe(40000);
+    await Reservation.create({
+      tenant: t.data.users.laura._id,
+      box: t.b1,
+      date: '2026-10-06',
+      start: H(8),
+      end: H(12),
+      payType: 'total',
+      method: 'mp',
+      total: 40000,
+      paid: 40000,
+      status: 'confirmada',
+      payments: [],
+    });
+    const late = (await t.yanina.get('/api/invoices?from=2026-10-01&to=2026-10-07')).body;
+    expect(late.rows[0]).toMatchObject({
+      amount: 40000,
+      invoice: { status: 'emitida', from: '2026-10-01', to: '2026-10-07' },
+    });
+    // Para mostrar: todos los turnos de esas fechas, con el ya facturado marcado; para facturar, solo el nuevo.
+    expect(late.rows[0].allAmount).toBe(80000);
+    expect(late.rows[0].allItems.map((i) => [i.date, i.invoiced])).toEqual([
+      ['2026-10-05', 'emitida'],
+      ['2026-10-06', null],
+    ]);
+    expect(late.rows[0].items.map((i) => i.date)).toEqual(['2026-10-06']);
+    expect(
+      (await t.yanina.post('/api/invoices/run').send({ from: '2026-10-01', to: '2026-10-07' })).body.emitidas,
+    ).toHaveLength(0);
+    await Invoice.updateOne({ _id: second.emitidas[0].id }, { $unset: { from: 1, to: 1 } });
+    const overlap = (await t.yanina.get('/api/invoices?from=2026-10-12&to=2026-10-12')).body;
+    expect(overlap.rows[0].amount).toBe(0);
+    expect(overlap.rows[0]).toMatchObject({ allAmount: 40000, allHours: 4 });
+    expect(overlap.rows[0].allItems).toEqual([expect.objectContaining({ invoiced: 'emitida' })]);
+    expect(overlap.rows[0].billed[0]).toMatchObject({ from: '2026-10-01', to: '2026-10-31', count: 1 });
+    expect(
+      (await t.yanina.post('/api/invoices/run').send({ from: '2026-10-12', to: '2026-10-12' })).body.emitidas,
+    ).toHaveLength(0);
+    await Reservation.updateOne(
+      { date: '2026-10-12', tenant: t.data.users.laura._id },
+      { status: 'cancelada' },
+    );
+    const changed = (await t.yanina.get('/api/invoices?period=2026-10')).body;
+    expect(changed.rows[0].changed).toBe(true);
+    for (const query of [
+      'from=2026-10-08&to=2026-10-07',
+      'from=2026-10-01&to=2026-11-26',
+      'from=2025-01-01&to=2026-01-02',
+    ])
+      expect((await t.yanina.get(`/api/invoices?${query}`)).status).toBe(400);
+  });
+
   it('emite una Factura C por profesional del mes, no repite y deja aparte a quien le falta la CUIT', async () => {
     const arcaSim = crearArcaSimulado({ puntosDeVenta: [3] });
     const t = await prepare({

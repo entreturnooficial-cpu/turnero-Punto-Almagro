@@ -51,6 +51,79 @@ const rows = [
 ];
 
 describe('facturación', () => {
+  it('muestra turnos facturados y no consulta fechas invertidas', async () => {
+    const billed = [
+      {
+        ...rows[0],
+        amount: 0,
+        hours: 0,
+        reservations: [],
+        items: [],
+        allAmount: 40000,
+        allHours: 4,
+        allItems: [{ ...rows[0].items[0], invoiced: 'emitida' }],
+        billed: [{ id: 'f2', from: '2026-10-01', to: '2026-10-07', pointOfSale: 4, number: 12 }],
+      },
+    ];
+    const fetch = mockApi(adminApi({ 'GET /invoices': () => [200, { mode: 'prueba', rows: billed }] }));
+    renderApp('/admin/facturacion');
+    expect(await screen.findByText(/Ya facturado en otra factura/)).toBeInTheDocument();
+    expect(screen.getByText('N.º 00004-00000012')).toBeInTheDocument();
+    expect(screen.getByText('Todo facturado')).toBeInTheDocument();
+    expect(screen.queryByText('Sin emitir')).not.toBeInTheDocument();
+    // Los turnos ya facturados se siguen viendo, marcados, con su monto (no $0).
+    expect(screen.getByText(/1 turnos/)).toBeInTheDocument();
+    expect(screen.getByText(/Consultorio 1 .* ya facturado/)).toBeInTheDocument();
+    expect(screen.getAllByText('$40.000').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Falta facturar/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Facturar' })).not.toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'PDF' }));
+    expect(downloadInvoicePdf).toHaveBeenCalledWith(
+      '/invoices/f2/pdf',
+      'Factura - Laura Gómez - del 01-10-2026 al 07-10-2026.pdf',
+    );
+    const calls = fetch.mock.calls.filter(([url]) => url.includes('/invoices?')).length;
+    await user.clear(screen.getByLabelText('Desde'));
+    await user.type(screen.getByLabelText('Desde'), '2026-11-01');
+    expect(screen.getByText(/"Desde" tiene que ser anterior/)).toBeInTheDocument();
+    expect(fetch.mock.calls.filter(([url]) => url.includes('/invoices?')).length).toBe(calls);
+    // Sin respuesta del servidor no se puede decir que ARCA esté apagado.
+    expect(screen.queryByText('Apagada')).not.toBeInTheDocument();
+    // Una fecha «hasta» posterior a hoy (el reloj de las pruebas está en el 25/11/2026) se avisa ahí mismo.
+    await user.clear(screen.getByLabelText('Desde'));
+    await user.type(screen.getByLabelText('Desde'), '2026-11-01');
+    await user.clear(screen.getByLabelText('Hasta'));
+    await user.type(screen.getByLabelText('Hasta'), '2026-11-26');
+    expect(screen.getByText('La fecha "hasta" no puede ser posterior a hoy.')).toBeInTheDocument();
+    expect(fetch.mock.calls.filter(([url]) => url.includes('/invoices?')).length).toBe(calls);
+  });
+
+  it('cuando una parte ya se facturó, dice cuánto falta facturar', async () => {
+    const partial = [
+      {
+        ...rows[0],
+        amount: 40000,
+        hours: 4,
+        reservations: ['r2'],
+        allAmount: 80000,
+        allHours: 8,
+        allItems: [
+          { ...rows[0].items[0], invoiced: 'emitida' },
+          { ...rows[0].items[0], date: '2026-10-20', machines: [], invoiced: null },
+        ],
+        billed: [{ id: 'f2', from: '2026-10-01', to: '2026-10-07', pointOfSale: 4, number: 12 }],
+      },
+    ];
+    mockApi(adminApi({ 'GET /invoices': () => [200, { mode: 'prueba', rows: partial }] }));
+    renderApp('/admin/facturacion');
+    expect(await screen.findByText('Falta facturar $40.000')).toBeInTheDocument();
+    expect(screen.getByText(/2 turnos/)).toBeInTheDocument();
+    expect(screen.getAllByText(/ya facturado/)).toHaveLength(1);
+    expect(screen.queryByText('Todo facturado')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Facturar' })).toBeInTheDocument();
+  });
+
   it('muestra el mes anterior, quién tiene datos incompletos y factura todo', async () => {
     const fetch = mockApi(
       adminApi({
@@ -74,7 +147,11 @@ describe('facturación', () => {
     const user = userEvent.setup();
     expect(await screen.findByRole('heading', { name: 'Facturación' })).toBeInTheDocument();
     expect(await screen.findByText('Laura Gómez')).toBeInTheDocument();
-    expect(screen.getByLabelText('Mes')).toHaveValue('2026-10');
+    expect(screen.getByLabelText('Desde')).toHaveValue('2026-10-01');
+    expect(screen.getByLabelText('Hasta')).toHaveValue('2026-10-31');
+    expect(
+      fetch.mock.calls.some(([url]) => url.includes('from=2026-10-01') && url.includes('to=2026-10-31')),
+    ).toBe(true);
     expect(screen.getByText(/Para facturarle falta: CUIT y domicilio fiscal/)).toBeInTheDocument();
     expect(
       within(screen.getByText('Martín Ruiz').closest('tr')).getByRole('button', { name: 'Facturar' }),
@@ -91,7 +168,7 @@ describe('facturación', () => {
     );
     expect(await screen.findByText('Listo: 1 emitida, 1 con datos incompletos.')).toBeInTheDocument();
     const call = fetch.mock.calls.find(([url, o]) => o.method === 'POST' && url.endsWith('/invoices/run'));
-    expect(JSON.parse(call[1].body)).toEqual({ period: '2026-10', tenant: 'u1' });
+    expect(JSON.parse(call[1].body)).toEqual({ from: '2026-10-01', to: '2026-10-31', tenant: 'u1' });
     expect(downloadInvoicePdf).toHaveBeenCalledWith(
       '/invoices/f1/pdf',
       'Factura - Laura Gómez - octubre de 2026.pdf',
