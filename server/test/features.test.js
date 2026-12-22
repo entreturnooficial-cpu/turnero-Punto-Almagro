@@ -112,6 +112,10 @@ describe('categorías y máquinas', () => {
     const agenda = (await t.laura.get('/api/agenda?from=2026-11-26&to=2026-11-26')).body;
     const free = agenda.days[0].boxes[t.b2].find((i) => i.kind === 'libre' && i.start === H(8));
     expect(free.price).toBe(24000);
+    // El precio por hora que la página muestra arriba y en el cartel de cada box (no el general).
+    expect(agenda.pricePerHour).toBe(6000);
+    const general = (await t.yanina.get('/api/settings')).body.settings.pricePerHour;
+    expect((await t.yanina.get('/api/agenda?from=2026-11-26&to=2026-11-26')).body.pricePerHour).toBe(general);
     const res = await t.book(t.laura);
     expect(res.body.reservations[0]).toMatchObject({
       total: 24000,

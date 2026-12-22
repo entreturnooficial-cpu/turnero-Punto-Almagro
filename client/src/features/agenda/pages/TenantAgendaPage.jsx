@@ -152,6 +152,7 @@ export function TenantAgendaPage() {
         box={boxInfo}
         style={boxInfo ? boxStyle(boxes, boxInfo.id) : undefined}
         settings={s}
+        pricePerHour={agenda.data?.pricePerHour}
         onClose={() => setBoxInfo(null)}
       />
     </>

@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockApi, renderApp } from '../../test/renderApp.jsx';
-import { NOW, tenantApi } from '../../test/fixtures.js';
+import { NOW, agendaFor, tenantApi } from '../../test/fixtures.js';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -71,5 +71,17 @@ describe('agenda de la inquilina', () => {
     const dialog = screen.getByRole('dialog', { name: 'Box 1' });
     expect(within(dialog).getByText('Camilla y lavamanos.')).toBeInTheDocument();
     expect(within(dialog).getByText('4 horas · $40.000')).toBeInTheDocument();
+  });
+
+  it('arriba y en el cartel de cada box muestra el precio de su categoría, no el general', async () => {
+    mockApi(tenantApi({ 'GET /agenda': (_b, q) => [200, { ...agendaFor(q), pricePerHour: 8000 }] }));
+    renderApp('/agenda');
+    expect(await screen.findByText('Turnos de 4 h · $8.000 la hora')).toBeInTheDocument();
+    expect(screen.queryByText(/\$10\.000 la hora/)).not.toBeInTheDocument();
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Qué tiene Box 1' }));
+    const dialog = screen.getByRole('dialog', { name: 'Box 1' });
+    expect(within(dialog).getByText('4 horas · $32.000')).toBeInTheDocument();
+    expect(within(dialog).getByText('$8.000')).toBeInTheDocument();
+    expect(within(dialog).queryByText('$10.000')).not.toBeInTheDocument();
   });
 });

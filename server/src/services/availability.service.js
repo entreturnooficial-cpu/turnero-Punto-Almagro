@@ -34,7 +34,11 @@ export function createAvailabilityService({ settingsService, clock = () => new D
     return { settings: s, date, reservations, blocks, windows, now: now() };
   }
 
-  /** Agenda de varios días con los boxes activos, filtrada según quién mira. */
+  /**
+   * Agenda de varios días con los boxes activos, filtrada según quién mira. `pricePerHour` es el
+   * precio por hora de quien mira (el de su categoría, si tiene; si no, el general): la página lo
+   * muestra arriba y en el cartel de cada box, igual que en el precio de cada horario.
+   */
   async function getAgenda(viewer, from, to) {
     const span = daysBetween(from, to);
     if (span < 0) throw badRequest('La fecha final tiene que ser posterior a la inicial.');
@@ -98,7 +102,7 @@ export function createAvailabilityService({ settingsService, clock = () => new D
       }
       days.push({ date, open: settings.openDays.includes(weekday(date)), boxes: byBox });
     }
-    return { from, to, today: current.date, boxes, days };
+    return { from, to, today: current.date, boxes, days, pricePerHour };
   }
 
   async function activeBox(boxId) {
