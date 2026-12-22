@@ -94,7 +94,9 @@ export function createBookingsService({ settingsService, availabilityService, no
     }
     if (payType === 'sena' && owing.length + count > limit) {
       throw conflict(
-        'Llegaste al tope de turnos con saldo pendiente: pagá este turno completo o saldá uno antes.',
+        count > 1
+          ? `Con seña podés tener hasta ${limit} turnos con saldo pendiente${owing.length ? ` (ya tenés ${owing.length})` : ''}. Para reservar estos ${count} juntos, pagá el total.`
+          : 'Llegaste al tope de turnos con saldo pendiente: pagá este turno completo o saldá uno antes.',
       );
     }
   }
@@ -105,9 +107,9 @@ export function createBookingsService({ settingsService, availabilityService, no
 
   /**
    * Reserva de una profesional: uno o varios días del mismo box y horario (la reserva fija semanal,
-   * días sueltos sumados con "Agregar días", o las dos cosas), en un solo pago. El precio sale del
-   * servidor (categoría + máquinas). El turno queda retenido payWindowMin minutos hasta que se pague
-   * por Mercado Pago.
+   * días sueltos sumados con "Agregar días", o esos días repetidos varias semanas), en un solo pago.
+   * El precio sale del servidor (categoría + máquinas). El turno queda retenido payWindowMin minutos
+   * hasta que se pague por Mercado Pago.
    */
   async function book(
     tenant,

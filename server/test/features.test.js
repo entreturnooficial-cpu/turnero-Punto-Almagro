@@ -209,6 +209,17 @@ describe('reglas de reserva configurables', () => {
     expect((await t.book(t.laura, { boxId: t.b3, payType: 'total' })).status).toBe(201);
   });
 
+  it('con tope N, varios turnos juntos con seña que se pasan del tope: pide pagar el total', async () => {
+    await Reservation.deleteMany({ tenant: t.data.users.laura._id }); // sin lo que debe en los datos de ejemplo
+    await t.yanina.patch('/api/settings').send({ maxBalances: 3 });
+    const dates = ['2026-11-30', '2026-12-01', '2026-12-07', '2026-12-08'];
+    const res = await t.book(t.laura, { dates, payType: 'sena' });
+    expect(res.status).toBe(409);
+    expect(res.body.error.message).toBe(
+      'Con seña podés tener hasta 3 turnos con saldo pendiente. Para reservar estos 4 juntos, pagá el total.',
+    );
+  });
+
   it('con tope, un saldo de un turno que ya pasó frena todo', async () => {
     await t.yanina.patch('/api/settings').send({ maxBalances: 3 });
     await Reservation.create({

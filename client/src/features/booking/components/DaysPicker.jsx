@@ -29,8 +29,9 @@ const HINT = {
  * tocan para sumarlos a la reserva o sacarlos; todo se paga junto. Se mueve de a una semana, desde
  * esta hasta la última que se puede reservar (lastWeek).
  * states: { [fecha]: estado } (ver slotState). base: el día que se eligió en la agenda. included:
- * las fechas que ya entran (el día elegido y las de "fijo todas las semanas"). extra: los días
- * sumados. count / max: cuántos turnos van y cuántos se pueden reservar juntos.
+ * las fechas que ya entran por "fijo todas las semanas" (las otras semanas de los días elegidos).
+ * extra: los días sumados. weeks: cuántas semanas se repite cada día. count / max: cuántos turnos
+ * van y cuántos se pueden reservar juntos.
  */
 export function DaysPicker({
   boxName,
@@ -42,6 +43,7 @@ export function DaysPicker({
   base,
   included,
   extra,
+  weeks,
   states,
   count,
   max,
@@ -115,7 +117,9 @@ export function DaysPicker({
       <p className="small muted">
         {full
           ? `Llegaste a ${max} turnos: es lo máximo que se reserva junto.`
-          : 'Tocá los días libres para sumarlos. Los tachados están ocupados.'}
+          : weeks > 1
+            ? `Tocá los días libres para sumarlos: cada uno se repite las ${weeks} semanas. Los tachados están ocupados.`
+            : 'Tocá los días libres para sumarlos. Los tachados están ocupados.'}
       </p>
     </section>
   );

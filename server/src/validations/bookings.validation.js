@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { objectId, isoDate, minute, endAfterStart } from './common.validation.js';
-import { RESERVATION_STATUS, PAY_TYPES, MAX_WEEKS } from '../utils/constants/reservation.constants.js';
+import { RESERVATION_STATUS, PAY_TYPES, MAX_DATES } from '../utils/constants/reservation.constants.js';
 
 export const bookBody = z
   .object({
@@ -8,7 +8,7 @@ export const bookBody = z
     dates: z
       .array(isoDate, { error: 'Elegí al menos una fecha.' })
       .min(1, 'Elegí al menos una fecha.')
-      .max(MAX_WEEKS, `Podés reservar hasta ${MAX_WEEKS} fechas juntas.`)
+      .max(MAX_DATES, `Podés reservar hasta ${MAX_DATES} turnos juntos.`)
       .refine((d) => new Set(d).size === d.length, 'Hay fechas repetidas.'),
     start: minute,
     end: minute,

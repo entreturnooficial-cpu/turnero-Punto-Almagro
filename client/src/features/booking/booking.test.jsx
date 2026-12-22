@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockApi, renderApp } from '../../test/renderApp.jsx';
 import { NOW, agendaFor, machines, reservation, tenantApi } from '../../test/fixtures.js';
@@ -191,29 +191,62 @@ describe('reservar en dos pasos (solo Mercado Pago)', () => {
     expect(body.dates).toEqual(['2026-11-25', '2026-11-26', '2026-12-01']);
   });
 
-  it('no deja reservar más de 8 turnos juntos', async () => {
-    mockApi(tenantApi());
+  it('con «4 semanas», los días sumados también se repiten esas semanas', async () => {
+    const fetch = mockApi(
+      tenantApi({
+        'GET /agenda': (_b, q) => [200, agendaFor(q, { busy: ['2026-12-10'] })],
+        'POST /bookings': () => [409, { error: { code: 'CONFLICT', message: 'Probando.' } }],
+      }),
+    );
     renderApp('/agenda');
     const user = userEvent.setup();
     const dialog = await openBooking(user);
+    await user.click(within(dialog).getByRole('button', { name: '4 semanas' }));
     await user.click(within(dialog).getByRole('button', { name: /Agregar días/ }));
-    await user.click(await within(dialog).findByRole('button', { name: /Jueves 26 de noviembre: libre/ }));
-    await user.click(within(dialog).getByRole('button', { name: '8 semanas' }));
+    const days = within(dialog).getByRole('group', { name: 'Días de la semana' });
+    expect(within(dialog).getByText(/cada uno se repite las 4 semanas/)).toBeInTheDocument();
+    await user.click(await within(days).findByRole('button', { name: /Jueves 26 de noviembre: libre/ }));
 
+    // Miércoles y jueves durante 4 semanas: el jueves 10/12 está ocupado y se saltea.
+    const grid = await within(dialog).findByRole('table', { name: 'Turnos por semana' });
     expect(
-      await within(dialog).findByText(/Son 9 turnos y se pueden reservar hasta 8 juntos/),
+      within(grid)
+        .getAllByRole('columnheader')
+        .map((th) => th.textContent),
+    ).toEqual(['Mié', 'Jue']);
+    expect(within(grid).getAllByRole('row')).toHaveLength(5); // los días y las 4 semanas
+    expect(within(grid).getByText('Jueves 10 de diciembre: ocupado, se saltea')).toBeInTheDocument();
+    expect(within(grid).getByText('Miércoles 16 de diciembre: se reserva')).toBeInTheDocument();
+    expect(
+      within(dialog).getByText('Las fechas ocupadas se saltean. Se reservan 7 de 8.'),
     ).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: /Todo ahora/ })).toBeDisabled();
+    expect(within(dialog).getByText('Cada mié y jue desde el 25/11')).toBeInTheDocument();
+    expect(within(dialog).getByText('7 turnos')).toBeInTheDocument();
 
-    // Sacando el jueves quedan 8: se puede pagar, pero no se suman más días.
-    await user.click(within(dialog).getByRole('button', { name: /Jueves 26 de noviembre: sumado/ }));
-    expect(within(dialog).getByRole('button', { name: /Todo ahora/ })).toBeEnabled();
+    // La semana siguiente ya viene marcada por la repetición.
+    await user.click(within(dialog).getByRole('button', { name: 'Semana siguiente' }));
     expect(
-      within(dialog).getByRole('button', { name: /Viernes 27 de noviembre: libre, pero ya tenés el máximo/ }),
-    ).toBeDisabled();
-    expect(
-      within(dialog).getByText('Llegaste a 8 turnos: es lo máximo que se reserva junto.'),
-    ).toBeInTheDocument();
+      await within(days).findByRole('button', {
+        name: 'Jueves 3 de diciembre: ya está en las semanas que elegiste',
+      }),
+    ).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(within(dialog).getByRole('button', { name: /Todo ahora/ }));
+    await user.click(within(dialog).getByRole('checkbox', { name: /Acepto los/ }));
+    await user.click(within(dialog).getByRole('button', { name: 'Pagar $280.000 con Mercado Pago' }));
+    await within(dialog).findByRole('alert');
+    const body = JSON.parse(
+      fetch.mock.calls.find(([url, o]) => url.endsWith('/bookings') && o.method === 'POST')[1].body,
+    );
+    expect(body.dates).toEqual([
+      '2026-11-25',
+      '2026-11-26',
+      '2026-12-02',
+      '2026-12-03',
+      '2026-12-09',
+      '2026-12-16',
+      '2026-12-17',
+    ]);
   });
 
   it('una máquina ocupada en un día sumado no se cobra y dice qué día', async () => {
@@ -255,6 +288,56 @@ describe('reservar en dos pasos (solo Mercado Pago)', () => {
     );
     expect(body.dates).toEqual(['2026-11-25', '2026-11-26']);
     expect(body.machineIds).toBeUndefined();
+  });
+
+  it('pide las máquinas una vez por día y, si la reserva choca, las vuelve a pedir', async () => {
+    let taken = false;
+    const fetch = mockApi(
+      tenantApi({
+        'GET /catalog/machines/availability': () => [
+          200,
+          { machines: machines.map((m) => ({ ...m, available: !taken })) },
+        ],
+        'POST /bookings': () => {
+          taken = true; // otra profesional reservó la máquina mientras tanto
+          return [
+            409,
+            { error: { code: 'CONFLICT', message: 'La máquina ya está reservada en ese horario.' } },
+          ];
+        },
+      }),
+    );
+    const asked = () =>
+      fetch.mock.calls
+        .map(([url]) => String(url))
+        .filter((url) => url.includes('/catalog/machines/availability'))
+        .map((url) => new URL(url, 'http://localhost').searchParams.get('date'));
+    renderApp('/agenda');
+    const user = userEvent.setup();
+    const dialog = await openBooking(user);
+    await user.click(await within(dialog).findByRole('checkbox', { name: /Radiofrecuencia/ }));
+    await user.click(within(dialog).getByRole('button', { name: '4 semanas' }));
+    await user.click(within(dialog).getByRole('button', { name: /Agregar días/ }));
+    const days = within(dialog).getByRole('group', { name: 'Días de la semana' });
+    await user.click(await within(days).findByRole('button', { name: /Jueves 26 de noviembre: libre/ }));
+    await within(dialog).findByText('8 turnos');
+
+    // Miércoles y jueves durante 4 semanas: cada día se pidió una sola vez.
+    await waitFor(() => expect(asked()).toHaveLength(8));
+    expect(new Set(asked()).size).toBe(8);
+
+    await user.click(within(dialog).getByRole('button', { name: /Todo ahora/ }));
+    await user.click(within(dialog).getByRole('checkbox', { name: /Acepto los/ }));
+    await user.click(within(dialog).getByRole('button', { name: /^Pagar .* con Mercado Pago$/ }));
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('La máquina ya está reservada');
+
+    // Después del choque se vuelven a pedir los 8 días y la máquina aparece ocupada.
+    await waitFor(() => expect(asked()).toHaveLength(16));
+    await user.click(within(dialog).getByRole('button', { name: 'Volver' }));
+    expect(
+      await within(dialog).findByText('Ocupada el mié 25/11 y otros días en ese horario'),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole('checkbox', { name: /Radiofrecuencia/ })).not.toBeChecked();
   });
 
   it('muestra los términos encima de la reserva sin cerrarla', async () => {

@@ -1,5 +1,6 @@
 import {
   DAYS,
+  DAYS_SHORT,
   fmtDate,
   fmtDateShort,
   hoursLabel,
@@ -14,28 +15,45 @@ function listDates(dates) {
   return `${s.slice(0, -1).join(', ')} y ${s.at(-1)}`;
 }
 
+/** "mié, jue y sáb": los días de la semana de esas fechas, de lunes a domingo. */
+function listWeekdays(dates) {
+  const ws = [...new Set(dates.map(weekday))]
+    .sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7))
+    .map((w) => DAYS_SHORT[w].toLowerCase());
+  return `${ws.slice(0, -1).join(', ')} y ${ws.at(-1)}`;
+}
+
+/** "25/11" */
+const dayMonth = (d) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`;
+
 /**
- * Resumen del turno: box, día (o "cada martes desde el 25/11" si son varias semanas, o la lista de
- * días si se sumaron otros), horario y total. style lleva el color del box (--box).
+ * Resumen del turno: box, día (o "cada martes desde el 25/11" si son varias semanas, "cada mié y
+ * jue desde el 25/11" si se repiten varios días, o la lista de días si se sumaron sueltos), horario
+ * y total. weeks: cuántas semanas se repite. style lleva el color del box (--box).
  */
-export function Ticket({ boxName, style, dates, start, end, total }) {
+export function Ticket({ boxName, style, dates, weeks = 1, start, end, total }) {
   const n = dates.length;
   const first = dates[0];
   // Todas las fechas en el mismo día de la semana: es la reserva fija semanal.
-  const weekly = n > 1 && dates.every((d) => weekday(d) === weekday(first));
+  const sameDay = n > 1 && dates.every((d) => weekday(d) === weekday(first));
+  // Varios días de la semana que se repiten las semanas elegidas.
+  const repeated = n > 1 && !sameDay && weeks > 1;
   const when =
     n === 1
       ? fmtDate(first)
-      : weekly
-        ? `Cada ${DAYS[weekday(first)].toLowerCase()} desde el ${Number(first.slice(8))}/${Number(first.slice(5, 7))}`
-        : listDates(dates);
+      : sameDay
+        ? `Cada ${DAYS[weekday(first)].toLowerCase()} desde el ${dayMonth(first)}`
+        : repeated
+          ? `Cada ${listWeekdays(dates)} desde el ${dayMonth(first)}`
+          : listDates(dates);
+  const count = sameDay ? `${n} semanas` : repeated ? `${weeks} semanas` : `${n} días`;
   return (
     <div className="ticket" style={style}>
       <div>
         <span className="ticket-box">
           <i className="box-dot" />
           {boxName}
-          {n > 1 && ` · ${n} ${weekly ? 'semanas' : 'días'}`}
+          {n > 1 && ` · ${count}`}
         </span>
         <strong>{when}</strong>
         <span className="muted">

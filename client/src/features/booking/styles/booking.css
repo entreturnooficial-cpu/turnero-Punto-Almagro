@@ -309,6 +309,38 @@
   text-decoration: line-through;
 }
 
+/* La reserva fija de varios días: una fila por semana y una columna por día elegido. */
+.series-grid {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 4px;
+}
+.series-grid th {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+}
+.series-grid td {
+  height: 30px;
+  border-radius: 8px;
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.series-grid td.ok {
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.series-grid td.no {
+  background: var(--busy);
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
 .terms {
   padding-left: 20px;
   margin: 0;

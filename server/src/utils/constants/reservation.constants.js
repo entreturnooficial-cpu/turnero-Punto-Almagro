@@ -15,9 +15,15 @@ export const CANCELLABLE_STATUS = ['pendiente_pago', 'confirmada'];
 
 /** Minutos que se retiene un turno mientras se paga (RN10). */
 export const HOLD_MINUTES = 15;
-/** Máximo de turnos retenidos sin pagar por persona: evita que alguien bloquee la agenda. */
-export const MAX_UNPAID_HOLDS = 8;
-/** Fechas que se pueden reservar juntas, en un solo pago (semanas y días sumados). */
-export const MAX_WEEKS = 8;
+/**
+ * Turnos que se pueden reservar juntos, en un solo pago: hasta todos los días de la semana durante
+ * 8 semanas (los días sumados con "Agregar días" se repiten las semanas de la reserva fija).
+ */
+export const MAX_DATES = 7 * 8;
+/**
+ * Máximo de turnos retenidos sin pagar por persona: evita que alguien bloquee la agenda. Alcanza
+ * para una reserva de MAX_DATES turnos, pero no para sumarle otras sin pagar.
+ */
+export const MAX_UNPAID_HOLDS = MAX_DATES;
 /** Días que se pueden pedir de agenda de una vez. */
 export const MAX_AGENDA_DAYS = 42;

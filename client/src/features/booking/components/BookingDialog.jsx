@@ -12,7 +12,9 @@ import { useBook } from '../hooks/useBooking.js';
 import { Ticket } from './Ticket.jsx';
 import { TermsDialog } from './TermsDialog.jsx';
 import { DaysPicker } from './DaysPicker.jsx';
+import { SeriesGrid } from './SeriesGrid.jsx';
 import { bookingApi } from '../api/booking.api.js';
+import { MAX_DATES } from '../constants.js';
 import { PrivacyDialog, authApi } from '../../auth/index.js';
 
 const STEPS = ['Monto', 'Confirmar y pagar'];
@@ -21,12 +23,21 @@ const WEEKS = [
   [4, '4 semanas'],
   [8, '8 semanas'],
 ];
-/** Turnos que se reservan juntos, en un solo pago (el mismo tope que pone el servidor). */
-const MAX_DATES = 8;
 
-/** Máquinas y en qué días elegidos están ocupadas en ese horario (busyOn). */
-async function machinesFor(dates, start, end) {
-  const lists = await Promise.all(dates.map((date) => bookingApi.machinesAvailability({ date, start, end })));
+/**
+ * Máquinas y en qué días elegidos están ocupadas en ese horario (busyOn). Cada día se pide una sola
+ * vez: al sumar días o semanas, solo se piden las fechas nuevas.
+ */
+async function machinesFor(qc, dates, start, end) {
+  const lists = await Promise.all(
+    dates.map((date) =>
+      qc.fetchQuery({
+        queryKey: ['machines-day', date, start, end],
+        queryFn: () => bookingApi.machinesAvailability({ date, start, end }),
+        staleTime: 60_000,
+      }),
+    ),
+  );
   return lists[0].map((m) => {
     const busyOn = dates.filter((_, i) => !lists[i].find((x) => x.id === m.id)?.available);
     return { ...m, available: busyOn.length === 0, busyOn };
@@ -100,9 +111,13 @@ export function BookingDialog({ slot, settings, onClose }) {
   const [askPrivacy, setAskPrivacy] = useState(false);
 
   const { box, boxStyle, date, start, end } = slot;
-  // El mismo horario en las semanas que se repite, en los días sumados y en la semana que se mira.
-  const weekly = Array.from({ length: weeks }, (_, i) => addDays(date, i * 7));
-  const span = [...weekly, ...extra, ...(pickDays ? [weekStart, addDays(weekStart, 6)] : [])].sort();
+  // Los días elegidos (el de la agenda y los sumados), cada uno repetido las semanas elegidas.
+  const picked = [date, ...extra];
+  const series = [
+    ...new Set(picked.flatMap((d) => Array.from({ length: weeks }, (_, i) => addDays(d, i * 7)))),
+  ].sort();
+  // Ese horario se mira en todas esas fechas y en la semana que muestra "Agregar días".
+  const span = [...series, ...(pickDays ? [weekStart, addDays(weekStart, 6)] : [])].sort();
   const slots = useSlotStates({
     boxId: box.id,
     start,
@@ -112,22 +127,19 @@ export function BookingDialog({ slot, settings, onClose }) {
     enabled: weeks > 1 || pickDays,
   });
   const states = slots.data ?? {};
-  // El día elegido en la agenda siempre va; las otras semanas y los días sumados, si siguen libres.
-  const later = [...weekly.slice(1), ...extra];
-  const dates = later.some((d) => states[d] === undefined)
-    ? undefined
-    : [...new Set([date, ...later.filter((d) => states[d] === 'libre')])].sort();
+  // El día elegido en la agenda siempre va; las demás fechas, si siguen libres.
+  const isOk = (d) => d === date || states[d] === 'libre';
+  const known = series.every((d) => d === date || states[d] !== undefined);
+  const dates = known ? series.filter(isOk) : undefined;
   const n = dates?.length ?? 0;
   const tooMany = n > MAX_DATES;
-  const weeklyKnown = weekly.slice(1).every((d) => states[d] !== undefined);
-  const weeklyOk = weekly.filter((d, i) => i === 0 || states[d] === 'libre').length;
   // Último lunes que se puede mirar: la semana del último día que se puede reservar (como el servidor).
   const lastWeek = addDays(startOfWeek(today()), (settings.bookingWeeksAhead ?? 8) * 7);
   // Máquinas que se pueden sumar (y si están libres en ese horario todos los días elegidos).
   const machineDates = dates ?? [date];
   const machinesQuery = useQuery({
     queryKey: ['machines-availability', machineDates.join(','), start, end],
-    queryFn: () => machinesFor(machineDates, start, end),
+    queryFn: () => machinesFor(qc, machineDates, start, end),
     placeholderData: keepPreviousData,
   });
   const machines = machinesQuery.data ?? [];
@@ -176,6 +188,9 @@ export function BookingDialog({ slot, settings, onClose }) {
       if (err.status === 409) {
         qc.invalidateQueries({ queryKey: ['agenda'] });
         qc.invalidateQueries({ queryKey: ['settings'] });
+        // Si una máquina se ocupó mientras tanto, que se vea: se vuelven a pedir todos los días.
+        qc.invalidateQueries({ queryKey: ['machines-day'] });
+        qc.invalidateQueries({ queryKey: ['machines-availability'] });
       }
     }
   }
@@ -185,6 +200,7 @@ export function BookingDialog({ slot, settings, onClose }) {
       boxName={box.name}
       style={boxStyle}
       dates={dates ?? [date]}
+      weeks={weeks}
       start={start}
       end={end}
       total={q.total * Math.max(n, 1)}
@@ -229,26 +245,31 @@ export function BookingDialog({ slot, settings, onClose }) {
                   </button>
                 ))}
               </div>
-              {weeks > 1 && !weeklyKnown && !slots.error && (
+              {weeks > 1 && !known && !slots.error && (
                 <p className="small muted">Buscando si está libre esas semanas…</p>
               )}
-              {weeks > 1 && weeklyKnown && (
+              {weeks > 1 && known && (
                 <>
-                  <div className="series">
-                    {weekly.map((d, i) => {
-                      const ok = i === 0 || states[d] === 'libre';
-                      return (
-                        <span key={d} className={ok ? 'ok' : 'no'} title={ok ? 'Disponible' : 'Ocupado'}>
-                          {ok ? <Icon name="check" size={13} /> : '×'}
-                          {fmtDateShort(d)}
-                          <span className="sr-only">{ok ? ' disponible' : ' ocupado'}</span>
-                        </span>
-                      );
-                    })}
-                  </div>
-                  {weeklyOk < weeks && (
+                  {extra.length ? (
+                    // Varios días: una fila por semana y una columna por día.
+                    <SeriesGrid dates={series} isOk={isOk} />
+                  ) : (
+                    <div className="series">
+                      {series.map((d) => {
+                        const ok = isOk(d);
+                        return (
+                          <span key={d} className={ok ? 'ok' : 'no'} title={ok ? 'Disponible' : 'Ocupado'}>
+                            {ok ? <Icon name="check" size={13} /> : '×'}
+                            {fmtDateShort(d)}
+                            <span className="sr-only">{ok ? ' disponible' : ' ocupado'}</span>
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {n < series.length && (
                     <p className="small muted">
-                      Las fechas ocupadas se saltean. Se reservan {weeklyOk} de {weeks}.
+                      Las fechas ocupadas se saltean. Se reservan {n} de {series.length}.
                     </p>
                   )}
                 </>
@@ -263,8 +284,9 @@ export function BookingDialog({ slot, settings, onClose }) {
                 lastWeek={lastWeek}
                 onWeek={setWeekStart}
                 base={date}
-                included={weekly}
+                included={series.filter((d) => !picked.includes(d))}
                 extra={extra}
+                weeks={weeks}
                 states={states}
                 count={n}
                 max={MAX_DATES}

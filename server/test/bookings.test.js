@@ -6,6 +6,9 @@ import { User } from '../src/DAO/mongo/models/index.js';
 
 const H = (h) => h * 60;
 const cell = (agenda, date, boxId) => agenda.days.find((d) => d.date === date).boxes[boxId];
+/** Fecha ISO n días después. */
+const addDays = (iso, n) =>
+  new Date(Date.parse(`${iso}T12:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 
 describe('reservas', () => {
   let ctx;
@@ -142,13 +145,32 @@ describe('reservas', () => {
     expect(await Reservation.countDocuments({ box: b2, date: '2026-11-26', start: H(12) })).toBe(1);
   });
 
-  it('no deja retener más de 8 turnos sin pagar', async () => {
+  it('días sumados que se repiten: lunes, martes y viernes durante 4 semanas, en un solo pago', async () => {
+    const days = ['2026-11-30', '2026-12-01', '2026-12-04'];
+    const dates = days.flatMap((d) => [0, 7, 14, 21].map((n) => addDays(d, n))).sort();
+    const res = await laura.post('/api/bookings').send(body({ dates, start: H(12), end: H(16) }));
+    expect(res.status).toBe(201);
+    expect(res.body.reservations).toHaveLength(12);
+    expect(res.body.amountDue).toBe(12 * 40000);
+    expect(new Set(res.body.reservations.map((r) => r.groupId)).size).toBe(1);
+    expect(res.body.checkout.amount).toBe(12 * 40000);
+  });
+
+  it('hasta 56 turnos juntos (todos los días durante 8 semanas)', async () => {
+    const dates = Array.from({ length: 57 }, (_, i) => addDays('2026-11-26', i));
+    const res = await laura.post('/api/bookings').send(body({ dates }));
+    expect(res.status).toBe(400);
+    expect(res.body.error.message).toBe('Podés reservar hasta 56 turnos juntos.');
+  });
+
+  it('no deja retener más de 56 turnos sin pagar', async () => {
     const dates = ['2026-11-30', '2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28'];
     expect((await laura.post('/api/bookings').send(body({ dates, start: H(12), end: H(16) }))).status).toBe(
       201,
     );
-    const more = ['2026-12-01', '2026-12-08', '2026-12-15', '2026-12-22'];
-    const res = await laura.post('/api/bookings').send(body({ dates: more, start: H(12), end: H(16) }));
+    // 5 retenidos + 52 = 57: no entra (todas dentro de las semanas que se pueden reservar).
+    const more = Array.from({ length: 52 }, (_, i) => addDays('2026-11-26', i));
+    const res = await laura.post('/api/bookings').send(body({ dates: more, start: H(16), end: H(20) }));
     expect(res.status).toBe(409);
     expect(res.body.error.message).toMatch(/reservas sin pagar/);
   });
