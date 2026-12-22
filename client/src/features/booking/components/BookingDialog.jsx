@@ -16,6 +16,7 @@ import { SeriesGrid } from './SeriesGrid.jsx';
 import { bookingApi } from '../api/booking.api.js';
 import { MAX_DATES } from '../constants.js';
 import { PrivacyDialog, authApi } from '../../auth/index.js';
+import { owedTotal, useMyReservations } from '../../reservations/index.js';
 
 const STEPS = ['Monto', 'Confirmar y pagar'];
 const WEEKS = [
@@ -109,6 +110,7 @@ export function BookingDialog({ slot, settings, onClose }) {
   const [service, setService] = useState('');
   const [machineIds, setMachineIds] = useState([]);
   const [askPrivacy, setAskPrivacy] = useState(false);
+  const mine = useMyReservations();
 
   const { box, boxStyle, date, start, end } = slot;
   // Los días elegidos (el de la agenda y los sumados), cada uno repetido las semanas elegidas.
@@ -147,6 +149,11 @@ export function BookingDialog({ slot, settings, onClose }) {
   // El precio por hora de quien reserva (su categoría) viene en el precio del turno de la agenda.
   const pricePerHour = slot.price ? slot.price / ((end - start) / 60) : settings.pricePerHour;
   const q = quote(settings, start, end, { pricePerHour, machines: chosen });
+  // Tope de la seña: lo que ya debe de otras reservas más esta no puede pasar el monto de los
+  // ajustes; si pasa, se paga completa (el servidor controla lo mismo).
+  const cap = settings.depositCap;
+  const owed = owedTotal(mine.data ?? []);
+  const senaCapped = cap !== null && cap !== undefined && n > 0 && owed + q.total * n > cap;
   const each = payType === 'sena' ? q.deposit : q.total;
   const amountNow = each * n;
   const balance = (q.total - each) * n;
@@ -364,15 +371,21 @@ export function BookingDialog({ slot, settings, onClose }) {
                 flag="Recomendado"
               />
               <Option
-                selected={payType === 'sena'}
+                selected={payType === 'sena' && !senaCapped}
                 onClick={() => {
                   setPayType('sena');
                   setStep(2);
                 }}
-                disabled={!n || tooMany}
+                disabled={!n || tooMany || senaCapped}
                 title={`Seña del ${settings.depositPct}%`}
-                amount={money(q.deposit * n)}
-                sub={`El resto (${money((q.total - q.deposit) * n)}) ${many ? 'antes de cada turno' : 'antes del turno'}`}
+                amount={senaCapped ? null : money(q.deposit * n)}
+                sub={
+                  !senaCapped
+                    ? `El resto (${money((q.total - q.deposit) * n)}) ${many ? 'antes de cada turno' : 'antes del turno'}`
+                    : owed
+                      ? `Con seña, lo que tenés sin terminar de pagar puede sumar hasta ${money(cap)} (ya tenés ${money(owed)}): esta reserva se paga completa`
+                      : `Las reservas de más de ${money(cap)} se pagan completas`
+                }
               />
             </div>
           </>

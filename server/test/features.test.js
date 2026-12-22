@@ -240,6 +240,71 @@ describe('reglas de reserva configurables', () => {
     expect(res.body.error.message).toMatch(/ya pasó sin pagar/);
   });
 
+  // Ocho y siete días libres del box 2 de 8 a 12 (cada turno de Laura cuesta $40.000).
+  const EIGHT = [
+    '2026-11-30',
+    '2026-12-01',
+    '2026-12-02',
+    '2026-12-03',
+    '2026-12-04',
+    '2026-12-05',
+    '2026-12-07',
+    '2026-12-09',
+  ];
+  const SEVEN = [
+    '2026-12-10',
+    '2026-12-11',
+    '2026-12-12',
+    '2026-12-14',
+    '2026-12-15',
+    '2026-12-16',
+    '2026-12-17',
+  ];
+
+  it('con seña, una reserva de más de $280.000 (el tope inicial) se paga completa', async () => {
+    await Reservation.deleteMany({ tenant: t.data.users.laura._id }); // sin lo que debe en los datos de ejemplo
+    expect((await t.laura.get('/api/settings')).body.settings.depositCap).toBe(280000);
+    const sena = await t.book(t.laura, { dates: EIGHT, payType: 'sena' }); // $320.000
+    expect(sena.status).toBe(409);
+    expect(sena.body.error.message).toBe(
+      'Las reservas de más de $280.000 se pagan completas. Para reservar esta, pagá el total.',
+    );
+    expect(await Reservation.countDocuments({ tenant: t.data.users.laura._id })).toBe(0);
+    expect((await t.book(t.laura, { dates: EIGHT, payType: 'total' })).status).toBe(201);
+    // Justo el tope ($280.000) todavía se puede con seña.
+    const top = await t.book(t.laura, { dates: SEVEN, payType: 'sena' });
+    expect(top.status).toBe(201);
+    expect(top.body.amountDue).toBe(140000); // la seña del 50 %
+  });
+
+  it('el tope de la seña suma lo que ya debe de otras reservas', async () => {
+    await Reservation.deleteMany({ tenant: t.data.users.laura._id }); // sin lo que debe en los datos de ejemplo
+    await t.yanina.patch('/api/settings').send({ depositCap: 100000 });
+    const first = (await t.book(t.laura, { payType: 'sena' })).body.reservations[0]; // $40.000
+    await t.confirm(first.id, 20000);
+    const two = await t.book(t.laura, { boxId: t.b3, dates: ['2026-12-01', '2026-12-02'], payType: 'sena' });
+    expect(two.status).toBe(409);
+    expect(two.body.error.message).toBe(
+      'Con seña, tus reservas sin terminar de pagar pueden sumar hasta $100.000 (ya tenés $40.000). Para reservar esta, pagá el total.',
+    );
+    expect((await t.book(t.laura, { boxId: t.b3, dates: ['2026-12-01'], payType: 'sena' })).status).toBe(201);
+    // La que espera el pago de la seña también cuenta: ya suman $80.000.
+    const more = await t.book(t.laura, { boxId: t.b3, dates: ['2026-12-02'], payType: 'sena' });
+    expect(more.status).toBe(409);
+    expect(more.body.error.message).toMatch(/ya tenés \$80\.000/);
+    expect((await t.book(t.laura, { boxId: t.b3, dates: ['2026-12-02'], payType: 'total' })).status).toBe(
+      201,
+    );
+  });
+
+  it('sin tope de seña (vacío) se reserva con seña cualquier monto, y no acepta montos negativos', async () => {
+    await Reservation.deleteMany({ tenant: t.data.users.laura._id }); // sin lo que debe en los datos de ejemplo
+    expect((await t.yanina.patch('/api/settings').send({ depositCap: -1 })).status).toBe(400);
+    expect((await t.laura.patch('/api/settings').send({ depositCap: null })).status).toBe(403);
+    await t.yanina.patch('/api/settings').send({ depositCap: null });
+    expect((await t.book(t.laura, { dates: EIGHT, payType: 'sena' })).status).toBe(201);
+  });
+
   it('"la seña no se devuelve": al cancelar se devuelve solo lo pagado de más', async () => {
     await t.yanina.patch('/api/settings').send({ depositNonRefundable: true });
     const r = (await t.book(t.laura, { dates: ['2026-12-10'], payType: 'total' })).body.reservations[0];

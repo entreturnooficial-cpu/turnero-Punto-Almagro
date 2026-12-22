@@ -58,6 +58,8 @@ describe('ajustes: categorías, máquinas y reglas', () => {
     const user = userEvent.setup();
     await user.selectOptions(await screen.findByLabelText('Plazo para pagar'), '30');
     await user.selectOptions(screen.getByLabelText('Turnos con saldo pendiente'), '0');
+    // Con puntos de miles, como se escribe acá: se guarda 300000 (no 300 ni "sin límite").
+    await user.type(screen.getByLabelText('Seña solo hasta ($)'), '300.000');
     await user.click(screen.getByRole('checkbox', { name: /La seña no se devuelve nunca/ }));
     await user.type(screen.getByLabelText('CUIT del consultorio'), '20-12345678-6');
     await user.type(screen.getByLabelText('Punto de venta (web services)'), '3');
@@ -67,6 +69,7 @@ describe('ajustes: categorías, máquinas y reglas', () => {
     expect(sent(fetch, 'PATCH', '/settings')).toMatchObject({
       payWindowMin: 30,
       maxBalances: 0,
+      depositCap: 300000,
       depositNonRefundable: true,
       billing: { cuit: '20123456786', pointOfSale: 3, grossIncome: 'Exento' },
     });

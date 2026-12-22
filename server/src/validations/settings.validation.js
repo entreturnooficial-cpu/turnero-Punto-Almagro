@@ -36,6 +36,12 @@ export const settingsPatchBody = z
       message: 'El plazo para pagar tiene que ser de 10, 15, 30 o 60 minutos.',
     }),
     maxBalances: z.number().int().min(0).max(20).nullable(),
+    depositCap: z
+      .number({ error: 'Ingresá hasta qué monto se puede pagar con seña.' })
+      .int('El monto hasta el que se paga con seña va sin centavos.')
+      .min(0, 'El monto hasta el que se paga con seña no puede ser negativo.')
+      .max(100_000_000)
+      .nullable(),
     depositNonRefundable: z.boolean(),
     rescheduleMax: z.number().int().min(0).max(5),
     rescheduleDaysBefore: z.number().int().min(0).max(60),

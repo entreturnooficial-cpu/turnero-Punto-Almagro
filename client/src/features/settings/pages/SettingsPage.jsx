@@ -32,6 +32,7 @@ function toForm(s, boxes) {
     bookingWeeksAhead: String(s.bookingWeeksAhead ?? 8),
     payWindowMin: String(s.payWindowMin ?? 15),
     maxBalances: s.maxBalances === null || s.maxBalances === undefined ? '' : String(s.maxBalances),
+    depositCap: s.depositCap === null || s.depositCap === undefined ? '' : String(s.depositCap),
     depositNonRefundable: Boolean(s.depositNonRefundable),
     rescheduleMax: String(s.rescheduleMax ?? 1),
     rescheduleDaysBefore: String(s.rescheduleDaysBefore ?? 3),
@@ -63,6 +64,15 @@ function toPatch(f) {
   if (!Number.isInteger(pricePerHour) || pricePerHour < 0) return { error: 'Revisá el precio por hora.' };
   if (!(depositPct >= 0 && depositPct <= 100))
     return { error: 'La seña tiene que ser un porcentaje entre 0 y 100.' };
+  // Monto escrito como texto: acepta "280000", "280.000" y "$ 280.000" (los puntos de miles no
+  // se confunden con decimales, y nada se borra solo); vacío = sin límite.
+  const capText = f.depositCap.trim().replace(/^\$\s*/, '');
+  const depositCap =
+    capText === '' ? null : num(/^\d{1,3}(\.\d{3})+$/.test(capText) ? capText.replace(/\./g, '') : capText);
+  if (depositCap !== null && !(Number.isInteger(depositCap) && depositCap >= 0))
+    return {
+      error: 'Revisá hasta qué monto se paga con seña: un número sin centavos, o vacío para no poner límite.',
+    };
   if (!Number.isInteger(cancelDays) || cancelDays < 0) return { error: 'Revisá los días de anticipación.' };
   if (!(lateRefundPct >= 0 && lateRefundPct <= 100))
     return { error: 'La devolución tardía tiene que ser un porcentaje entre 0 y 100.' };
@@ -93,6 +103,7 @@ function toPatch(f) {
       bookingWeeksAhead: weeks,
       payWindowMin: Number(f.payWindowMin),
       maxBalances: f.maxBalances === '' ? null : Number(f.maxBalances),
+      depositCap,
       depositNonRefundable: f.depositNonRefundable,
       rescheduleMax: Number(f.rescheduleMax),
       rescheduleDaysBefore: days,
@@ -207,7 +218,12 @@ function SettingsForm({ settings, boxes }) {
           inputMode: 'numeric',
         })}
         {field('Seña (%)', 'depositPct', { type: 'number', min: 0, max: 100, step: 5 })}
+        {field('Seña solo hasta ($)', 'depositCap', { inputMode: 'numeric', placeholder: 'Sin límite' })}
       </div>
+      <p className="muted small">
+        Si una reserva, sumada a lo que la profesional todavía debe de otras, pasa ese monto, se paga
+        completa. Vacío: sin límite.
+      </p>
 
       <h2 className="card-title">Cancelaciones</h2>
       <div className="grid-3">

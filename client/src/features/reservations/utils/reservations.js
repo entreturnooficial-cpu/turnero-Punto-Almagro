@@ -6,6 +6,21 @@ export function isActive(r, now = Date.now()) {
   return r.status === 'pendiente_pago' && new Date(r.holdUntil).getTime() > now;
 }
 
+/**
+ * Lo que suman las reservas que todavía no se terminaron de pagar: las confirmadas con saldo y las
+ * señadas que esperan el pago (mientras dura la retención). Es lo que cuenta el tope de la seña,
+ * igual que el servidor.
+ */
+export function owedTotal(list, now = Date.now()) {
+  return list
+    .filter(
+      (r) =>
+        (r.status === 'confirmada' && r.paid < r.total) ||
+        (r.status === 'pendiente_pago' && r.payType === 'sena' && (!r.holdUntil || isActive(r, now))),
+    )
+    .reduce((sum, r) => sum + (r.total ?? 0), 0);
+}
+
 /** Estado para la etiqueta: suma "cumplida" y "venció el plazo de pago". */
 export function statusKey(r, now = Date.now()) {
   if (r.fulfilled) return 'cumplida';
