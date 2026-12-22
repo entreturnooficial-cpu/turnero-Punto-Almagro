@@ -392,7 +392,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     return runRange(from, to, options);
   }
 
-  async function runRange(rangeFrom, rangeTo, { tenantId } = {}) {
+  async function runRange(rangeFrom, rangeTo, { tenantId, expected } = {}) {
     if (mode === 'apagado') {
       throw new AppError(
         409,
@@ -429,6 +429,23 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
         mensaje: `Faltan datos del consultorio para facturar: ${emitterMissing}. Cargalos en Ajustes → Facturación.`,
       };
       return summary;
+    }
+    // El cartel de «Facturar» mostró un monto y unos turnos: si cambiaron desde entonces, no se factura nada.
+    if (expected && tenantId) {
+      const row = rows.find((item) => item.tenant.id === tenantId);
+      const now = new Set((row.reservations ?? []).map(String));
+      const same =
+        row.amount === expected.amount &&
+        now.size === new Set(expected.reservations).size &&
+        expected.reservations.every((id) => now.has(id));
+      if (!same) {
+        summary.error = {
+          codigo: 'cambio_desde_el_cartel',
+          mensaje:
+            'No se facturó: cambiaron los turnos de esta profesional desde que abriste el cartel. Revisalos y volvé a tocar «Facturar».',
+        };
+        return summary;
+      }
     }
     const today = localNow(clock()).date;
     const queue = [];

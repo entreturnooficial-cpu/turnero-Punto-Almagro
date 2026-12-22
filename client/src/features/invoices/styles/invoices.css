@@ -38,3 +38,10 @@
 .invoice-billed .nowrap {
   white-space: nowrap;
 }
+/* El cartel de «Facturar»: cuánto, a quién y las horas de cada espacio y de cada máquina. */
+.invoice-confirm ul {
+  margin: 4px 0 10px;
+  padding-left: 20px;
+  display: grid;
+  gap: 4px;
+}

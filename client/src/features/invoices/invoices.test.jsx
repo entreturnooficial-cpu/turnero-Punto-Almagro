@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockApi, renderApp } from '../../test/renderApp.jsx';
 import { NOW } from '../../test/fixtures.js';
@@ -166,13 +166,155 @@ describe('facturación', () => {
     await user.click(
       within(screen.getByText('Laura Gómez').closest('tr')).getByRole('button', { name: 'Facturar' }),
     );
+    // Primero el cartel de seguridad: hasta confirmar no se manda nada.
+    const posted = () =>
+      fetch.mock.calls.some(([url, o]) => o.method === 'POST' && url.endsWith('/invoices/run'));
+    const confirm = screen.getByRole('dialog', { name: 'Confirmar la factura' });
+    expect(confirm).toHaveTextContent('Modo prueba: no vale fiscalmente.');
+    expect(posted()).toBe(false);
+    await user.click(within(confirm).getByRole('button', { name: 'Sí, facturar $80.000' }));
     expect(await screen.findByText('Listo: 1 emitida, 1 con datos incompletos.')).toBeInTheDocument();
     const call = fetch.mock.calls.find(([url, o]) => o.method === 'POST' && url.endsWith('/invoices/run'));
-    expect(JSON.parse(call[1].body)).toEqual({ from: '2026-10-01', to: '2026-10-31', tenant: 'u1' });
+    // Va también lo que mostró el cartel: si cambió en el medio, el servidor no factura.
+    expect(JSON.parse(call[1].body)).toEqual({
+      from: '2026-10-01',
+      to: '2026-10-31',
+      tenant: 'u1',
+      expected: { amount: 80000, reservations: ['r1', 'r2'] },
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(downloadInvoicePdf).toHaveBeenCalledWith(
       '/invoices/f1/pdf',
       'Factura - Laura Gómez - octubre de 2026.pdf',
     );
+  });
+
+  it('antes de facturar muestra el monto y las horas de cada espacio y de cada máquina', async () => {
+    const laura = {
+      ...rows[0],
+      amount: 80000,
+      hours: 7.5,
+      reservations: ['r1', 'r2', 'r3'],
+      items: [
+        {
+          date: '2026-10-04',
+          space: 'Consultorio 1',
+          start: 480,
+          end: 720,
+          hours: 4,
+          machines: ['Sculp'],
+          amount: 40000,
+        },
+        {
+          date: '2026-10-11',
+          space: 'Gabinete',
+          start: 600,
+          end: 690,
+          hours: 1.5,
+          machines: ['Depilación definitiva', 'Sculp'],
+          amount: 25000,
+        },
+        {
+          date: '2026-10-18',
+          space: 'Consultorio 1',
+          start: 480,
+          end: 600,
+          hours: 2,
+          machines: [],
+          amount: 15000,
+        },
+      ],
+    };
+    const changed = 'No se facturó: cambiaron los turnos de esta profesional desde que abriste el cartel.';
+    const fetch = mockApi(
+      adminApi({
+        'GET /invoices': () => [200, { mode: 'real', rows: [laura] }],
+        'POST /invoices/run': () => [
+          200,
+          {
+            ambiente: 'real',
+            emitidas: [],
+            rechazadas: [],
+            inciertas: [],
+            revisar: [],
+            faltan: [],
+            sinIntentar: [],
+            error: { codigo: 'cambio_desde_el_cartel', mensaje: changed },
+          },
+        ],
+      }),
+    );
+    const downloads = downloadInvoicePdf.mock.calls.length;
+    renderApp('/admin/facturacion');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Facturar' }));
+    const confirm = screen.getByRole('dialog', { name: 'Confirmar la factura' });
+    expect(confirm).toHaveTextContent('Le vas a facturar $80.000 a Laura Gómez por:');
+    // Sale de los nombres de cada turno: un espacio o una máquina nuevos aparecen solos.
+    expect(
+      within(confirm)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual([
+      '6 horas de Consultorio 1',
+      '1 h 30 min de Gabinete',
+      '1 h 30 min de máquina Depilación definitiva',
+      '5 h 30 min de máquina Sculp',
+    ]);
+    expect(confirm).toHaveTextContent('3 turnos de octubre de 2026.');
+    expect(confirm).toHaveTextContent(/factura real: una vez emitida no se puede borrar/);
+    // «Volver» no factura nada.
+    await user.click(within(confirm).getByRole('button', { name: 'Volver' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(fetch.mock.calls.some(([, o]) => o.method === 'POST')).toBe(false);
+    // Si algo cambió desde que se abrió el cartel, el servidor no factura y se avisa.
+    await user.click(screen.getByRole('button', { name: 'Facturar' }));
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: 'Sí, facturar $80.000' }),
+    );
+    expect(await screen.findByText(changed)).toBeInTheDocument();
+    expect(downloadInvoicePdf.mock.calls.length).toBe(downloads);
+  });
+
+  it('el cartel de una factura en duda muestra la que quedó guardada', async () => {
+    const pending = [
+      {
+        ...rows[0],
+        invoice: {
+          id: 'f9',
+          status: 'incierta',
+          period: '2026-10-01..2026-10-07',
+          amount: 30000,
+          items: [{ ...rows[0].items[0], hours: 3, end: 660, machines: [] }],
+        },
+      },
+    ];
+    const fetch = mockApi(
+      adminApi({
+        'GET /invoices': () => [200, { mode: 'prueba', rows: pending }],
+        'POST /invoices/run': () => [
+          200,
+          { emitidas: [], rechazadas: [], inciertas: [], revisar: [], faltan: [], sinIntentar: [] },
+        ],
+      }),
+    );
+    renderApp('/admin/facturacion');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Facturar' }));
+    const confirm = screen.getByRole('dialog', { name: 'Confirmar la factura' });
+    expect(confirm).toHaveTextContent('Le vas a facturar $30.000 a Laura Gómez por:');
+    expect(
+      within(confirm)
+        .getAllByRole('listitem')
+        .map((li) => li.textContent),
+    ).toEqual(['3 horas de Consultorio 1']);
+    expect(confirm).toHaveTextContent('1 turno del 01/10/2026 al 07/10/2026.');
+    expect(confirm).toHaveTextContent(/primero se le pregunta a ARCA si ya salió/);
+    await user.click(within(confirm).getByRole('button', { name: 'Sí, facturar $30.000' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    // Una factura en duda ya se mandó a ARCA tal cual: no lleva lo del cartel.
+    const call = fetch.mock.calls.find(([url, o]) => o.method === 'POST' && url.endsWith('/invoices/run'));
+    expect(JSON.parse(call[1].body)).toEqual({ from: '2026-10-01', to: '2026-10-31', tenant: 'u1' });
   });
 
   it('permite completar los datos de facturación', async () => {

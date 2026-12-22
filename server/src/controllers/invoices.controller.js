@@ -11,6 +11,11 @@ const fields = { period: period.optional(), from: date.optional(), to: date.opti
 const validRange = (v) => Boolean((v.period && !v.from && !v.to) || (!v.period && v.from && v.to));
 const rangeSchema = z.object(fields).refine(validRange, 'Elegí fechas válidas.');
 const args = (v) => (v.period ? [v.period] : [v.from, v.to]);
+const objectId = z.string().refine((v) => mongoose.isValidObjectId(v), 'Identificador inválido.');
+// Lo que mostró el cartel de «Facturar» (monto y turnos): si cambió, no se factura nada.
+const expected = z
+  .object({ amount: z.number().nonnegative(), reservations: z.array(objectId).max(5000) })
+  .strict();
 
 /** /api/invoices: facturación con ARCA (solo la administradora). */
 export function invoicesController({ invoicesService }) {
@@ -49,20 +54,20 @@ export function invoicesController({ invoicesService }) {
       body: z
         .object({
           ...fields,
-          tenant: z
-            .string()
-            .refine((v) => mongoose.isValidObjectId(v), 'Identificador inválido.')
-            .optional(),
+          tenant: objectId.optional(),
+          expected: expected.optional(),
         })
         .strict()
-        .refine(validRange, 'Elegí fechas válidas.'),
+        .refine(validRange, 'Elegí fechas válidas.')
+        .refine((v) => !v.expected || v.tenant, 'Falta a quién se le factura.'),
     }),
     async (req, res) => {
-      const { period, from, to, tenant } = req.valid.body;
+      const { period, from, to, tenant, expected: shown } = req.valid.body;
+      const options = { tenantId: tenant, expected: shown };
       res.json(
         await (period
-          ? invoicesService.runMonth(period, { tenantId: tenant })
-          : invoicesService.runRange(from, to, { tenantId: tenant })),
+          ? invoicesService.runMonth(period, options)
+          : invoicesService.runRange(from, to, options)),
       );
     },
   );

@@ -3,12 +3,14 @@ import { Link } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { TenantProfileDialog } from '../../tenants/components/TenantProfileDialog.jsx';
 import { Icon } from '../../../shared/ui/Icon.jsx';
+import { ConfirmDialog } from '../../../shared/ui/Modal.jsx';
 import { ErrorState, PageLoader } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
 import { useRefreshAll } from '../../../shared/hooks/useRefreshAll.js';
 import { MONTHS, hoursLabel, money, today } from '../../../shared/utils/format.js';
 import { downloadInvoicePdf, invoicesApi } from '../api/invoices.api.js';
+import { usageLines } from '../utils/usage.js';
 
 function lastMonth() {
   const [y, m] = today().split('-').map(Number);
@@ -125,6 +127,74 @@ function lockReason(row, mode, emitterMissing) {
   return null;
 }
 
+/** Si la fila tiene el botón «Facturar»: le queda algo sin facturar o tiene una factura en duda para confirmar. */
+const canBill = (row) =>
+  row.invoice?.status !== 'emitida' && (row.reservations?.length > 0 || row.invoice?.status === 'incierta');
+
+/**
+ * El cartel de seguridad antes de facturar: cuánto, a quién y por qué (las horas de cada espacio y de cada
+ * máquina). Se arma con los nombres guardados en los turnos, así que un box o una máquina nuevos aparecen solos.
+ * Con una factura «en duda» muestra la que quedó guardada: al confirmar, primero se le pregunta a ARCA si salió.
+ */
+function InvoiceConfirm({ row, from, to, mode, locked, busy, onOk, onClose }) {
+  const pending = row?.invoice?.status === 'incierta';
+  const source = pending ? row.invoice : row;
+  const items = source?.items ?? [];
+  const amount = source?.amount ?? 0;
+  const lines = usageLines(items);
+  const dates = pending ? invoiceDates(row.invoice) : { from, to };
+  const period = row ? rangeLabel(dates.from, dates.to) : '';
+  return (
+    <ConfirmDialog
+      open={Boolean(row)}
+      title="Confirmar la factura"
+      okLabel={`Sí, facturar ${money(amount)}`}
+      busy={busy}
+      okDisabled={Boolean(locked)}
+      onOk={onOk}
+      onClose={onClose}
+    >
+      {row && (
+        <div className="invoice-confirm">
+          <p>
+            Le vas a facturar <strong>{money(amount)}</strong> a <strong>{row.tenant.name}</strong>
+            {lines.length ? ' por:' : '.'}
+          </p>
+          {lines.length > 0 && (
+            <ul>
+              {lines.map((line, index) => (
+                <li key={index}>
+                  <strong>{hoursLabel(line.minutes)}</strong> de {line.label}
+                </li>
+              ))}
+            </ul>
+          )}
+          {items.length > 0 && (
+            <p className="small muted">
+              {items.length} {items.length === 1 ? 'turno' : 'turnos'}{' '}
+              {period.startsWith('del ') ? period : `de ${period}`}.
+            </p>
+          )}
+          {pending && (
+            <p className="small warn-text">
+              Esta factura quedó en duda: primero se le pregunta a ARCA si ya salió, para no hacerla dos
+              veces.
+            </p>
+          )}
+          {mode === 'real' && (
+            <p className="small">
+              Es una factura real: una vez emitida no se puede borrar (para anularla hace falta una nota de
+              crédito).
+            </p>
+          )}
+          {mode === 'prueba' && <p className="small muted">Modo prueba: no vale fiscalmente.</p>}
+          {locked && <p className="small warn-text">{locked}</p>}
+        </div>
+      )}
+    </ConfirmDialog>
+  );
+}
+
 /**
  * Facturación: una Factura C por profesional y por mes, con lo que pagó por sus turnos cumplidos.
  * El modo (apagado / prueba / real) lo define el servidor con ARCA_MODE.
@@ -137,6 +207,8 @@ export function InvoicesPage() {
   const problem = rangeProblem(from, to);
   const valid = !problem;
   const [editingTenant, setEditingTenant] = useState(null);
+  // A quién se le está por facturar (el cartel de confirmación muestra su fila con los datos al día).
+  const [confirmingId, setConfirmingId] = useState(null);
   const refresh = useRefreshAll();
   const q = useQuery({
     queryKey: ['invoices', from, to],
@@ -148,7 +220,7 @@ export function InvoicesPage() {
   const download = (action) =>
     action.catch((err) => toast(`No se pudo descargar el PDF: ${err.message}`, { kind: 'error' }));
   const run = useMutation({
-    mutationFn: ({ from, to, tenant }) => invoicesApi.run({ from, to, tenant }),
+    mutationFn: ({ from, to, tenant, expected }) => invoicesApi.run({ from, to, tenant, expected }),
     onSuccess: (r, value) => {
       toast(runMessage(r), { kind: r.error ? 'error' : 'ok' });
       const issued = r.emitidas.find((item) => item.tenantId === value.tenant);
@@ -179,6 +251,27 @@ export function InvoicesPage() {
   const [modeText, modeTone] = mode ? (MODE[mode] ?? MODE.apagado) : [];
   const rows = data?.rows ?? [];
   const total = rows.reduce((s, r) => s + (r.allAmount ?? r.amount), 0);
+  // Si al volver a cargar la fila ya no tiene nada para facturar, el cartel se cierra solo.
+  const confirming = confirmingId
+    ? (rows.find((r) => r.tenant.id === confirmingId && canBill(r)) ?? null)
+    : null;
+  const confirmRun = () => {
+    const r = confirming;
+    if (!r) return;
+    run.mutate(
+      {
+        from,
+        to,
+        tenant: r.tenant.id,
+        name: r.tenant.name,
+        // Lo que dice el cartel: si cambió en el medio, el servidor no factura nada y avisa.
+        ...(r.invoice?.status === 'incierta'
+          ? {}
+          : { expected: { amount: r.amount, reservations: r.reservations } }),
+      },
+      { onSettled: () => setConfirmingId(null) },
+    );
+  };
 
   return (
     <>
@@ -343,24 +436,21 @@ export function InvoicesPage() {
                               elegí otras fechas, por ejemplo solo el día de ese turno.
                             </div>
                           )}
-                          {r.invoice?.status !== 'emitida' &&
-                            (r.reservations?.length > 0 || r.invoice?.status === 'incierta') && (
-                              <button
-                                type="button"
-                                className="btn btn-primary"
-                                disabled={Boolean(lock) || run.isPending}
-                                title={lock ?? undefined}
-                                onClick={() =>
-                                  run.mutate({ from, to, tenant: r.tenant.id, name: r.tenant.name })
-                                }
-                              >
-                                {run.isPending && run.variables?.tenant === r.tenant.id && (
-                                  <span className="spinner" aria-hidden="true" />
-                                )}
-                                {lock && <Icon name="lock" size={16} />}
-                                Facturar
-                              </button>
-                            )}
+                          {canBill(r) && (
+                            <button
+                              type="button"
+                              className="btn btn-primary"
+                              disabled={Boolean(lock) || run.isPending}
+                              title={lock ?? undefined}
+                              onClick={() => setConfirmingId(r.tenant.id)}
+                            >
+                              {run.isPending && run.variables?.tenant === r.tenant.id && (
+                                <span className="spinner" aria-hidden="true" />
+                              )}
+                              {lock && <Icon name="lock" size={16} />}
+                              Facturar
+                            </button>
+                          )}
                           {r.invoice?.status !== 'emitida' && r.missing && (
                             <div className="small">
                               <span className="warn-text">Para facturarle falta: {r.missing}.</span>{' '}
@@ -403,6 +493,16 @@ export function InvoicesPage() {
       {editingTenant && (
         <TenantProfileDialog user={editingTenant} billingOnly onClose={() => setEditingTenant(null)} />
       )}
+      <InvoiceConfirm
+        row={confirming}
+        from={from}
+        to={to}
+        mode={mode}
+        locked={confirming ? lockReason(confirming, mode, data?.emitterMissing) : null}
+        busy={run.isPending}
+        onOk={confirmRun}
+        onClose={() => setConfirmingId(null)}
+      />
     </>
   );
 }

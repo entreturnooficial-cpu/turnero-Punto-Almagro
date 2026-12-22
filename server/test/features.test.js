@@ -464,6 +464,35 @@ describe('facturación con ARCA (simulado)', () => {
         status: 'confirmada',
         payments: [],
       });
+    // El cartel de «Facturar» mostró otra cosa (por ejemplo, antes de que se sumara un turno): no se factura nada.
+    const shown = (await t.yanina.get('/api/invoices?from=2026-10-01&to=2026-10-07')).body.rows[0];
+    expect(shown).toMatchObject({ amount: 40000, reservations: [expect.any(String)] });
+    for (const expected of [
+      { amount: 39000, reservations: shown.reservations },
+      { amount: 40000, reservations: [] },
+      { amount: 40000, reservations: [String(t.data.users.laura._id)] },
+    ]) {
+      const stale = (
+        await t.yanina
+          .post('/api/invoices/run')
+          .send({ from: '2026-10-01', to: '2026-10-07', tenant: String(t.data.users.laura._id), expected })
+      ).body;
+      expect(stale.error.codigo).toBe('cambio_desde_el_cartel');
+      expect(stale.emitidas).toHaveLength(0);
+    }
+    expect(arcaSim.comprobantes.size).toBe(0);
+    expect(await Invoice.countDocuments()).toBe(0);
+    // Sin decir a quién, o con datos raros, no se acepta.
+    for (const body of [
+      { from: '2026-10-01', to: '2026-10-07', expected: { amount: 40000, reservations: shown.reservations } },
+      {
+        from: '2026-10-01',
+        to: '2026-10-07',
+        tenant: String(t.data.users.laura._id),
+        expected: { amount: -1, reservations: ['mal'] },
+      },
+    ])
+      expect((await t.yanina.post('/api/invoices/run').send(body)).status).toBe(400);
     const first = (await t.yanina.post('/api/invoices/run').send({ from: '2026-10-01', to: '2026-10-07' }))
       .body;
     expect(first.emitidas).toHaveLength(1);
@@ -616,11 +645,16 @@ describe('facturación con ARCA (simulado)', () => {
       400,
     );
     expect((await t.yanina.post('/api/invoices/run').send({ period: '2026-11' })).status).toBe(400); // mes en curso
+    // Con lo mismo que mostró el cartel de «Facturar» (los turnos en otro orden no importan), se factura.
+    const laura = vista.rows.find((r) => r.tenant.name === 'Laura Gómez');
     const run = (
-      await t.yanina
-        .post('/api/invoices/run')
-        .send({ period: '2026-10', tenant: String(t.data.users.laura._id) })
+      await t.yanina.post('/api/invoices/run').send({
+        period: '2026-10',
+        tenant: String(t.data.users.laura._id),
+        expected: { amount: laura.amount, reservations: [...laura.reservations].reverse() },
+      })
     ).body;
+    expect(run.error).toBeUndefined();
     expect(run.emitidas).toHaveLength(1);
     expect(run.faltan).toHaveLength(0);
     expect(await Invoice.countDocuments()).toBe(1);
