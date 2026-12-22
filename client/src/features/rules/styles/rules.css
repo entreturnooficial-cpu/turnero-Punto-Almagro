@@ -12,11 +12,19 @@
   border: 1px solid var(--line);
   border-top: 4px solid var(--box, var(--accent));
 }
+.info-box h2,
 .info-box h3 {
   display: flex;
   align-items: center;
   gap: 8px;
   margin-bottom: 6px;
+}
+/* En «Máquinas» el nombre de cada una es un h2: del mismo tamaño que los h3 del reglamento. */
+.info-box h2 {
+  font-size: 1.17em;
+}
+.machines-how {
+  margin-bottom: 12px;
 }
 .facts {
   display: grid;

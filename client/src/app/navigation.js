@@ -3,6 +3,7 @@ export const NAV = {
   tenant: [
     { to: '/agenda', label: 'Reservar', icon: 'calendar' },
     { to: '/mis-reservas', label: 'Mis reservas', icon: 'list' },
+    { to: '/maquinas', label: 'Máquinas', icon: 'machine' },
     { to: '/reglamento', label: 'Reglamento', icon: 'book' },
   ],
   admin: [

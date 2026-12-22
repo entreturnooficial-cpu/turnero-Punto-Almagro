@@ -16,7 +16,7 @@ import {
 } from '../features/auth/index.js';
 import { TenantAgendaPage, AdminAgendaPage } from '../features/agenda/index.js';
 import { MyReservationsPage } from '../features/reservations/index.js';
-import { RulesPage } from '../features/rules/index.js';
+import { MachinesPage, RulesPage } from '../features/rules/index.js';
 import { PaymentResultPage, SimulatedPaymentPage, AdminPaymentsPage } from '../features/payments/index.js';
 import { TenantsPage } from '../features/tenants/index.js';
 import { SummaryPage } from '../features/stats/index.js';
@@ -64,6 +64,7 @@ export const routes = [
                     children: [
                       { path: '/agenda', element: <TenantAgendaPage /> },
                       { path: '/mis-reservas', element: <MyReservationsPage /> },
+                      { path: '/maquinas', element: <MachinesPage /> },
                       { path: '/reglamento', element: <RulesPage /> },
                       { path: '/pago/resultado', element: <PaymentResultPage /> },
                       { path: '/pago/simulado', element: <SimulatedPaymentPage /> },

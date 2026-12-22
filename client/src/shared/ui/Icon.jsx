@@ -33,6 +33,9 @@ const ICONS = {
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/>',
   alert: '<path d="M12 4 2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.5"/>',
   receipt: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/>',
+  // Un equipo con su pantalla y el cable del cabezal (para «Máquinas»).
+  machine:
+    '<rect x="3.5" y="3" width="12" height="14" rx="2"/><path d="M6.5 6.5h6M6.5 10h3.5M15.5 9h2.5a2 2 0 0 1 2 2v5.5a3.5 3.5 0 0 1-3.5 3.5H16M6 21h7M9.5 17v4"/>',
 };
 
 export function Icon({ name, size = 20, className = '' }) {

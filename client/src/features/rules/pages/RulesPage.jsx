@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router';
 import { EmptyState, ErrorState, PageLoader } from '../../../shared/ui/feedback.jsx';
 import { minToStr, money } from '../../../shared/utils/format.js';
 import { useSettings, policyLines, termsList, catalogApi } from '../../settings/index.js';
@@ -97,26 +98,9 @@ export function RulesPage() {
             </p>
           )}
           {activeMachines.length > 0 && (
-            <section className="stack">
-              <h2 className="section-title">Máquinas para alquilar</h2>
-              <p className="muted small">Las sumás al reservar: se cobran por hora, aparte del box.</p>
-              <div className="info-grid">
-                {activeMachines.map((m) => (
-                  <article key={m.id} className="info-box">
-                    {m.hasPhoto && (
-                      <img
-                        className="info-photo"
-                        src={catalogApi.photoUrl('machines', m.id)}
-                        alt={`Foto de ${m.name}`}
-                      />
-                    )}
-                    <h3>{m.name}</h3>
-                    <p className="small">{money(m.pricePerHour)} la hora</p>
-                    {m.desc && <p className="muted small">{m.desc}</p>}
-                  </article>
-                ))}
-              </div>
-            </section>
+            <p className="muted small">
+              También podés sumar máquinas a la reserva: miralas en <Link to="/maquinas">Máquinas</Link>.
+            </p>
           )}
           <article className="prose">
             <h2>Términos y condiciones</h2>
