@@ -191,6 +191,16 @@ Si no fuiste vos, ignorá este mensaje.`,
 
 /* ---------- Facturas ---------- */
 
+export const notaDeCreditoEmitida = (t, n) => [
+  `Se anuló la factura del alquiler ${n.periodLabel.startsWith('del ') ? '' : 'de '}${n.periodLabel}`,
+  `Hola ${t.name}:
+
+Se canceló un turno que ya estaba facturado, así que se anuló la factura C N.º ${String(n.pointOfSale).padStart(5, '0')}-${String(n.invoiceNumber).padStart(8, '0')} con la nota de crédito C N.º ${String(n.pointOfSale).padStart(5, '0')}-${String(n.number).padStart(8, '0')} por ${money(n.amount)}.
+CAE: ${n.cae} (vence el ${n.caeDue}).
+
+Si en esa factura había otros turnos, te va a llegar una factura nueva por esos.`,
+];
+
 export const facturaEmitida = (t, inv) => [
   `Factura del alquiler ${inv.periodLabel.startsWith('del ') ? '' : 'de '}${inv.periodLabel}`,
   `Hola ${t.name}:

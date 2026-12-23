@@ -4,10 +4,33 @@ import { jsonOptions } from '../../../utils/to-json.util.js';
 const { ObjectId } = mongoose.Schema.Types;
 
 /**
+ * La nota de crédito C que anula una factura entera. Pasa por los mismos estados que la factura
+ * (pendiente → incierta → emitida / rechazada / revisar) y también anota el número ANTES de mandarlo.
+ */
+const creditNoteSchema = new mongoose.Schema(
+  {
+    status: {
+      type: String,
+      enum: ['pendiente', 'incierta', 'emitida', 'rechazada', 'revisar'],
+      required: true,
+    },
+    comprobante: { type: Object, required: true },
+    by: { type: ObjectId, ref: 'User' }, // la administradora que la pidió
+    number: Number,
+    numberAt: Date,
+    cae: String,
+    caeDue: String,
+    notes: [{ codigo: Number, mensaje: String, _id: false }],
+  },
+  { _id: false },
+);
+
+/**
  * Factura C mensual de una profesional por el alquiler de boxes (ARCA, WSFEv1).
  * Estados: pendiente → incierta (número anotado, esperando a ARCA) → emitida / rechazada / revisar.
  * Lo que se manda a ARCA queda congelado (comprobante + fingerprint); el número se anota ANTES de
  * mandarlo, así un corte no factura dos veces (se concilia en la corrida siguiente).
+ * Una emitida pasa a «anulada» cuando sale su nota de crédito: sus turnos se pueden volver a facturar.
  */
 export const invoiceSchema = new mongoose.Schema(
   {
@@ -18,7 +41,7 @@ export const invoiceSchema = new mongoose.Schema(
     env: { type: String, enum: ['prueba', 'real'], required: true },
     status: {
       type: String,
-      enum: ['pendiente', 'incierta', 'emitida', 'rechazada', 'revisar'],
+      enum: ['pendiente', 'incierta', 'emitida', 'rechazada', 'revisar', 'anulada'],
       required: true,
     },
     amount: { type: Number, required: true },
@@ -51,6 +74,7 @@ export const invoiceSchema = new mongoose.Schema(
     cae: String,
     caeDue: String,
     notes: [{ codigo: Number, mensaje: String, _id: false }],
+    creditNote: creditNoteSchema,
   },
   { timestamps: true },
 );

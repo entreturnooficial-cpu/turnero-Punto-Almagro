@@ -8,7 +8,7 @@ import { ErrorState, PageLoader } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
 import { useRefreshAll } from '../../../shared/hooks/useRefreshAll.js';
-import { MONTHS, hoursLabel, money, today } from '../../../shared/utils/format.js';
+import { MONTHS, addDays, hoursLabel, money, today } from '../../../shared/utils/format.js';
 import { downloadInvoicePdf, invoicesApi } from '../api/invoices.api.js';
 import { usageLines } from '../utils/usage.js';
 
@@ -31,6 +31,15 @@ const rangeLabel = (from, to, file = false) => {
       .join(file ? '-' : '/');
   return `del ${date(from)} al ${date(to)}`;
 };
+/** «octubre de 2026» → «de octubre de 2026»; «del 1/10 al 7/10» queda igual. */
+const ofRange = (from, to) => {
+  const label = rangeLabel(from, to);
+  return label.startsWith('del ') ? label : `de ${label}`;
+};
+const numberLabel = (pointOfSale, number) =>
+  `${String(pointOfSale).padStart(5, '0')}-${String(number).padStart(8, '0')}`;
+/** El último día que se puede facturar: ayer (un turno de hoy todavía se puede cancelar). */
+const lastBillable = () => addDays(today(), -1);
 const invoiceFileName = (name, from, to) => `Factura - ${name} - ${rangeLabel(from, to, true)}.pdf`;
 /** Desde y hasta de una factura; si no vinieran, salen de su clave («2026-09» es del 1 al último día). */
 const invoiceDates = (inv) => {
@@ -48,7 +57,8 @@ const invoiceDates = (inv) => {
 function rangeProblem(from, to) {
   if (!from || !to) return 'Elegí las dos fechas.';
   if (from > to) return '"Desde" tiene que ser anterior o igual a "hasta".';
-  if (to > today()) return 'La fecha "hasta" no puede ser posterior a hoy.';
+  if (to > lastBillable())
+    return 'La fecha "hasta" tiene que ser anterior a hoy: cada día se factura cuando ya terminó.';
   if ((Date.parse(to) - Date.parse(from)) / 86400000 + 1 > 366) return 'Elegí como mucho un año.';
   return null;
 }
@@ -195,6 +205,104 @@ function InvoiceConfirm({ row, from, to, mode, locked, busy, onOk, onClose }) {
   );
 }
 
+/** Cómo quedó una nota de crédito que se pidió y todavía no salió. */
+const NOTE_STATUS = {
+  incierta: 'La nota de crédito quedó en duda: volvé a tocar el botón en unos minutos para confirmarla.',
+  rechazada: 'ARCA rechazó la nota de crédito.',
+  revisar: 'La nota de crédito hay que revisarla a mano en ARCA, con tu contador.',
+};
+
+/** Facturas con turnos que después se cancelaron, de cualquier fecha: siguen vigentes hasta anularlas. */
+function CreditNotesDue({ list, mode, busyId, onIssue }) {
+  if (!list?.length) return null;
+  return (
+    <section className="panel stack credit-notes" aria-labelledby="credit-notes-title">
+      <h2 id="credit-notes-title">Facturas para anular</h2>
+      <p className="small muted">
+        Se cancelaron turnos que ya estaban facturados. Ante ARCA esas facturas siguen vigentes hasta que
+        hagas la nota de crédito.
+      </p>
+      <ul>
+        {list.map((due) => (
+          <li key={due.id}>
+            <div>
+              <strong>{due.tenant.name}</strong> · factura N.º{' '}
+              <span className="nowrap">{numberLabel(due.pointOfSale, due.number)}</span>{' '}
+              {ofRange(due.from, due.to)}, por {money(due.amount)}
+              <div className="small warn-text">
+                {due.cancelled === 1 ? 'Se canceló 1' : `Se cancelaron ${due.cancelled}`} de{' '}
+                {due.count === 1 ? '1 turno' : `${due.count} turnos`} ({money(due.cancelledAmount)}).
+              </div>
+              {NOTE_STATUS[due.status] && (
+                <div className="small">
+                  {NOTE_STATUS[due.status]}
+                  {due.notes ? ` ${due.notes}` : ''}
+                </div>
+              )}
+            </div>
+            {due.status !== 'revisar' && (
+              <button
+                type="button"
+                className="btn btn-primary"
+                disabled={mode === 'apagado' || Boolean(busyId)}
+                onClick={() => onIssue(due.id)}
+              >
+                {busyId === due.id && <span className="spinner" aria-hidden="true" />}
+                {due.status === 'incierta' ? 'Confirmar con ARCA' : 'Hacer nota de crédito'}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** El cartel antes de anular: qué factura, por cuánto y qué pasa con los turnos que no se cancelaron. */
+function CreditNoteConfirm({ due, mode, busy, onOk, onClose }) {
+  const kept = due ? due.count - due.cancelled : 0;
+  return (
+    <ConfirmDialog
+      open={Boolean(due)}
+      title="Anular la factura"
+      okLabel="Sí, hacer la nota de crédito"
+      danger
+      busy={busy}
+      onOk={onOk}
+      onClose={onClose}
+    >
+      {due && (
+        <div className="invoice-confirm">
+          <p>
+            Vas a anular la factura N.º {numberLabel(due.pointOfSale, due.number)} de{' '}
+            <strong>{due.tenant.name}</strong> con una nota de crédito por{' '}
+            <strong>{money(due.amount)}</strong>, el total de la factura.
+          </p>
+          {kept > 0 && (
+            <p>
+              {kept === 1
+                ? 'El turno que no se canceló queda sin facturar: después volvé a facturarlo.'
+                : `Los ${kept} turnos que no se cancelaron quedan sin facturar: después volvé a facturarlos.`}
+            </p>
+          )}
+          {mode === 'real' && (
+            <p className="small">Es una nota de crédito real: una vez emitida no se puede borrar.</p>
+          )}
+          {mode === 'prueba' && <p className="small muted">Modo prueba: no vale fiscalmente.</p>}
+        </div>
+      )}
+    </ConfirmDialog>
+  );
+}
+
+function creditNoteMessage(r) {
+  if (r.status === 'emitida') return 'Listo: la factura quedó anulada con la nota de crédito.';
+  if (r.status === 'incierta')
+    return 'ARCA no contestó y la nota de crédito quedó en duda: volvé a probar en unos minutos.';
+  if (r.status === 'rechazada') return `ARCA rechazó la nota de crédito: ${r.motivo}`;
+  return `No se pudo hacer la nota de crédito: ${r.motivo}`;
+}
+
 /**
  * Facturación: una Factura C por profesional y por mes, con lo que pagó por sus turnos cumplidos.
  * El modo (apagado / prueba / real) lo define el servidor con ARCA_MODE.
@@ -209,6 +317,7 @@ export function InvoicesPage() {
   const [editingTenant, setEditingTenant] = useState(null);
   // A quién se le está por facturar (el cartel de confirmación muestra su fila con los datos al día).
   const [confirmingId, setConfirmingId] = useState(null);
+  const [voidingId, setVoidingId] = useState(null);
   const refresh = useRefreshAll();
   const q = useQuery({
     queryKey: ['invoices', from, to],
@@ -232,6 +341,15 @@ export function InvoicesPage() {
     onError: (err) => toast(err.message, { kind: 'error' }),
     onSettled: () => refresh(),
   });
+  const creditNote = useMutation({
+    mutationFn: (id) => invoicesApi.creditNote(id),
+    onSuccess: (r) => toast(creditNoteMessage(r), { kind: r.status === 'emitida' ? 'ok' : 'error' }),
+    onError: (err) => toast(err.message, { kind: 'error' }),
+    onSettled: () => {
+      setVoidingId(null);
+      refresh();
+    },
+  });
   const test = useMutation({
     mutationFn: invoicesApi.test,
     onSuccess: (r) =>
@@ -250,6 +368,7 @@ export function InvoicesPage() {
   const mode = data?.mode;
   const [modeText, modeTone] = mode ? (MODE[mode] ?? MODE.apagado) : [];
   const rows = data?.rows ?? [];
+  const voiding = data?.creditNotesDue?.find((due) => due.id === voidingId) ?? null;
   const total = rows.reduce((s, r) => s + (r.allAmount ?? r.amount), 0);
   // Si al volver a cargar la fila ya no tiene nada para facturar, el cartel se cierra solo.
   const confirming = confirmingId
@@ -300,6 +419,13 @@ export function InvoicesPage() {
         </div>
       </section>
 
+      <CreditNotesDue
+        list={data?.creditNotesDue}
+        mode={mode}
+        busyId={creditNote.isPending ? creditNote.variables : null}
+        onIssue={setVoidingId}
+      />
+
       <section className="panel stack">
         <div className="invoice-month">
           {['from', 'to'].map((field) => (
@@ -308,7 +434,7 @@ export function InvoicesPage() {
               <input
                 type="date"
                 value={dates[field]}
-                max={today()}
+                max={lastBillable()}
                 onChange={(e) => setDates({ ...dates, [field]: e.target.value })}
               />
             </label>
@@ -489,6 +615,39 @@ export function InvoicesPage() {
               .
             </p>
           ))}
+        {data?.voided?.length > 0 && (
+          <div className="credit-notes">
+            <h2>Facturas anuladas</h2>
+            <ul>
+              {data.voided.map((v) => (
+                <li key={v.id}>
+                  <div>
+                    <strong>{v.tenant.name}</strong> · factura N.º{' '}
+                    <span className="nowrap">{numberLabel(v.pointOfSale, v.number)}</span>{' '}
+                    {ofRange(v.from, v.to)}, por {money(v.amount)}
+                    <div className="small muted">
+                      Anulada con la nota de crédito N.º {numberLabel(v.pointOfSale, v.creditNoteNumber)}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    onClick={() =>
+                      download(
+                        downloadInvoicePdf(
+                          `/invoices/${v.id}/credit-note/pdf`,
+                          `Nota de crédito - ${v.tenant.name} - ${rangeLabel(v.from, v.to, true)}.pdf`,
+                        ),
+                      )
+                    }
+                  >
+                    PDF de la nota
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
       {editingTenant && (
         <TenantProfileDialog user={editingTenant} billingOnly onClose={() => setEditingTenant(null)} />
@@ -502,6 +661,13 @@ export function InvoicesPage() {
         busy={run.isPending}
         onOk={confirmRun}
         onClose={() => setConfirmingId(null)}
+      />
+      <CreditNoteConfirm
+        due={voiding}
+        mode={mode}
+        busy={creditNote.isPending}
+        onOk={() => creditNote.mutate(voiding.id)}
+        onClose={() => setVoidingId(null)}
       />
     </>
   );

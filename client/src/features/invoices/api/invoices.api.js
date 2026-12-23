@@ -5,6 +5,7 @@ export const invoicesApi = {
   arca: () => api.get('/invoices/arca'),
   overview: (from, to) => api.get('/invoices', { query: { from, to } }),
   run: (body) => api.post('/invoices/run', body),
+  creditNote: (id) => api.post(`/invoices/${id}/credit-note`),
   test: () => api.post('/invoices/test'),
 };
 

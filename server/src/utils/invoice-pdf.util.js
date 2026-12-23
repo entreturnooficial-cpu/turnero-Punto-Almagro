@@ -23,7 +23,7 @@ export function arcaQrUrl(invoice) {
     fecha: dateIso(c.fecha ?? c.CbteFch),
     cuit: Number(String(invoice.emitterCuit).replace(/\D/g, '')),
     ptoVta: Number(invoice.pointOfSale),
-    tipoCmp: 11,
+    tipoCmp: Number(c.tipo ?? 11),
     nroCmp: Number(invoice.number),
     importe: Number(c.total ?? c.ImpTotal),
     moneda: 'PES',
@@ -35,6 +35,23 @@ export function arcaQrUrl(invoice) {
   };
   return `https://www.arca.gob.ar/fe/qr/?p=${Buffer.from(JSON.stringify(data)).toString('base64')}`;
 }
+
+/** La nota de crédito de una factura anulada, con la forma de una factura para poder imprimirla igual. */
+export const creditNoteAsInvoice = (invoice) => ({
+  env: invoice.env,
+  period: invoice.period,
+  from: invoice.from,
+  to: invoice.to,
+  hours: invoice.hours,
+  items: invoice.items,
+  receptorName: invoice.receptorName,
+  emitterCuit: invoice.emitterCuit,
+  pointOfSale: invoice.pointOfSale,
+  comprobante: invoice.creditNote.comprobante,
+  number: invoice.creditNote.number,
+  cae: invoice.creditNote.cae,
+  caeDue: invoice.creditNote.caeDue,
+});
 
 export async function renderInvoicesPdf(items, { compress = true } = {}) {
   const doc = new PDFDocument({ size: 'A4', margin: 36, compress, autoFirstPage: false });
@@ -56,6 +73,7 @@ export async function renderInvoicesPdf(items, { compress = true } = {}) {
   };
   for (const { invoice, tenant, billing } of items) {
     const c = invoice.comprobante;
+    const isCreditNote = Number(c.tipo) === 13;
     const total = Number(c.total ?? c.ImpTotal);
     const hours = Number(invoice.hours) > 0 ? Number(invoice.hours) : 1;
     const invoiceRange = rangeOf(invoice);
@@ -80,7 +98,9 @@ export async function renderInvoicesPdf(items, { compress = true } = {}) {
       .font('Helvetica-Bold')
       .fontSize(24)
       .text('C', 267, top + 2, { width: 60, align: 'center' });
-    doc.fontSize(8).text('COD. 011', 267, top + 31, { width: 60, align: 'center' });
+    doc
+      .fontSize(8)
+      .text(isCreditNote ? 'COD. 013' : 'COD. 011', 267, top + 31, { width: 60, align: 'center' });
     doc.fontSize(10).text('ORIGINAL', 390, top + 8, { width: 155, align: 'right' });
     doc.fontSize(14).text(billing.businessName || '', 47, top + 62, { width: 205 });
     doc
@@ -91,7 +111,7 @@ export async function renderInvoicesPdf(items, { compress = true } = {}) {
     doc
       .font('Helvetica-Bold')
       .fontSize(16)
-      .text('FACTURA', 337, top + 38);
+      .text(isCreditNote ? 'NOTA DE CRÉDITO' : 'FACTURA', 337, top + 38);
     doc
       .font('Helvetica')
       .fontSize(9)
@@ -105,7 +125,13 @@ export async function renderInvoicesPdf(items, { compress = true } = {}) {
     const due = c.vencePago ?? c.FchVtoPago;
     doc.rect(36, y, 523, 42).stroke().fontSize(9);
     doc.text(`Período facturado: ${dateLabel(from)} al ${dateLabel(until)}`, 45, y + 7);
-    if (due) doc.text(`Fecha de vencimiento para el pago: ${dateLabel(due)}`, 45, y + 23);
+    if (isCreditNote)
+      doc.text(
+        `Anula la Factura C ${numberLabel({ pointOfSale: c.asociado.puntoVenta, number: c.asociado.numero })} del ${dateLabel(c.asociado.fecha)}`,
+        45,
+        y + 23,
+      );
+    else if (due) doc.text(`Fecha de vencimiento para el pago: ${dateLabel(due)}`, 45, y + 23);
     y += 50;
     const docType = Number(c.docTipo ?? c.DocTipo);
     const recipientNumber = c.docNro ?? c.DocNro;

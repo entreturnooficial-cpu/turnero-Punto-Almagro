@@ -90,12 +90,12 @@ describe('facturación', () => {
     expect(fetch.mock.calls.filter(([url]) => url.includes('/invoices?')).length).toBe(calls);
     // Sin respuesta del servidor no se puede decir que ARCA esté apagado.
     expect(screen.queryByText('Apagada')).not.toBeInTheDocument();
-    // Una fecha «hasta» posterior a hoy (el reloj de las pruebas está en el 25/11/2026) se avisa ahí mismo.
+    // Una fecha «hasta» que todavía no terminó (el reloj de las pruebas está en el 25/11/2026) se avisa ahí mismo.
     await user.clear(screen.getByLabelText('Desde'));
     await user.type(screen.getByLabelText('Desde'), '2026-11-01');
     await user.clear(screen.getByLabelText('Hasta'));
-    await user.type(screen.getByLabelText('Hasta'), '2026-11-26');
-    expect(screen.getByText('La fecha "hasta" no puede ser posterior a hoy.')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Hasta'), '2026-11-25');
+    expect(screen.getByText(/La fecha "hasta" tiene que ser anterior a hoy/)).toBeInTheDocument();
     expect(fetch.mock.calls.filter(([url]) => url.includes('/invoices?')).length).toBe(calls);
   });
 
@@ -398,5 +398,58 @@ describe('facturación', () => {
     expect(await screen.findByText('Laura Gómez')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Facturar' }).every((button) => button.disabled)).toBe(true);
     expect(screen.getByText(/hace falta el certificado de ARCA/)).toBeInTheDocument();
+  });
+
+  it('avisa de la factura con un turno cancelado y hace la nota de crédito', async () => {
+    const due = {
+      id: 'f9',
+      tenant: { id: 'u1', name: 'Laura Gómez' },
+      from: '2026-10-01',
+      to: '2026-10-31',
+      pointOfSale: 3,
+      number: 7,
+      amount: 80000,
+      count: 2,
+      cancelled: 1,
+      cancelledAmount: 40000,
+      status: null,
+      notes: null,
+    };
+    let done = false;
+    const fetch = mockApi(
+      adminApi({
+        'GET /invoices': () => [
+          200,
+          {
+            mode: 'prueba',
+            rows: [],
+            creditNotesDue: done ? [] : [due],
+            voided: done ? [{ ...due, creditNoteNumber: 4 }] : [],
+          },
+        ],
+        'POST /invoices/f9/credit-note': () => {
+          done = true;
+          return [200, { status: 'emitida', id: 'f9', number: 4 }];
+        },
+      }),
+    );
+    renderApp('/admin/facturacion');
+    const user = userEvent.setup();
+    expect(await screen.findByRole('heading', { name: 'Facturas para anular' })).toBeInTheDocument();
+    expect(screen.getByText(/Se canceló 1 de 2 turnos/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Hacer nota de crédito' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/El turno que no se canceló queda sin facturar/)).toBeInTheDocument();
+    const posts = () => fetch.mock.calls.filter(([url]) => url.includes('/credit-note')).length;
+    expect(posts()).toBe(0); // nada sale sin confirmar
+    await user.click(within(dialog).getByRole('button', { name: 'Sí, hacer la nota de crédito' }));
+    expect(await screen.findByRole('heading', { name: 'Facturas anuladas' })).toBeInTheDocument();
+    expect(posts()).toBe(1);
+    expect(screen.queryByRole('heading', { name: 'Facturas para anular' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'PDF de la nota' }));
+    expect(downloadInvoicePdf).toHaveBeenCalledWith(
+      '/invoices/f9/credit-note/pdf',
+      'Nota de crédito - Laura Gómez - octubre de 2026.pdf',
+    );
   });
 });

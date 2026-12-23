@@ -47,6 +47,15 @@ export function invoicesController({ invoicesService }) {
     sendPdf(res, await invoicesService.pdfForId(req.params.id));
   });
 
+  router.get('/:id/credit-note/pdf', async (req, res) => {
+    sendPdf(res, await invoicesService.pdfForCreditNote(req.params.id));
+  });
+
+  /** Nota de crédito: anula una factura que tiene turnos cancelados. */
+  router.post('/:id/credit-note', async (req, res) => {
+    res.json(await invoicesService.creditNote(req.params.id, req.user._id));
+  });
+
   /** "Facturar todo el mes". */
   router.post(
     '/run',
