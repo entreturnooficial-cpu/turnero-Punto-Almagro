@@ -1,17 +1,27 @@
+import { mailHtml, mailText } from '../utils/mail-html.util.js';
+
 /**
  * Envío de mails. Con RESEND_API_KEY usa Resend; si no, escribe el mail en el log (modo desarrollo).
+ * Se manda con diseño y también en texto solo (para los programas que no muestran diseño).
  * Devuelve { provider, ok, error? } y nunca tira: un mail que falla no debe romper una reserva.
  */
 export function createMailer(env, logger) {
   if (env.features.resend) {
     return {
       provider: 'resend',
-      async send({ to, subject, text }) {
+      async send({ to, subject, text, look }) {
         try {
+          const mail = { subject, text, look, clientUrl: env.CLIENT_URL };
           const res = await fetch('https://api.resend.com/emails', {
             method: 'POST',
             headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ from: env.MAIL_FROM, to, subject, text }),
+            body: JSON.stringify({
+              from: env.MAIL_FROM,
+              to,
+              subject,
+              html: mailHtml(mail),
+              text: mailText(mail),
+            }),
           });
           if (!res.ok) throw new Error(`Resend respondió ${res.status}: ${await res.text()}`);
           return { provider: 'resend', ok: true };

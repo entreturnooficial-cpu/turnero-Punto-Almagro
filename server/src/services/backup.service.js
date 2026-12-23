@@ -125,8 +125,8 @@ export function createBackupService({ env, logger, mailer, clock, storage }) {
 
   async function alert(detail) {
     if (!env.SUPPORT_EMAIL || !mailer) return;
-    const [subject, text] = T.copiaFallo(detail);
-    await mailer.send({ to: env.SUPPORT_EMAIL, subject, text }).catch(() => {});
+    const [subject, text, look] = T.copiaFallo(detail);
+    await mailer.send({ to: env.SUPPORT_EMAIL, subject, text, look }).catch(() => {});
   }
 
   async function run() {

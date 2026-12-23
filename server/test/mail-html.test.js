@@ -1,0 +1,141 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as T from '../src/utils/mail-templates.util.js';
+import { mailHtml, mailText } from '../src/utils/mail-html.util.js';
+import { createMailer } from '../src/adapters/mail.adapter.js';
+
+const clientUrl = 'https://turnos.example.com';
+const u = { name: 'Laura Gómez', profession: 'Kinesióloga', phone: '11 5555-1111', email: 'laura@demo.com' };
+const box = { _id: 'b1', name: 'Box 1' };
+const r = {
+  box,
+  date: '2026-12-01',
+  start: 480,
+  end: 720,
+  total: 40000,
+  paid: 20000,
+  payType: 'sena',
+  method: 'efectivo',
+  cancel: { refund: 20000 },
+};
+const otro = { ...r, box: { _id: 'b2', name: 'Box 2' }, date: '2026-12-03', total: 30000 };
+const link = `${clientUrl}/confirmar?token=abc_-123`;
+const refund = { amount: 20000, rule: 'Con más de 48 horas se devuelve todo.' };
+const factura = {
+  periodLabel: 'noviembre de 2026',
+  pointOfSale: 3,
+  number: 7,
+  invoiceNumber: 6,
+  amount: 40000,
+  cae: '86471000000013',
+  caeDue: '10/12/2026',
+};
+
+/** Todos los mails que manda el sistema, con datos de ejemplo. */
+const MAILS = {
+  registroRecibido: T.registroRecibido(u),
+  nuevaSolicitud: T.nuevaSolicitud(u),
+  aprobado: T.cambioDeEstado.aprobado(u),
+  rechazado: T.cambioDeEstado.rechazado(u),
+  suspendido: T.cambioDeEstado.suspendido(u),
+  restablecerClave: T.restablecerClave(u, link),
+  claveCambiada: T.claveCambiada(u),
+  reservaCancelada: T.reservaCancelada(u, r, refund, false),
+  cancelacionParaAdmin: T.cancelacionParaAdmin(u, r, refund),
+  devolucionHecha: T.devolucionHecha(u, r),
+  reservaConfirmadaMP: T.reservaConfirmadaMP(u, [r, otro], 20000),
+  nuevaReservaParaAdmin: T.nuevaReservaParaAdmin(u, [r], 20000),
+  saldoRegistrado: T.saldoRegistrado(u, r, 20000),
+  saldoPagadoParaAdmin: T.saldoPagadoParaAdmin(u, r, 20000),
+  pagoSinTurno: T.pagoSinTurno(u, 20000),
+  saldoDeMasParaAdmin: T.saldoDeMasParaAdmin(u, r, 20000, 'el turno ya estaba pago'),
+  pagoSinTurnoParaAdmin: T.pagoSinTurnoParaAdmin(u, 20000, 123),
+  seLiberoHorario: T.seLiberoHorario(u, box, r.date, r),
+  teReservaronUnTurno: T.teReservaronUnTurno(u, r),
+  recordatorioManana: T.recordatorioManana(u, r),
+  mpCuentaCaida: T.mpCuentaCaida(),
+  reservaCambiadaDeDia: T.reservaCambiadaDeDia(u, r, otro, true),
+  reservaCambiadaParaAdmin: T.reservaCambiadaParaAdmin(u, r, otro, true),
+  cambioDeBoxParaConfirmar: T.cambioDeBoxParaConfirmar(u, r, otro, link),
+  cambioDeBoxConfirmado: T.cambioDeBoxConfirmado(u, r),
+  devolucionMpHecha: T.devolucionMpHecha(u, 20000, 'por la reserva cancelada'),
+  devolucionTrabadaParaAdmin: T.devolucionTrabadaParaAdmin([{ amount: 20000, tenant: u }]),
+  pagoSobrante: T.pagoSobrante(u, 20000, 'el turno ya estaba pago'),
+  confirmarMail: T.confirmarMail(u, link),
+  notaDeCreditoEmitida: T.notaDeCreditoEmitida(u, factura),
+  facturaEmitida: T.facturaEmitida(u, factura),
+  copiaFallo: T.copiaFallo('Access Denied'),
+};
+const htmlOf = ([subject, text, look]) => mailHtml({ subject, text, look, clientUrl });
+const SIN_BOTON = [
+  'registroRecibido',
+  'rechazado',
+  'suspendido',
+  'claveCambiada',
+  'notaDeCreditoEmitida',
+  'facturaEmitida',
+  'copiaFallo',
+];
+const hrefs = (html) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
+
+describe('Mails con diseño', () => {
+  it('están todos los que manda el sistema', () => {
+    const nombres = Object.keys(T).filter((k) => !['reservationText', 'cambioDeEstado'].includes(k));
+    expect(Object.keys(MAILS)).toEqual(expect.arrayContaining(nombres));
+  });
+
+  it.each(Object.entries(MAILS))('%s: lleva el logo, la etiqueta y su botón', (name, mail) => {
+    const html = htmlOf(mail);
+    expect(html).toContain(`${clientUrl}/logo-punto-almagro.png`);
+    expect(html).toContain(`>${mail[2].tag}</span>`);
+    expect(html).not.toMatch(/undefined|\[object|NaN/);
+    const button = mail[2].button;
+    expect(Boolean(button)).toBe(!SIN_BOTON.includes(name));
+    // El encabezado siempre linkea al sitio; lo demás, solo al botón.
+    const url = button && (button.url ?? clientUrl + button.path);
+    expect(new Set(hrefs(html))).toEqual(new Set([clientUrl, ...(url ? [url] : [])]));
+  });
+
+  it('los turnos salen como tarjeta, y en un cambio se ve cuál era y cuál es', () => {
+    const html = htmlOf(MAILS.reservaCambiadaDeDia);
+    expect(html).toMatch(/ANTES<\/div>.*line-through;">Box 1</);
+    expect(html).toMatch(/AHORA<\/div>.*">Box 2</);
+    expect(html).toContain('Jueves 3 de diciembre<br>08:00 a 12:00');
+    expect(htmlOf(MAILS.reservaConfirmadaMP)).toMatch(/>Box 1<[\s\S]*>Box 2</);
+  });
+
+  it('lo que escribe la gente no puede meter código ni links en el mail', () => {
+    const malo = { ...u, name: '<a href="https://malo.example">Entrá</a> https://malo.example' };
+    const html = htmlOf(T.nuevaSolicitud(malo));
+    expect(html).toContain('&lt;a href=&quot;');
+    expect(hrefs(html).join()).not.toContain('malo');
+  });
+
+  it('la versión de solo texto también trae el link, una sola vez', () => {
+    const textOf = ([, text, look]) => mailText({ text, look, clientUrl });
+    expect(textOf(MAILS.aprobado)).toMatch(/Reservar un box: https:\/\/turnos\.example\.com\/agenda$/);
+    expect(textOf(MAILS.confirmarMail).split(link)).toHaveLength(2);
+    expect(textOf(MAILS.claveCambiada)).toBe(MAILS.claveCambiada[1]);
+  });
+});
+
+describe('Envío por Resend', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('manda las dos versiones: con diseño y solo texto', async () => {
+    const fetch = vi.fn(async () => new Response('{"id":"1"}', { status: 200 }));
+    vi.stubGlobal('fetch', fetch);
+    const env = {
+      features: { resend: true },
+      RESEND_API_KEY: 'x',
+      MAIL_FROM: 'a@b.com',
+      CLIENT_URL: clientUrl,
+    };
+    const [subject, text, look] = MAILS.reservaConfirmadaMP;
+    const res = await createMailer(env, { error: vi.fn() }).send({ to: u.email, subject, text, look });
+    expect(res.ok).toBe(true);
+    const body = JSON.parse(fetch.mock.calls[0][1].body);
+    expect(body).toMatchObject({ from: 'a@b.com', to: u.email, subject });
+    expect(body.html).toContain('Ver mis reservas');
+    expect(body.text).toContain('Tus reservas quedaron confirmadas:');
+  });
+});

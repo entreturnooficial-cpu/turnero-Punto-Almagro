@@ -6,11 +6,11 @@ import { userDao } from '../DAO/mongo/user-mongo.dao.js';
  * Cada mail queda registrado (también los simulados y los que fallan).
  */
 export function createNotificationsService({ mailer, logger }) {
-  async function notify(user, subject, body) {
+  async function notify(user, subject, body, look) {
     const u = user?.email ? user : await userDao.findById(user);
     if (!u) return;
     await notificationDao.create(u._id, subject);
-    const result = await mailer.send({ to: u.email, subject, text: body });
+    const result = await mailer.send({ to: u.email, subject, text: body, look });
     await notificationDao
       .logEmail({
         user: u._id,
@@ -28,11 +28,11 @@ export function createNotificationsService({ mailer, logger }) {
    * Avisos de la administración: le llegan a la dueña (y a cualquier administradora que no sea de soporte).
    * Las cuentas de soporte de Entreturno solo los reciben si no hay ninguna otra, así no se pierde ninguno.
    */
-  async function notifyAdmins(subject, body) {
+  async function notifyAdmins(subject, body, look) {
     const admins = await userDao.findAdmins();
     const owners = admins.filter((a) => !a.support);
     const to = owners.length ? owners : admins;
-    await Promise.all(to.map((a) => notify(a, subject, body)));
+    await Promise.all(to.map((a) => notify(a, subject, body, look)));
   }
 
   /** La campanita: últimos avisos y cuántos sin leer. */
