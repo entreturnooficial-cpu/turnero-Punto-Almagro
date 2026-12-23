@@ -6,8 +6,16 @@
 import { weekday, isPast, overlap } from './time.util.js';
 
 /**
- * Precio de un rango: horas × precio por hora (el de la categoría de la profesional, o el general)
- * más las máquinas que alquile, cada una por las mismas horas. La seña es el porcentaje del total.
+ * Precio por hora de un box: el propio, si la administradora le puso uno; si no, `fallback`
+ * (el de la categoría de la profesional, o el general de los ajustes).
+ */
+export const priceForBox = (box, fallback) =>
+  Number.isFinite(box?.pricePerHour) ? box.pricePerHour : fallback;
+
+/**
+ * Precio de un rango: horas × precio por hora (el del box, o el de la categoría de la profesional,
+ * o el general) más las máquinas que alquile, cada una por las mismas horas. La seña es el
+ * porcentaje del total.
  */
 export function quote(settings, start, end, { pricePerHour = settings.pricePerHour, machines = [] } = {}) {
   const hours = (end - start) / 60;

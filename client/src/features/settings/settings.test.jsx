@@ -1,8 +1,8 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockApi, renderApp } from '../../test/renderApp.jsx';
-import { settings } from '../../test/fixtures.js';
+import { boxes, settings } from '../../test/fixtures.js';
 import { adminApi } from '../../test/admin-fixtures.js';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -43,6 +43,43 @@ describe('ajustes', () => {
     expect(fetch.mock.calls.some(([url, o]) => o.method === 'PATCH' && url.endsWith('/boxes/b2'))).toBe(
       false,
     );
+  });
+
+  it('pone y saca el precio propio de cada box', async () => {
+    const fetch = mockApi(
+      adminApi({
+        'GET /boxes': () => [200, { boxes: [boxes[0], { ...boxes[1], pricePerHour: 18000 }] }],
+        'PATCH /settings': (b) => [200, { settings: { ...settings, ...b } }],
+        'PATCH /boxes/b1': (b) => [200, { box: { ...boxes[0], ...b } }],
+        'PATCH /boxes/b2': (b) => [200, { box: { ...boxes[1], ...b } }],
+      }),
+    );
+    renderApp('/admin/ajustes');
+    const user = userEvent.setup();
+    const form = (await screen.findByRole('heading', { name: 'Boxes' })).closest('form');
+    const [p1, p2] = within(form).getAllByLabelText('Precio por hora');
+    expect(p1).toHaveValue('');
+    expect(p1).toHaveAttribute('placeholder', 'Según la categoría');
+    expect(p2).toHaveValue('18000');
+    await user.type(p1, '$ 15.000');
+    await user.clear(p2);
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
+    expect(patchBody(fetch, '/boxes/b1')).toEqual({ pricePerHour: 15000 });
+    expect(patchBody(fetch, '/boxes/b2')).toEqual({ pricePerHour: null }); // vuelve al de la categoría
+  });
+
+  it('avisa antes de mandar si el precio de un box está mal escrito', async () => {
+    const fetch = mockApi(adminApi());
+    renderApp('/admin/ajustes');
+    const user = userEvent.setup();
+    const form = (await screen.findByRole('heading', { name: 'Boxes' })).closest('form');
+    await user.type(within(form).getAllByLabelText('Precio por hora')[0], '15000,50');
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Revisá el precio por hora de «Box 1»: un número sin centavos, o vacío para cobrar según la categoría.',
+    );
+    expect(fetch.mock.calls.some(([, o]) => o.method === 'PATCH')).toBe(false);
   });
 
   it('avisa antes de mandar si la seña no es un porcentaje válido', async () => {

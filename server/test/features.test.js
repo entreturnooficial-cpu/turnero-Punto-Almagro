@@ -12,6 +12,7 @@ import {
   MpAccount,
   Category,
   Machine,
+  Box,
 } from '../src/DAO/mongo/models/index.js';
 import { crearArcaSimulado } from './support/arca-simulado.js';
 import { sealBackup, openBackup, dumpDatabase } from '../src/services/backup.service.js';
@@ -124,6 +125,54 @@ describe('categorías y máquinas', () => {
     });
     // Martín sigue con la suya (Médicos, $10.000).
     expect((await t.book(t.martin, { boxId: t.b3 })).body.reservations[0].total).toBe(40000);
+  });
+
+  it('un box con precio propio se cobra a ese precio a todas (en la agenda y al reservar)', async () => {
+    const cat = (
+      await t.yanina.post('/api/catalog/categories').send({ name: 'Esteticistas', pricePerHour: 6000 })
+    ).body.category;
+    await t.yanina.patch(`/api/users/${t.data.users.laura._id}/profile`).send({ category: cat.id });
+    const set = await t.yanina.patch(`/api/boxes/${t.b2}`).send({ pricePerHour: 9000 });
+    expect(set.status).toBe(200);
+    expect(set.body.box.pricePerHour).toBe(9000);
+
+    const free = (agenda, box) =>
+      agenda.days[0].boxes[box].find((i) => i.kind === 'libre' && i.start === H(8));
+    const mine = (await t.laura.get('/api/agenda?from=2026-11-26&to=2026-11-26')).body;
+    expect(free(mine, t.b2).price).toBe(36000); // 4 h × $ 9.000, el del box
+    expect(free(mine, t.b3).price).toBe(24000); // sin precio propio: el de su categoría
+    expect(mine.pricePerHour).toBe(6000);
+    expect(mine.boxes.find((b) => b.id === t.b2).pricePerHour).toBe(9000);
+    // La administradora ve el del box donde lo tiene y el general donde no.
+    const admin = (await t.yanina.get('/api/agenda?from=2026-11-28&to=2026-11-28')).body;
+    expect(free(admin, t.b2).price).toBe(36000);
+    expect(free(admin, t.b1).price).toBe(40000);
+
+    const res = await t.book(t.laura);
+    expect(res.body.reservations[0]).toMatchObject({
+      total: 36000,
+      pricePerHour: 9000,
+      categoryName: 'Esteticistas',
+    });
+    // Martín (Médicos, $ 10.000) también paga $ 9.000 en ese box.
+    const martin = await t.book(t.martin, { start: H(12), end: H(16) });
+    expect(martin.body.reservations[0]).toMatchObject({ total: 36000, pricePerHour: 9000 });
+    // Y lo mismo si la reserva la carga la administradora.
+    const byAdmin = await t.yanina.post('/api/bookings/admin').send({
+      tenantId: String(t.data.users.sofia._id),
+      boxId: t.b2,
+      date: '2026-11-26',
+      start: H(16),
+      end: H(20),
+      charge: 'nada',
+    });
+    expect(byAdmin.status).toBe(201);
+    expect(byAdmin.body.reservation).toMatchObject({ total: 36000, pricePerHour: 9000 });
+
+    // Un box guardado antes de que existiera el precio propio (sin el campo) cobra como siempre.
+    await Box.collection.updateOne({ _id: t.data.boxes[1]._id }, { $unset: { pricePerHour: '' } });
+    const after = (await t.laura.get('/api/agenda?from=2026-11-28&to=2026-11-28')).body;
+    expect(free(after, t.b2).price).toBe(24000);
   });
 
   it('guarda y valida el domicilio fiscal del perfil', async () => {
@@ -361,6 +410,33 @@ describe('cambiar un turno de día', () => {
       .post(`/api/bookings/${r.id}/reschedule`)
       .send({ boxId: t.b2, date: '2026-12-04', start: H(8), end: H(12) });
     expect(off.body.error.message).toMatch(/no se cambian de día/);
+  });
+
+  it('la profesional no se pasa a un box más caro que el suyo; la administradora sí la puede pasar', async () => {
+    // Laura reservó el box 2 a $ 10.000 la hora (Médicos); el box 3 ahora sale $ 15.000.
+    await t.yanina.patch(`/api/boxes/${t.b3}`).send({ pricePerHour: 15000 });
+    const to = (boxId, date) => ({ boxId, date, start: H(8), end: H(12) });
+    const pricier = await t.laura.post(`/api/bookings/${r.id}/reschedule`).send(to(t.b3, '2026-12-04'));
+    expect(pricier.status).toBe(400);
+    expect(pricier.body.error.message).toBe(
+      'Ese box sale más caro que el que reservaste. Elegí otro, o pedile el cambio a la administración.',
+    );
+    const admin = await t.yanina.post(`/api/bookings/${r.id}/reschedule`).send(to(t.b3, '2026-12-04'));
+    expect(admin.status).toBe(200);
+    expect(admin.body.reservation).toMatchObject({ paid: 40000, rescheduleCount: 0 });
+    // Del box 3 ($ 15.000) a uno más barato (el 1, a $ 10.000), sí.
+    const cheaper = await t.laura.post(`/api/bookings/${r.id}/reschedule`).send(to(t.b1, '2026-12-05'));
+    expect(cheaper.status).toBe(200);
+    expect(cheaper.body.reservation).toMatchObject({ date: '2026-12-05', paid: 40000 });
+  });
+
+  it('en su mismo box se mueve aunque ahora salga más caro: lo pagado sigue valiendo', async () => {
+    await t.yanina.patch(`/api/boxes/${t.b2}`).send({ pricePerHour: 20000 });
+    const res = await t.laura
+      .post(`/api/bookings/${r.id}/reschedule`)
+      .send({ boxId: t.b2, date: '2026-12-04', start: H(8), end: H(12) });
+    expect(res.status).toBe(200);
+    expect(res.body.reservation).toMatchObject({ date: '2026-12-04', paid: 40000, total: 40000 });
   });
 
   it('para la devolución cuenta la fecha más temprana que tuvo por cambios de ella', async () => {

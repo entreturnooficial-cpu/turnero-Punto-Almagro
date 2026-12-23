@@ -3,17 +3,9 @@ import { useNavigate } from 'react-router';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { ErrorState } from '../../../shared/ui/feedback.jsx';
 import { useNow } from '../../../shared/hooks/useNow.js';
-import {
-  addDays,
-  fmtDateShort,
-  isPast,
-  money,
-  relDays,
-  shortRange,
-  today,
-} from '../../../shared/utils/format.js';
+import { addDays, fmtDateShort, isPast, relDays, shortRange, today } from '../../../shared/utils/format.js';
 import { useSession } from '../../auth/index.js';
-import { useSettings } from '../../settings/index.js';
+import { priceRangeText, useSettings } from '../../settings/index.js';
 import { BoxInfoDialog, boxStyle } from '../../boxes/index.js';
 import { BookingDialog } from '../../booking/index.js';
 import { isActive, useMyReservations } from '../../reservations/index.js';
@@ -71,7 +63,8 @@ export function TenantAgendaPage() {
           <h1>Reservá tu box</h1>
           {s && (
             <p className="muted">
-              Turnos de {s.slotHours} h · {money(agenda.data?.pricePerHour ?? s.pricePerHour)} la hora
+              Turnos de {s.slotHours} h · {priceRangeText(boxes, agenda.data?.pricePerHour ?? s.pricePerHour)}{' '}
+              la hora
             </p>
           )}
         </div>

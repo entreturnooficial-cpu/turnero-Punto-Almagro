@@ -2,7 +2,14 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { EmptyState, ErrorState, PageLoader } from '../../../shared/ui/feedback.jsx';
 import { minToStr, money } from '../../../shared/utils/format.js';
-import { useSettings, policyLines, termsList, catalogApi } from '../../settings/index.js';
+import {
+  useSettings,
+  policyLines,
+  termsList,
+  catalogApi,
+  priceForBox,
+  priceRangeText,
+} from '../../settings/index.js';
 import { useSession } from '../../auth/index.js';
 import { useBoxes, boxStyle } from '../../boxes/index.js';
 import { daysLabel } from '../utils/days.js';
@@ -23,6 +30,10 @@ export function RulesPage() {
   const myCategory = categories.data?.find((c) => c.id === myCategoryId);
   const hourPrice = myCategory?.pricePerHour ?? s?.pricePerHour;
   const activeMachines = (machines.data ?? []).filter((m) => m.active !== false);
+  // Los boxes con precio propio se cobran a ese precio, sin importar la categoría.
+  const ownPrice = (b) => Number.isFinite(b.pricePerHour);
+  const someOwn = (boxes.data ?? []).some(ownPrice);
+  const allOwn = Boolean(boxes.data?.length) && boxes.data.every(ownPrice);
 
   return (
     <>
@@ -61,6 +72,7 @@ export function RulesPage() {
                   {b.name}
                 </h3>
                 {b.desc && <p>{b.desc}</p>}
+                {s && <p className="small muted">{money(priceForBox(b, hourPrice))} la hora</p>}
               </article>
             ))}
           </div>
@@ -84,7 +96,7 @@ export function RulesPage() {
             <div>
               <small>Turno</small>
               <strong>
-                {s.slotHours} h · {money(hourPrice * s.slotHours)}
+                {s.slotHours} h · {priceRangeText(boxes.data, hourPrice, s.slotHours)}
               </strong>
             </div>
             <div>
@@ -92,9 +104,10 @@ export function RulesPage() {
               <strong>{s.depositPct}%</strong>
             </div>
           </div>
-          {myCategory && (
+          {myCategory && !allOwn && (
             <p className="muted small">
-              Tu categoría es <strong>{myCategory.name}</strong>: {money(myCategory.pricePerHour)} la hora.
+              Tu categoría es <strong>{myCategory.name}</strong>: {money(myCategory.pricePerHour)} la hora
+              {someOwn ? ', salvo en los boxes que tienen su propio precio' : ''}.
             </p>
           )}
           {activeMachines.length > 0 && (

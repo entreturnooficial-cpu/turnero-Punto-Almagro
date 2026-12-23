@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
 import { availabilityDao } from '../DAO/mongo/availability-mongo.dao.js';
 import { userDao } from '../DAO/mongo/user-mongo.dao.js';
+import { boxDao } from '../DAO/mongo/box-mongo.dao.js';
 import { catalogDao, legalDao } from '../DAO/mongo/catalog-mongo.dao.js';
 import { ReservationDto } from '../DTOs/reservation.dto.js';
-import { isSlotFree, quote } from '../utils/agenda.util.js';
+import { isSlotFree, priceForBox, quote } from '../utils/agenda.util.js';
 import { addDays, daysUntil, fmtDate, isPast, localNow, minToStr, startOfWeek } from '../utils/time.util.js';
 import {
   teReservaronUnTurno,
@@ -26,12 +27,15 @@ export const privacyRequired = () =>
 export function createBookingsService({ settingsService, availabilityService, notifier, clock, hooks = {} }) {
   const toDto = (r) => new ReservationDto(r, availabilityService.now());
 
-  /** Precio por hora de una profesional: el de su categoría, o el general de los ajustes. */
-  async function priceFor(tenant, settings) {
+  /**
+   * Precio por hora de una profesional en un box: el propio del box, si la administradora le puso
+   * uno; si no, el de la categoría de ella, o el general de los ajustes.
+   */
+  async function priceFor(tenant, settings, box = null) {
     const id = tenant.category?._id ?? tenant.category;
     const category = id ? await catalogDao.findCategory(id) : null;
     return {
-      pricePerHour: category?.pricePerHour ?? settings.pricePerHour,
+      pricePerHour: priceForBox(box, category?.pricePerHour ?? settings.pricePerHour),
       categoryName: category?.name ?? '',
     };
   }
@@ -152,8 +156,8 @@ export function createBookingsService({ settingsService, availabilityService, no
   /**
    * Reserva de una profesional: uno o varios días del mismo box y horario (la reserva fija semanal,
    * días sueltos sumados con "Agregar días", o esos días repetidos varias semanas), en un solo pago.
-   * El precio sale del servidor (categoría + máquinas). El turno queda retenido payWindowMin minutos
-   * hasta que se pague por Mercado Pago.
+   * El precio sale del servidor (el del box o el de la categoría, más las máquinas). El turno queda
+   * retenido payWindowMin minutos hasta que se pague por Mercado Pago.
    */
   async function book(
     tenant,
@@ -164,7 +168,7 @@ export function createBookingsService({ settingsService, availabilityService, no
       throw conflict('Los términos y condiciones cambiaron. Volvé a leerlos y aceptalos para reservar.');
     }
     await assertPrivacy(tenant, settings);
-    await availabilityService.activeBox(boxId);
+    const box = await availabilityService.activeBox(boxId);
     assertWithinHorizon(settings, dates);
     const holds = await reservationDao.countActiveHolds(tenant._id, clock());
     if (holds + dates.length > MAX_UNPAID_HOLDS) {
@@ -173,7 +177,7 @@ export function createBookingsService({ settingsService, availabilityService, no
     await assertNotAbandoning(tenant);
     await assertBalances(tenant, settings, payType, dates.length);
     const machines = await machinesFor(machineIds);
-    const price = await priceFor(tenant, settings);
+    const price = await priceFor(tenant, settings, box);
     const q = quote(settings, start, end, { pricePerHour: price.pricePerHour, machines });
     await assertDepositCap(tenant, settings, payType, q.total * dates.length);
     const toPay = payType === 'total' ? q.total : q.deposit;
@@ -261,8 +265,8 @@ export function createBookingsService({ settingsService, availabilityService, no
     if (!tenant || tenant.role !== 'tenant') throw notFound('No encontramos a ese profesional.');
     if (tenant.status !== 'aprobado') throw badRequest('Ese profesional no tiene la cuenta aprobada.');
     const settings = await settingsService.get();
-    await availabilityService.activeBox(boxId);
-    const price = await priceFor(tenant, settings);
+    const box = await availabilityService.activeBox(boxId);
+    const price = await priceFor(tenant, settings, box);
     const q = quote(settings, start, end, { pricePerHour: price.pricePerHour });
     const paid = charge === 'total' ? q.total : charge === 'sena' ? q.deposit : 0;
     const [r] = await availabilityDao.withBoxDayLocks([{ boxId, date }], async (session) => {
@@ -299,8 +303,9 @@ export function createBookingsService({ settingsService, availabilityService, no
 
   /**
    * Cambiar un turno de día (o de horario/box). La profesional: solo turnos confirmados, rescheduleMax
-   * veces, hasta rescheduleDaysBefore días antes, con la misma duración. La administradora mueve
-   * cualquier turno activo sin gastarle el cambio. Lo pagado sigue valiendo y las máquinas se mueven.
+   * veces, hasta rescheduleDaysBefore días antes, con la misma duración y a un box que no salga más
+   * caro que el suyo. La administradora mueve cualquier turno activo sin gastarle el cambio. Lo
+   * pagado sigue valiendo y las máquinas se mueven.
    * Para la devolución, los días se cuentan desde la fecha más temprana que tuvo por cambios de ella.
    */
   async function reschedule(viewer, id, { boxId, date, start, end }) {
@@ -333,7 +338,18 @@ export function createBookingsService({ settingsService, availabilityService, no
       }
       assertWithinHorizon(settings, [date]);
     }
-    await availabilityService.activeBox(boxId);
+    const toBox = await availabilityService.activeBox(boxId);
+    // La profesional no se puede pasar a un box que sale más caro: lo que pagó es por el box que
+    // reservó. La administradora sí lo puede mover (lo decide ella).
+    if (!isAdmin && String(fromBox) !== String(boxId)) {
+      const base = (await priceFor(viewer, settings)).pricePerHour;
+      const oldBox = await boxDao.findById(fromBox);
+      if (priceForBox(toBox, base) > priceForBox(oldBox, base)) {
+        throw badRequest(
+          'Ese box sale más caro que el que reservaste. Elegí otro, o pedile el cambio a la administración.',
+        );
+      }
+    }
     const machines = (r.machines ?? []).map((m) => ({
       machine: m.machine,
       name: m.name,

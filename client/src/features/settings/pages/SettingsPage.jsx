@@ -17,6 +17,21 @@ import './settings.css';
 const DURATIONS = [1, 2, 3, 4, 6];
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 
+/** Precio propio de un box, o null si no tiene (se cobra el de la categoría de cada profesional). */
+const boxPrice = (b) => (Number.isFinite(b.pricePerHour) ? b.pricePerHour : null);
+const amountText = (n) => (n === null ? '' : String(n));
+
+/**
+ * Monto escrito como texto: acepta "280000", "280.000" y "$ 280.000" (los puntos de miles no se
+ * confunden con decimales, y nada se borra solo). Vacío = null; mal escrito = NaN.
+ */
+function parseAmount(text) {
+  const t = text.trim().replace(/^\$\s*/, '');
+  if (t === '') return null;
+  return Number(/^\d{1,3}(\.\d{3})+$/.test(t) ? t.replace(/\./g, '') : t);
+}
+const isAmount = (n) => Number.isInteger(n) && n >= 0;
+
 /** Pasa los ajustes al formato del formulario (horas como "08:00", números como texto). */
 function toForm(s, boxes) {
   return {
@@ -41,7 +56,9 @@ function toForm(s, boxes) {
     billingName: s.billing?.businessName ?? '',
     billingAddress: s.billing?.address ?? '',
     billingPos: s.billing?.pointOfSale ? String(s.billing.pointOfSale) : '',
-    boxes: Object.fromEntries(boxes.map((b) => [b.id, { name: b.name, desc: b.desc ?? '' }])),
+    boxes: Object.fromEntries(
+      boxes.map((b) => [b.id, { name: b.name, desc: b.desc ?? '', price: amountText(boxPrice(b)) }]),
+    ),
   };
 }
 
@@ -62,12 +79,8 @@ function toPatch(f) {
   if (!Number.isInteger(pricePerHour) || pricePerHour < 0) return { error: 'Revisá el precio por hora.' };
   if (!(depositPct >= 0 && depositPct <= 100))
     return { error: 'La seña tiene que ser un porcentaje entre 0 y 100.' };
-  // Monto escrito como texto: acepta "280000", "280.000" y "$ 280.000" (los puntos de miles no
-  // se confunden con decimales, y nada se borra solo); vacío = sin límite.
-  const capText = f.depositCap.trim().replace(/^\$\s*/, '');
-  const depositCap =
-    capText === '' ? null : num(/^\d{1,3}(\.\d{3})+$/.test(capText) ? capText.replace(/\./g, '') : capText);
-  if (depositCap !== null && !(Number.isInteger(depositCap) && depositCap >= 0))
+  const depositCap = parseAmount(f.depositCap); // vacío = sin límite
+  if (depositCap !== null && !isAmount(depositCap))
     return {
       error: 'Revisá hasta qué monto se paga con seña: un número sin centavos, o vacío para no poner límite.',
     };
@@ -87,6 +100,14 @@ function toPatch(f) {
     return { error: 'La CUIT del consultorio tiene que tener 11 números.' };
   if (Object.values(f.boxes).some((b) => !b.name.trim()))
     return { error: 'Cada box tiene que tener un nombre.' };
+  const badPrice = Object.values(f.boxes).find((b) => {
+    const p = parseAmount(b.price);
+    return p !== null && !isAmount(p);
+  });
+  if (badPrice)
+    return {
+      error: `Revisá el precio por hora de «${badPrice.name.trim()}»: un número sin centavos, o vacío para cobrar según la categoría.`,
+    };
   return {
     patch: {
       slotHours,
@@ -163,6 +184,8 @@ function SettingsForm({ settings, boxes }) {
         const change = {};
         if (v.name.trim() !== b.name) change.name = v.name.trim();
         if (v.desc.trim() !== (b.desc ?? '')) change.desc = v.desc.trim();
+        const price = parseAmount(v.price);
+        if (price !== boxPrice(b)) change.pricePerHour = price;
         return [b.id, change];
       })
       .filter(([, change]) => Object.keys(change).length);
@@ -364,12 +387,26 @@ function SettingsForm({ settings, boxes }) {
       </div>
 
       <h2 className="card-title">Boxes</h2>
+      <p className="muted small">
+        Si le ponés precio a un box, todas las profesionales pagan ese precio por hora en ese box. Si lo dejás
+        vacío, cada una paga el de su categoría.
+      </p>
       <div className="grid-3">
         {boxes.map((b) => (
           <div key={b.id} className="box-edit">
             <label className="field">
               <span>Nombre</span>
               <input type="text" value={f.boxes[b.id].name} onChange={setBox(b.id, 'name')} maxLength={60} />
+            </label>
+            <label className="field">
+              <span>Precio por hora</span>
+              <input
+                type="text"
+                inputMode="numeric"
+                value={f.boxes[b.id].price}
+                onChange={setBox(b.id, 'price')}
+                placeholder="Según la categoría"
+              />
             </label>
             <label className="field">
               <span>Qué tiene</span>

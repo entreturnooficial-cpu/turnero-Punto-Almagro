@@ -84,4 +84,25 @@ describe('agenda de la inquilina', () => {
     expect(within(dialog).getByText('$8.000')).toBeInTheDocument();
     expect(within(dialog).queryByText('$10.000')).not.toBeInTheDocument();
   });
+
+  it('un box con precio propio: arriba muestra de cuánto a cuánto y el cartel, el del box', async () => {
+    mockApi(
+      tenantApi({
+        'GET /agenda': (_b, q) => {
+          const a = agendaFor(q);
+          return [
+            200,
+            { ...a, pricePerHour: 8000, boxes: [a.boxes[0], { ...a.boxes[1], pricePerHour: 12000 }] },
+          ];
+        },
+      }),
+    );
+    renderApp('/agenda');
+    expect(await screen.findByText('Turnos de 4 h · $8.000 a $12.000 la hora')).toBeInTheDocument();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole('button', { name: 'Qué tiene Box 2' }));
+    const dialog = screen.getByRole('dialog', { name: 'Box 2' });
+    expect(within(dialog).getByText('4 horas · $48.000')).toBeInTheDocument();
+    expect(within(dialog).getByText('$12.000')).toBeInTheDocument();
+  });
 });

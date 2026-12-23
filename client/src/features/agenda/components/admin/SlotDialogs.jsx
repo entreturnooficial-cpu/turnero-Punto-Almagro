@@ -2,7 +2,7 @@ import { Modal } from '../../../../shared/ui/Modal.jsx';
 import { Icon } from '../../../../shared/ui/Icon.jsx';
 import { FormError } from '../../../../shared/ui/feedback.jsx';
 import { fmtDate, hoursLabel, money, range } from '../../../../shared/utils/format.js';
-import { quote } from '../../../settings/index.js';
+import { priceForBox, quote } from '../../../settings/index.js';
 
 /** Horario libre: reservar para alguien, usarlo ella o quitar la publicación (si es un horario extra). */
 export function FreeSlotDialog({ slot, onClose, onBook, onBlock, onRemoveWindow, busy, error }) {
@@ -129,11 +129,14 @@ export function GapsDialog({ box, date, gaps, settings, published, onPublish, on
       <div className="gap-list">
         {gaps.map((g) => {
           const key = `${g.start}-${g.end}`;
+          // El precio propio del box o, si no tiene, el general (cada profesional paga el de su categoría).
+          const price = quote(settings, g.start, g.end, {
+            pricePerHour: priceForBox(box, settings.pricePerHour),
+          }).total;
           return (
             <div key={key} className="gap-row">
               <span>
-                {range(g.start, g.end)} · {hoursLabel(g.end - g.start)} ·{' '}
-                {money(quote(settings, g.start, g.end).total)}
+                {range(g.start, g.end)} · {hoursLabel(g.end - g.start)} · {money(price)}
               </span>
               {published.includes(key) ? (
                 <span className="badge ok">Publicado</span>

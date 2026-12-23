@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockApi, renderApp } from '../../test/renderApp.jsx';
-import { NOW, reservation, settings, tenantApi } from '../../test/fixtures.js';
+import { NOW, agendaFor, reservation, settings, tenantApi } from '../../test/fixtures.js';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -35,6 +35,36 @@ describe('cambiar de día', () => {
     expect(await screen.findByText(/el turno cambió de día/)).toBeInTheDocument();
     const call = fetch.mock.calls.find(([url]) => url.endsWith('/bookings/r2/reschedule'));
     expect(JSON.parse(call[1].body)).toEqual({ boxId: 'b1', date: '2026-11-26', start: 480, end: 720 });
+  });
+
+  it('no ofrece los boxes que salen más caros que el suyo', async () => {
+    // Su turno es en el Box 2 (a $10.000, el de su categoría); el Box 1 ahora sale $15.000.
+    mockApi(
+      tenantApi({
+        'GET /agenda': (_b, q) => {
+          const a = agendaFor(q);
+          return [
+            200,
+            { ...a, pricePerHour: 10000, boxes: [{ ...a.boxes[0], pricePerHour: 15000 }, a.boxes[1]] },
+          ];
+        },
+        'GET /bookings/mine': () => [
+          200,
+          { reservations: [{ ...sabado, box: { id: 'b2', name: 'Box 2' } }] },
+        ],
+      }),
+    );
+    renderApp('/mis-reservas');
+    const user = userEvent.setup();
+    expect(await screen.findByText(/Sesión de kinesiología/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Cambiar de día' }));
+    const dialog = screen.getByRole('dialog', { name: 'Cambiar de día' });
+    const radios = await within(dialog).findAllByRole('radio');
+    expect(radios.length).toBeGreaterThan(0);
+    expect(radios.every((r) => r.closest('label').textContent.startsWith('Box 2'))).toBe(true);
+    expect(
+      within(dialog).getByText(/No aparecen los boxes que salen más caros que el tuyo/),
+    ).toBeInTheDocument();
   });
 
   it('si ya usó los cambios permitidos no ofrece cambiarlo', async () => {
