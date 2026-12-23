@@ -198,6 +198,16 @@ describe('Mercado Pago simulado (sin credenciales)', () => {
       expect(await surplus()).toHaveLength(1);
     });
 
+    it('si el turno pasó a un box más barato mientras pagaba, el motivo lo dice', async () => {
+      const { r, link } = await open();
+      const checkout = await link(); // por los $20.000 que faltaban de $40.000
+      await Reservation.updateOne({ _id: r._id }, { total: 30000 });
+      expect((await simulate(t.martin, checkout.id)).body.checkout.status).toBe('saldo_de_mas');
+      expect(await surplus()).toEqual([expect.objectContaining({ amount: 20000, status: 'hecha' })]);
+      const mail = t.ctx.mailer.to('martin@demo.com').find((m) => m.subject === 'Te devolvemos $20.000');
+      expect(mail.text).toContain('ahora el saldo es otro');
+    });
+
     it('si la reserva se canceló mientras pagaba', async () => {
       const { r, link } = await open();
       const checkout = await link();

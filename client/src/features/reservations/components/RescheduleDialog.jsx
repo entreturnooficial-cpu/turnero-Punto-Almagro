@@ -17,15 +17,17 @@ const owedText = (owed) => (owed > 0 ? `Le quedan ${money(owed)} por pagar.` : '
 
 /**
  * Cambiar un turno de día: muestra los horarios libres de la misma duración en su mismo box (la administradora
- * ve todos) y lo mueve. Abre en la fecha del turno, por lejos que esté, y se pueden pedir más días. Lo pagado sigue valiendo. Si ella lo pasa a un box que sale distinto, elige si el
- * turno queda en el precio que tenía o pasa al del box nuevo. Las reglas (cuántas veces, hasta cuántos días
- * antes, el box) las aplica la API.
+ * ve todos) y lo mueve. Abre en la fecha del turno, por lejos que esté, y se pueden pedir más días. Lo pagado
+ * sigue valiendo. Si ella lo pasa a un box más barato, el turno baja a ese precio y se devuelve lo pagado de
+ * más. A uno más caro queda en el precio que tenía, salvo que el cambio lo haya pedido la profesional. Las
+ * reglas (cuántas veces, hasta cuántos días antes, el box) las aplica la API.
  */
 export function RescheduleDialog({ reservation: r, onClose, isAdmin = false }) {
   const toast = useToast();
   const refresh = useRefreshAll();
   const [pick, setPick] = useState(null);
-  const [charge, setCharge] = useState(null); // 'igual' | 'nuevo', si el box elegido sale distinto
+  // Por qué pasa a un box más caro: 'box' (hubo un problema: no se le cobra de más) o 'pedido' (lo pidió).
+  const [why, setWhy] = useState('box');
   // La administradora también puede pasarlo a otro box o a otra hora de hoy.
   const first = isAdmin ? today() : addDays(today(), 1);
   const latest = (a, b) => (a > b ? a : b);
@@ -52,13 +54,13 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false }) {
     mutationFn: (to) => adminReservationsApi.reschedule(r.id, to),
     onSuccess: () => {
       refresh();
-      toast('Listo: el turno cambió de día. Te mandamos el detalle por mail.');
+      toast(`Listo: el turno cambió de día. ${isAdmin ? 'Le' : 'Te'} mandamos el detalle por mail.`);
       onClose();
     },
-    // Si no se pudo porque cambió el precio del box, se vuelve a buscar y se elige de nuevo.
+    // Si no se pudo porque cambió el precio del box, se vuelve a buscar y lo ve de nuevo.
     onError: () => {
       if (!isAdmin) return;
-      setCharge(null);
+      setWhy('box');
       prices.refetch();
     },
   });
@@ -78,12 +80,15 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false }) {
     }
   }
   const byDate = options.reduce((m, o) => m.set(o.date, [...(m.get(o.date) ?? []), o]), new Map());
-  // Precio del box elegido, si no es el suyo y sale distinto. Si ya pagó más que eso, el turno queda como está.
+  // Precio del box elegido, si no es el suyo. Con uno más barato siempre baja; con uno más caro, solo si lo pidió.
   const otherBox = isAdmin && pick && pick.box.id !== fromBox;
   const price = otherBox ? prices.data?.[pick.box.id] : undefined;
-  const differs = price !== undefined && price !== r.total;
-  const canCharge = differs && price >= r.paid;
-  const ready = pick && (!otherBox || prices.data) && (!canCharge || charge);
+  const cheaper = price < r.total;
+  const pricier = price > r.total;
+  const newTotal = cheaper || (pricier && why === 'pedido') ? price : undefined;
+  const refund = cheaper ? Math.max(0, r.paid - price) : 0;
+  const ready = pick && (!otherBox || (price !== undefined && !prices.isFetching));
+  const who = r.tenant?.name?.split(' ')[0] ?? 'la profesional';
   const key = (o) => `${o.date}-${o.box.id}-${o.start}`;
 
   return (
@@ -107,7 +112,7 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false }) {
                 date: pick.date,
                 start: pick.start,
                 end: pick.end,
-                ...(canCharge && charge === 'nuevo' && { newTotal: price }),
+                ...(newTotal !== undefined && { newTotal }),
               })
             }
           >
@@ -160,7 +165,7 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false }) {
                     checked={pick ? key(pick) === key(o) : false}
                     onChange={() => {
                       setPick(o);
-                      if (o.box.id !== pick?.box.id) setCharge(null);
+                      if (o.box.id !== pick?.box.id) setWhy('box');
                     }}
                   />
                   {o.box.name} · {range(o.start, o.end)}
@@ -182,33 +187,48 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false }) {
       </div>
       {otherBox && prices.isPending && <Spinner label="Buscando el precio…" />}
       {otherBox && prices.error && <ErrorState error={prices.error} onRetry={prices.refetch} />}
-      {canCharge && (
+      {pricier && (
         <div className="move-price">
           <p className="small">
             En el {pick.box.name} este turno sale <strong>{money(price)}</strong> y hoy está en{' '}
             <strong>{money(r.total)}</strong>.
           </p>
           <Seg
-            label="¿Qué precio le dejás?"
-            name="move-price"
-            value={charge}
-            onChange={setCharge}
+            label="¿Por qué lo cambiás?"
+            name="move-why"
+            value={why}
+            onChange={setWhy}
             options={[
-              ['igual', `El que tenía · ${money(r.total)}`],
-              ['nuevo', `El del ${pick.box.name} · ${money(price)}`],
+              ['box', 'Hubo un problema'],
+              ['pedido', `Lo pidió ${who}`],
             ]}
           />
-          {charge && (
-            <p className="small muted">{owedText((charge === 'nuevo' ? price : r.total) - r.paid)}</p>
-          )}
+          <p className="small muted">
+            {why === 'box' ? `Sigue en ${money(r.total)}: no se le cobra de más.` : `Pasa a ${money(price)}.`}{' '}
+            {owedText((why === 'box' ? r.total : price) - r.paid)}
+          </p>
         </div>
       )}
-      {differs && !canCharge && (
-        <p className="small move-price">
-          En el {pick.box.name} este turno sale <strong>{money(price)}</strong>, pero ya hay {money(r.paid)}{' '}
-          pagados: queda en <strong>{money(r.total)}</strong>. Si le querés devolver la diferencia, arreglalo
-          aparte.
-        </p>
+      {cheaper && (
+        <div className="move-price">
+          <p className="small">
+            El {pick.box.name} sale menos: el turno pasa de {money(r.total)} a <strong>{money(price)}</strong>
+            .{' '}
+            {refund > 0 ? (
+              <>
+                Se le devuelven <strong>{money(refund)}</strong>.
+              </>
+            ) : (
+              owedText(price - r.paid)
+            )}
+          </p>
+          {refund > 0 && (
+            <p className="small muted">
+              Lo que pagó por Mercado Pago vuelve solo. Lo que pagó en efectivo queda en Pagos para que se lo
+              devuelvas.
+            </p>
+          )}
+        </div>
       )}
       <FormError>{move.error?.message}</FormError>
     </Modal>

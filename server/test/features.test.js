@@ -423,15 +423,17 @@ describe('cambiar un turno de día', () => {
         'El cambio es dentro del mismo box que reservaste. Si necesitás otro, pedíselo a la administración.',
       );
     }
-    const admin = await t.yanina.post(`/api/bookings/${r.id}/reschedule`).send(to(t.b3, '2026-12-04'));
+    const admin = await t.yanina
+      .post(`/api/bookings/${r.id}/reschedule`)
+      .send({ ...to(t.b3, '2026-12-04'), newTotal: 20000 });
     expect(admin.status).toBe(200);
-    expect(admin.body.reservation).toMatchObject({ paid: 40000, rescheduleCount: 0 });
+    expect(admin.body.reservation).toMatchObject({ paid: 20000, rescheduleCount: 0 });
     // Desde ahí, su box es el 3: se mueve en ese y no vuelve sola al 2.
     const back = await t.laura.post(`/api/bookings/${r.id}/reschedule`).send(to(t.b2, '2026-12-05'));
     expect(back.status).toBe(400);
     const same = await t.laura.post(`/api/bookings/${r.id}/reschedule`).send(to(t.b3, '2026-12-05'));
     expect(same.status).toBe(200);
-    expect(same.body.reservation).toMatchObject({ date: '2026-12-05', paid: 40000 });
+    expect(same.body.reservation).toMatchObject({ date: '2026-12-05', paid: 20000 });
   });
 
   it('en su mismo box se mueve aunque ahora salga más caro: lo pagado sigue valiendo', async () => {
@@ -455,15 +457,16 @@ describe('cambiar un turno de día', () => {
       expect((await t.laura.get(`/api/bookings/${r.id}/box-prices`)).status).toBe(403);
     });
 
-    it('si no elige el precio nuevo, queda el que tenía', async () => {
+    it('a uno más caro no se le cobra de más: queda el precio que tenía', async () => {
       await t.yanina.patch(`/api/boxes/${t.b3}`).send({ pricePerHour: 15000 });
       const res = await move(t.yanina, to(t.b3));
       expect(res.body.reservation).toMatchObject({ total: 40000, paid: 40000, balance: 0 });
       expect(res.body.reservation.reschedules[0].price).toBeUndefined();
-      expect(lastMail()).not.toMatch(/precio del turno/);
+      expect(lastMail()).toMatch(/Lo que pagaste sigue valiendo\. El precio del turno no cambia\./);
+      expect(await Refund.countDocuments()).toBe(0);
     });
 
-    it('si elige el del box nuevo, queda la diferencia como saldo y se le avisa', async () => {
+    it('a uno más caro porque lo pidió ella, queda la diferencia como saldo y se le avisa', async () => {
       await t.yanina.patch(`/api/boxes/${t.b3}`).send({ pricePerHour: 15000 });
       const res = await move(t.yanina, to(t.b3, { newTotal: 60000 }));
       expect(res.status).toBe(200);
@@ -483,19 +486,58 @@ describe('cambiar un turno de día', () => {
       expect((await t.laura.get(`/api/bookings/${r.id}/refund-preview`)).body.amount).toBe(20000);
     });
 
-    it('rechaza un precio que ya no es, uno menor que lo pagado y el que mande la profesional', async () => {
+    it('a uno más barato baja de precio y se devuelve lo que pagó de más', async () => {
+      await t.yanina.patch(`/api/boxes/${t.b3}`).send({ pricePerHour: 7500 });
+      const res = await move(t.yanina, to(t.b3, { newTotal: 30000 }));
+      expect(res.status).toBe(200);
+      expect(res.body.reservation).toMatchObject({
+        total: 30000,
+        pricePerHour: 7500,
+        paid: 30000,
+        balance: 0,
+      });
+      expect(res.body.reservation.reschedules[0].price).toEqual({ from: 40000, to: 30000, refund: 10000 });
+      expect(lastMail()).toMatch(/pasó de \$40\.000 a \$30\.000: te devolvemos \$10\.000/);
+      // Lo había pagado en efectivo: queda en Pagos para que se lo devuelva ella.
+      const [refund] = (await t.yanina.get('/api/refunds')).body.refunds;
+      expect(refund).toMatchObject({ amount: 10000, reason: 'cambio_box', method: 'manual' });
+      expect((await t.yanina.post(`/api/refunds/${refund.id}/done`)).body.refund.status).toBe('hecha');
+      expect((await Reservation.findById(r.id)).status).toBe('confirmada');
+    });
+
+    it('a uno más barato con solo la seña no hay devolución: debe menos', async () => {
+      await t.confirm(r.id, 20000);
+      await t.yanina.patch(`/api/boxes/${t.b3}`).send({ pricePerHour: 7500 });
+      const res = await move(t.yanina, to(t.b3, { newTotal: 30000 }));
+      expect(res.body.reservation).toMatchObject({ total: 30000, paid: 20000, balance: 10000 });
+      expect(await Refund.countDocuments()).toBe(0);
+      expect(lastMail()).toMatch(/quedan \$10\.000 por pagar/);
+    });
+
+    it('si dos pedidos llegan juntos, se devuelve una sola vez', async () => {
+      await t.yanina.patch(`/api/boxes/${t.b3}`).send({ pricePerHour: 7500 });
+      const body = to(t.b3, { newTotal: 30000 });
+      const both = await Promise.all([move(t.yanina, body), move(t.yanina, body)]);
+      expect(both.filter((x) => x.status === 200)).toHaveLength(1);
+      expect(await Refund.find()).toEqual([expect.objectContaining({ amount: 10000 })]);
+      expect(await Reservation.findById(r.id)).toMatchObject({ paid: 30000, total: 30000 });
+    });
+
+    it('rechaza un precio que ella no vio, y el que mande la profesional', async () => {
       await t.yanina.patch(`/api/boxes/${t.b3}`).send({ pricePerHour: 15000 });
       const old = await move(t.yanina, to(t.b3, { newTotal: 50000 }));
       expect(old.status).toBe(409);
       expect(old.body.error.message).toMatch(/cambió mientras elegías/);
+      // Bajó de precio y el pedido no lo sabe: no se mueve plata sin que ella la vea.
       await t.yanina.patch(`/api/boxes/${t.b3}`).send({ pricePerHour: 5000 });
-      const less = await move(t.yanina, to(t.b3, { newTotal: 20000 }));
-      expect(less.status).toBe(400);
-      expect(less.body.error.message).toMatch(/Ya hay \$40\.000 pagados/);
+      const unseen = await move(t.yanina, to(t.b3));
+      expect(unseen.status).toBe(409);
+      expect(unseen.body.error.message).toMatch(/sale menos \(\$20\.000\)/);
       expect((await move(t.yanina, to(t.b2, { newTotal: 40000 }))).status).toBe(400);
       expect((await move(t.laura, to(t.b2, { newTotal: 1 }))).status).toBe(403);
       const same = (await t.laura.get(`/api/bookings/${r.id}`)).body.reservation;
       expect(same).toMatchObject({ date: '2026-12-03', total: 40000, paid: 40000 });
+      expect(await Refund.countDocuments()).toBe(0);
     });
   });
 
@@ -598,6 +640,40 @@ describe('devoluciones automáticas por Mercado Pago', () => {
     mp.failRefunds = false;
     expect((await t.yanina.post(`/api/refunds/${refund._id}/retry`)).body.refund.status).toBe('hecha');
     expect((await Reservation.findById(id)).cancel.refunded).toBe(true);
+  });
+
+  describe('la diferencia al pasar el turno a un box más barato', () => {
+    const cheaper = async (id) => {
+      await t.yanina.patch(`/api/boxes/${t.b3}`).send({ pricePerHour: 7500 });
+      return t.yanina
+        .post(`/api/bookings/${id}/reschedule`)
+        .send({ boxId: t.b3, date: '2026-12-10', start: H(8), end: H(12), newTotal: 30000 });
+    };
+
+    it('vuelve sola, y si después cancela se devuelve solo el resto', async () => {
+      const id = await paidByMp();
+      expect((await cheaper(id)).status).toBe(200);
+      expect(mp.refunds).toEqual([expect.objectContaining({ paymentId: '9001', amount: 10000 })]);
+      const mail = t.ctx.mailer.to('laura@demo.com').find((m) => m.subject === 'Te devolvimos $10.000');
+      expect(mail.text).toMatch(/la diferencia por el cambio de box/);
+      await t.laura.post(`/api/bookings/${id}/cancel`);
+      expect(mp.refunds.map((x) => x.amount)).toEqual([10000, 30000]);
+      expect((await Reservation.findById(id)).cancel).toMatchObject({ refund: 30000, refunded: true });
+    });
+
+    it('si Mercado Pago no pudo, al cancelar no se devuelve de más', async () => {
+      const id = await paidByMp();
+      mp.failRefunds = true;
+      await cheaper(id);
+      expect(await Refund.findOne()).toMatchObject({ status: 'fallida', reason: 'cambio_box' });
+      mp.failRefunds = false;
+      await t.laura.post(`/api/bookings/${id}/cancel`);
+      expect((await Reservation.findById(id)).cancel.refunded).toBe(true);
+      t.ctx.setNow(new Date(FIXED_NOW.getTime() + 11 * 60 * 1000));
+      await t.ctx.services.jobsService.processRefunds();
+      expect(mp.refunds.map((x) => x.amount).sort()).toEqual([10000, 30000]);
+      expect(await Refund.countDocuments({ status: { $ne: 'hecha' } })).toBe(0);
+    });
   });
 
   it('un pago repetido se devuelve entero', async () => {

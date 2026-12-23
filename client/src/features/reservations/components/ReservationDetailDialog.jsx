@@ -195,7 +195,10 @@ export function ReservationDetailDialog({ id, onClose }) {
                   {m.by === 'admin' ? 'La administración lo cambió' : 'Lo cambió de día'}: antes{' '}
                   {boxName(m.from.box) ? `en el ${boxName(m.from.box)}, ` : ''}el {fmtDateShort(m.from.date)}{' '}
                   de {range(m.from.start, m.from.end)}.
-                  {m.price && ` El precio pasó de ${money(m.price.from)} a ${money(m.price.to)}.`}
+                  {m.price &&
+                    ` El precio pasó de ${money(m.price.from)} a ${money(m.price.to)}${
+                      m.price.refund ? ` (a devolver: ${money(m.price.refund)})` : ''
+                    }.`}
                 </p>
               ))}
             </div>

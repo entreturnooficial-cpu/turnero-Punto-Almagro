@@ -44,33 +44,47 @@ async function pickBox2({ reservation = manana(), prices = { b1: 40000, b2: 6000
 }
 
 describe('la administradora pasa un turno a otro box', () => {
-  it('si sale distinto, hay que elegir el precio; con el nuevo manda el total que vio', async () => {
+  it('a un box más caro por un problema: no se le cobra de más, sin tocar nada', async () => {
     const { user, dialog, sent, change } = await pickBox2();
-    expect(await within(dialog).findByText('$60.000')).toBeInTheDocument();
-    expect(change).toBeDisabled();
-    await user.click(within(dialog).getByRole('radio', { name: 'El del Box 2 · $60.000' }));
-    expect(within(dialog).getByText('Le quedan $40.000 por pagar.')).toBeInTheDocument();
+    expect(
+      await within(dialog).findByText(/Sigue en \$40\.000: no se le cobra de más\./),
+    ).toBeInTheDocument();
+    expect(within(dialog).getByRole('radio', { name: 'Hubo un problema' })).toBeChecked();
+    await user.click(change);
+    expect(await screen.findByText(/Le mandamos el detalle/)).toBeInTheDocument();
+    expect(sent()).not.toHaveProperty('newTotal');
+  });
+
+  it('a un box más caro porque lo pidió: pasa al precio nuevo y ve cuánto queda por pagar', async () => {
+    const { user, dialog, sent, change } = await pickBox2();
+    await user.click(await within(dialog).findByRole('radio', { name: 'Lo pidió Laura' }));
+    expect(within(dialog).getByText('Pasa a $60.000. Le quedan $40.000 por pagar.')).toBeInTheDocument();
     await user.click(change);
     expect(await screen.findByText(/el turno cambió de día/)).toBeInTheDocument();
     expect(sent()).toMatchObject({ boxId: 'b2', newTotal: 60000 });
   });
 
-  it('puede dejarle el precio que tenía', async () => {
-    const { user, dialog, sent, change } = await pickBox2();
-    await user.click(await within(dialog).findByRole('radio', { name: 'El que tenía · $40.000' }));
+  it('a un box más barato: baja de precio y avisa cuánto se le devuelve, sin preguntar', async () => {
+    const { user, dialog, sent, change } = await pickBox2({
+      reservation: manana({ paid: 40000, balance: 0 }),
+      prices: { b1: 40000, b2: 30000 },
+    });
+    expect(await within(dialog).findByText(/Se le devuelven/)).toHaveTextContent(
+      'El Box 2 sale menos: el turno pasa de $40.000 a $30.000. Se le devuelven $10.000.',
+    );
+    expect(within(dialog).queryByText('¿Por qué lo cambiás?')).not.toBeInTheDocument();
     await user.click(change);
     expect(await screen.findByText(/el turno cambió de día/)).toBeInTheDocument();
-    expect(sent()).not.toHaveProperty('newTotal');
+    expect(sent()).toMatchObject({ boxId: 'b2', newTotal: 30000 });
   });
 
-  it('si sale menos que lo ya pagado, lo avisa y el turno queda igual', async () => {
-    const { dialog, change } = await pickBox2({
-      reservation: manana({ paid: 40000, balance: 0 }),
-      prices: { b1: 40000, b2: 20000 },
+  it('a un box más barato con solo la seña: no hay devolución, debe menos', async () => {
+    const { dialog } = await pickBox2({
+      reservation: manana({ paid: 20000, balance: 20000 }),
+      prices: { b1: 40000, b2: 30000 },
     });
-    expect(await within(dialog).findByText(/ya hay \$40\.000 pagados/)).toBeInTheDocument();
-    expect(within(dialog).queryByText('¿Qué precio le dejás?')).not.toBeInTheDocument();
-    expect(change).toBeEnabled();
+    expect(await within(dialog).findByText(/Le quedan \$10\.000 por pagar/)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/Se le devuelven/)).not.toBeInTheDocument();
   });
 
   it('si sale lo mismo no pregunta nada', async () => {

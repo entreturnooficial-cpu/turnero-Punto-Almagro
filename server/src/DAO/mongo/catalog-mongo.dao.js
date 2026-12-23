@@ -141,8 +141,9 @@ class RefundMongoDao {
       })
       .sort({ createdAt: 1 });
   }
+  /** Lo que falta devolver por la cancelación de una reserva. */
   findOpenForReservation(reservationId) {
-    return Refund.find({ reservation: reservationId, status: { $ne: 'hecha' } });
+    return Refund.find({ reservation: reservationId, reason: 'cancelacion', status: { $ne: 'hecha' } });
   }
   findForReservation(reservationId) {
     return Refund.find({ reservation: reservationId }).sort({ createdAt: 1 });

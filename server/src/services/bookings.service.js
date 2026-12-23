@@ -24,7 +24,14 @@ import { AppError, badRequest, conflict, forbidden, notFound } from '../handlers
 export const privacyRequired = () =>
   new AppError(409, 'PRIVACY_REQUIRED', 'Para reservar, leé y aceptá el aviso de datos personales.');
 
-export function createBookingsService({ settingsService, availabilityService, notifier, clock, hooks = {} }) {
+export function createBookingsService({
+  settingsService,
+  availabilityService,
+  notifier,
+  clock,
+  hooks = {},
+  refundsService,
+}) {
   const toDto = (r) => new ReservationDto(r, availabilityService.now());
 
   /**
@@ -326,27 +333,39 @@ export function createBookingsService({ settingsService, availabilityService, no
   }
 
   /**
-   * El precio nuevo al pasar un turno a otro box, si la administradora eligió cambiarlo. Se calcula acá y
-   * tiene que coincidir con el que ella vio. No puede quedar por debajo de lo pagado: una devolución parcial
-   * se hace cancelando.
+   * El precio nuevo al pasar la administradora un turno a otro box (null si queda el que tenía):
+   *  - box más barato: el turno baja a ese precio y lo que ya pagó de más se devuelve (refund);
+   *  - box más caro: no se le cobra de más, salvo que ella mande el precio nuevo porque el cambio lo
+   *    pidió la profesional.
+   * Se calcula acá y newTotal tiene que coincidir: así nunca se mueve plata que ella no vio.
    */
   async function newPrice(viewer, r, box, settings, newTotal) {
-    if (viewer.role !== 'admin') throw forbidden('El precio del turno lo cambia la administración.');
-    if (String(r.box._id ?? r.box) === String(box._id))
-      throw badRequest('El precio solo cambia al pasar el turno a otro box.');
+    const sent = newTotal !== undefined;
+    if (viewer.role !== 'admin') {
+      if (sent) throw forbidden('El precio del turno lo cambia la administración.');
+      return null;
+    }
+    if (String(r.box._id ?? r.box) === String(box._id)) {
+      if (sent) throw badRequest('El precio solo cambia al pasar el turno a otro box.');
+      return null;
+    }
     const price = await priceInBox(r, box, await userDao.findById(r.tenant._id), settings);
-    if (price.total !== newTotal)
+    if (sent && price.total !== newTotal)
       throw conflict('El precio de ese box cambió mientras elegías. Revisalo de nuevo.');
-    if (price.total < r.paid)
-      throw badRequest(`Ya hay ${money(r.paid)} pagados: el turno no puede quedar en ${money(price.total)}.`);
-    return { ...price, paid: r.paid };
+    if (!sent && price.total < r.total)
+      throw conflict(
+        `En el ${box.name} ese turno sale menos (${money(price.total)}). Actualizá la página y elegilo de nuevo.`,
+      );
+    if (!sent || price.total === r.total) return null;
+    const refund = Math.max(0, r.paid - price.total);
+    return { ...price, paidBefore: r.paid, paid: r.paid - refund, refund };
   }
 
   /**
    * Cambiar un turno de día (o de horario/box). La profesional: solo turnos confirmados, rescheduleMax
-   * veces, hasta rescheduleDaysBefore días antes, con la misma duración y a un box que no salga más
-   * caro que el suyo. La administradora mueve cualquier turno activo sin gastarle el cambio. Lo
-   * pagado sigue valiendo y las máquinas se mueven.
+   * veces, hasta rescheduleDaysBefore días antes, con la misma duración y en su mismo box. La
+   * administradora mueve cualquier turno activo, también a otro box (ver newPrice), sin gastarle el
+   * cambio. Lo pagado sigue valiendo y las máquinas se mueven.
    * Para la devolución, los días se cuentan desde la fecha más temprana que tuvo por cambios de ella.
    */
   async function reschedule(viewer, id, { boxId, date, start, end, newTotal }) {
@@ -387,7 +406,7 @@ export function createBookingsService({ settingsService, availabilityService, no
       );
     }
     const box = await availabilityService.activeBox(boxId);
-    const price = newTotal === undefined ? null : await newPrice(viewer, r, box, settings, newTotal);
+    const price = await newPrice(viewer, r, box, settings, newTotal);
     const machines = (r.machines ?? []).map((m) => ({
       machine: m.machine,
       name: m.name,
@@ -406,20 +425,23 @@ export function createBookingsService({ settingsService, availabilityService, no
     const earlier = (a, b) => (a.date < b.date || (a.date === b.date && a.start <= b.start) ? a : b);
     const policyFrom = isAdmin ? r.policyFrom : earlier(prevPolicy, { date, start });
 
+    let refunds = [];
     const moved = await availabilityDao.withBoxDayLocks(locks, async (session) => {
       const input = await availabilityService.dayInput(boxId, date, { session, settings });
       input.reservations = input.reservations.filter((x) => String(x._id) !== String(r._id));
       if (!isSlotFree(input, start, end))
         throw conflict(`El horario del ${fmtDate(date)} ya no está disponible. Elegí otro.`);
       await assertMachinesFree(machines, date, start, end, session, r._id);
-      return reservationDao.moveTo(
+      const saved = await reservationDao.moveTo(
         r._id,
         from,
         to,
         {
           from,
           to,
-          ...(price && { price: { from: r.total, to: price.total } }),
+          ...(price && {
+            price: { from: r.total, to: price.total, ...(price.refund && { refund: price.refund }) },
+          }),
           by: isAdmin ? 'admin' : 'tenant',
           at: clock(),
         },
@@ -428,13 +450,17 @@ export function createBookingsService({ settingsService, availabilityService, no
         price,
         session,
       );
+      // La devolución se anota junto con el cambio: no puede quedar una cosa sin la otra.
+      refunds = saved && price?.refund ? await refundsService.planBoxChange(r, price.refund, session) : [];
+      return saved;
     });
     if (!moved) throw conflict('La reserva cambió mientras la movías. Revisala de nuevo.');
     await reservationDao.populateBox([moved]);
     const tenant = r.tenant;
-    const before = { ...from, box: r.box, total: r.total };
+    const before = { ...from, box: r.box, total: r.total, refund: price?.refund ?? 0 };
     await notifier.notify(tenant, ...reservaCambiadaDeDia(tenant, before, moved, isAdmin));
     if (!isAdmin) await notifier.notifyAdmins(...reservaCambiadaParaAdmin(tenant, before, moved));
+    await refundsService?.processNow(refunds);
     await hooks.slotFreed?.(fromBox, r.date);
     return toDto(moved);
   }
