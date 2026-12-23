@@ -64,6 +64,12 @@ export const invoiceSchema = new mongoose.Schema(
     },
     // El nombre de la profesional como figura en el padrón de ARCA al facturar; si no se pudo consultar, va el de la cuenta.
     receptorName: String,
+    // Lo demás que se imprime, como estaba al facturar: si alguien se muda, la factura vieja no cambia.
+    printed: {
+      type: { tenantName: String, tenantAddress: String, businessName: String, businessAddress: String },
+      default: undefined,
+      _id: false,
+    },
     comprobante: { type: Object, required: true },
     fingerprint: { type: String, required: true },
     emitterCuit: String,
@@ -75,6 +81,12 @@ export const invoiceSchema = new mongoose.Schema(
     caeDue: String,
     notes: [{ codigo: Number, mensaje: String, _id: false }],
     creditNote: creditNoteSchema,
+    // Quién resolvió una factura (o su nota) que había quedado para revisar.
+    review: {
+      type: { action: String, by: { type: ObjectId, ref: 'User' }, at: Date },
+      default: undefined,
+      _id: false,
+    },
   },
   { timestamps: true },
 );

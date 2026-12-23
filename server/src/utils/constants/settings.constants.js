@@ -40,8 +40,8 @@ export const MAX_BALANCES_OPTIONS = [null, 0, 1, 2, 3, 5];
  */
 export const PRIVACY_TEMPLATE = [
   'Responsable de la base de datos: [nombre y apellido de la responsable], con domicilio en [domicilio] y mail [mail de contacto].',
-  'Qué datos guardamos: tu nombre, mail, teléfono, profesión, CUIT y condición frente al IVA, tus reservas, pagos y los avisos que te mandamos.',
-  'Para qué: administrar tu cuenta, tus reservas y pagos, facturar los alquileres y avisarte lo que pase con tus turnos. No los usamos para publicidad ni los vendemos.',
+  'Qué datos guardamos: tu nombre, mail, teléfono, profesión, CUIT, condición frente al IVA y domicilio fiscal, tus reservas, pagos y los avisos que te mandamos.',
+  'Para qué: administrar tu cuenta, tus reservas y pagos, facturar los alquileres y avisarte lo que pase con tus turnos. Para facturarte consultamos en ARCA, con tu CUIT, tu nombre y tu domicilio fiscal. No los usamos para publicidad ni los vendemos.',
   'Quiénes los procesan por nosotros: el servicio que aloja la página y la base de datos, Mercado Pago (pagos), el servicio de mails y el de almacenamiento de archivos. Esos servidores pueden estar fuera de la Argentina (por ejemplo, en Estados Unidos).',
   'Cuánto tiempo: mientras tengas cuenta y, después, lo que exijan las normas contables e impositivas. Las copias de seguridad se borran a los 30 días.',
   'Tus derechos: podés pedir acceso a tus datos en forma gratuita cada seis meses, y que se rectifiquen, actualicen o supriman, escribiendo al mail de contacto (Ley 25.326, arts. 14 y 16). Darlos es voluntario, pero sin ellos no se puede usar el sistema.',

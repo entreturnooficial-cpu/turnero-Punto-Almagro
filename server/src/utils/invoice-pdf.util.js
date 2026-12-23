@@ -45,6 +45,7 @@ export const creditNoteAsInvoice = (invoice) => ({
   hours: invoice.hours,
   items: invoice.items,
   receptorName: invoice.receptorName,
+  printed: invoice.printed,
   emitterCuit: invoice.emitterCuit,
   pointOfSale: invoice.pointOfSale,
   comprobante: invoice.creditNote.comprobante,
@@ -72,6 +73,13 @@ export async function renderInvoicesPdf(items, { compress = true } = {}) {
     consumidor_final: 'Consumidor final',
   };
   for (const { invoice, tenant, billing } of items) {
+    // Los datos guardados al facturar; las facturas de antes no los tienen y salen con los de hoy.
+    const p = invoice.printed ?? {
+      tenantName: tenant?.name,
+      tenantAddress: tenant?.address,
+      businessName: billing.businessName,
+      businessAddress: billing.address,
+    };
     const c = invoice.comprobante;
     const isCreditNote = Number(c.tipo) === 13;
     const total = Number(c.total ?? c.ImpTotal);
@@ -102,11 +110,11 @@ export async function renderInvoicesPdf(items, { compress = true } = {}) {
       .fontSize(8)
       .text(isCreditNote ? 'COD. 013' : 'COD. 011', 267, top + 31, { width: 60, align: 'center' });
     doc.fontSize(10).text('ORIGINAL', 390, top + 8, { width: 155, align: 'right' });
-    doc.fontSize(14).text(billing.businessName || '', 47, top + 62, { width: 205 });
+    doc.fontSize(14).text(p.businessName || '', 47, top + 62, { width: 205 });
     doc
       .font('Helvetica')
       .fontSize(9)
-      .text(`Domicilio comercial: ${billing.address || ''}`, 47, top + 100, { width: 205 });
+      .text(`Domicilio comercial: ${p.businessAddress || ''}`, 47, top + 100, { width: 205 });
     doc.text('Condición frente al IVA: Responsable Monotributo', 47, top + 138, { width: 205 });
     doc
       .font('Helvetica-Bold')
@@ -147,14 +155,14 @@ export async function renderInvoicesPdf(items, { compress = true } = {}) {
             : `Documento: ${recipientNumber}`;
     doc.text(docLine, 45, y + 8);
     // Como figura en ARCA (se guarda al facturar); las facturas de antes, con el nombre de la cuenta.
-    doc.text(`Apellido y nombre: ${invoice.receptorName || tenant?.name || ''}`, 260, y + 8, { width: 285 });
+    doc.text(`Apellido y nombre: ${invoice.receptorName || p.tenantName || ''}`, 260, y + 8, { width: 285 });
     doc.text(
       `Condición frente al IVA: ${conditions[c.condicionIva ?? c.CondicionIVAReceptorId] ?? conditions[tenant?.ivaCondition] ?? ''}`,
       45,
       y + 29,
     );
     doc.text('Condición de venta: Otra', 320, y + 29);
-    doc.text(`Domicilio: ${tenant?.address ?? ''}`, 45, y + 45, {
+    doc.text(`Domicilio: ${p.tenantAddress ?? ''}`, 45, y + 45, {
       width: 505,
       lineBreak: false,
       ellipsis: true,

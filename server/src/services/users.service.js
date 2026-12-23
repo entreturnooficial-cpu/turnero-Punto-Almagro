@@ -7,7 +7,7 @@ import { cambioDeEstado } from '../utils/mail-templates.util.js';
 import { catalogDao, legalDao } from '../DAO/mongo/catalog-mongo.dao.js';
 import { normalizeCuit } from '../utils/cuit.util.js';
 
-export function createUsersService({ notifier, clock = () => new Date() }) {
+export function createUsersService({ notifier, clock = () => new Date(), hooks = {} }) {
   /** Inquilinos con lo que debe cada uno (saldos de turnos confirmados; overdue = de turnos que ya pasaron). */
   async function list({ status, role = 'tenant' }) {
     const [users, debts] = await Promise.all([
@@ -46,6 +46,8 @@ export function createUsersService({ notifier, clock = () => new Date() }) {
     if (user.status === status) return user;
     const updated = await userDao.updateStatus(id, status);
     await notifier.notify(updated, ...cambioDeEstado[status](updated));
+    // El domicilio fiscal se busca en ARCA por detrás, recién con la cuenta aprobada (si falla, lo carga la dueña).
+    if (status === 'aprobado') void hooks.tenantApproved?.(updated);
     return updated;
   }
 

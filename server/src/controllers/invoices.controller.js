@@ -56,6 +56,18 @@ export function invoicesController({ invoicesService }) {
     res.json(await invoicesService.creditNote(req.params.id, req.user._id));
   });
 
+  /** Una factura para revisar: qué tiene ARCA con ese número y qué corresponde hacer. */
+  router.get('/:id/review', async (req, res) => {
+    res.json(await invoicesService.review(req.params.id));
+  });
+  router.post(
+    '/:id/review',
+    validate({ body: z.object({ action: z.enum(['vincular', 'liberar']) }).strict() }),
+    async (req, res) => {
+      res.json(await invoicesService.resolveReview(req.params.id, req.valid.body.action, req.user._id));
+    },
+  );
+
   /** "Facturar todo el mes". */
   router.post(
     '/run',

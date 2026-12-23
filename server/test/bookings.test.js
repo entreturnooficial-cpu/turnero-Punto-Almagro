@@ -175,6 +175,38 @@ describe('reservas', () => {
     expect(res.body.error.message).toMatch(/reservas sin pagar/);
   });
 
+  it('si deja vencer dos reservas sin pagar, tiene que esperar para volver a reservar', async () => {
+    const after = (min) => new Date(FIXED_NOW.getTime() + min * 60 * 1000);
+    const dates = ['2026-11-30', '2026-12-07', '2026-12-14']; // tres turnos juntos cuentan como una
+    const book = () => laura.post('/api/bookings').send(body({ dates, start: H(12), end: H(16) }));
+    expect((await book()).status).toBe(201);
+    ctx.setNow(after(16));
+    expect((await book()).status).toBe(201);
+    ctx.setNow(after(32));
+    const res = await book();
+    expect(res.status).toBe(409);
+    expect(res.body.error.message).toMatch(/2 reservas sin pagar .* a las 13:01/); // la primera fue a las 10:00
+    // A las demás no les cambia nada, y a ella se le pasa a las 3 horas.
+    const martin = await loginAs(ctx.app, 'martin');
+    expect((await martin.post('/api/bookings').send(body())).status).toBe(201);
+    ctx.setNow(after(181));
+    expect((await book()).status).toBe(201);
+  });
+
+  it('soltar la reserva a último momento cuenta como dejarla sin pagar; soltarla enseguida, no', async () => {
+    let min = 0;
+    const holdAndDrop = async (minutes) => {
+      const booked = await laura.post('/api/bookings').send(body());
+      expect(booked.status).toBe(201);
+      ctx.setNow(new Date(FIXED_NOW.getTime() + (min += minutes) * 60 * 1000));
+      await laura.post(`/api/bookings/${booked.body.reservations[0].id}/cancel`);
+    };
+    for (let i = 0; i < 4; i++) await holdAndDrop(2);
+    await holdAndDrop(14);
+    await holdAndDrop(14);
+    expect((await laura.post('/api/bookings').send(body())).status).toBe(409);
+  });
+
   it('si no paga en 15 minutos el turno se libera solo', async () => {
     await laura.post('/api/bookings').send(body());
     ctx.setNow(new Date(FIXED_NOW.getTime() + 16 * 60 * 1000));

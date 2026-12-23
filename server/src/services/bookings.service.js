@@ -5,14 +5,19 @@ import { userDao } from '../DAO/mongo/user-mongo.dao.js';
 import { catalogDao, legalDao } from '../DAO/mongo/catalog-mongo.dao.js';
 import { ReservationDto } from '../DTOs/reservation.dto.js';
 import { isSlotFree, quote } from '../utils/agenda.util.js';
-import { addDays, daysUntil, fmtDate, isPast, startOfWeek } from '../utils/time.util.js';
+import { addDays, daysUntil, fmtDate, isPast, localNow, minToStr, startOfWeek } from '../utils/time.util.js';
 import {
   teReservaronUnTurno,
   reservaCambiadaDeDia,
   reservaCambiadaParaAdmin,
 } from '../utils/mail-templates.util.js';
 import { money } from '../utils/money.util.js';
-import { MAX_UNPAID_HOLDS } from '../utils/constants/reservation.constants.js';
+import {
+  ABANDONED_WINDOW_HOURS,
+  HOLD_GRACE_MINUTES,
+  MAX_ABANDONED_HOLDS,
+  MAX_UNPAID_HOLDS,
+} from '../utils/constants/reservation.constants.js';
 import { AppError, badRequest, conflict, forbidden, notFound } from '../handlers/errors/custom-error.js';
 
 export const privacyRequired = () =>
@@ -121,6 +126,25 @@ export function createBookingsService({ settingsService, availabilityService, no
     );
   }
 
+  /** Si dejó varias reservas sin pagar hace poco, tiene que esperar para retener otra (ver MAX_ABANDONED_HOLDS). */
+  async function assertNotAbandoning(tenant) {
+    const now = clock();
+    const windowMs = ABANDONED_WINDOW_HOURS * 3600_000;
+    const list = await reservationDao.findUnpaidHoldsSince(tenant._id, new Date(now - windowMs), now);
+    const abandoned = new Map(); // las que se hicieron juntas cuentan una sola vez
+    for (const r of list) {
+      if (r.status === 'cancelada' && r.cancel.at - r.heldFrom <= HOLD_GRACE_MINUTES * 60_000) continue;
+      abandoned.set(r.groupId ?? String(r._id), r.heldFrom.getTime());
+    }
+    if (abandoned.size < MAX_ABANDONED_HOLDS) return;
+    const nth = [...abandoned.values()].sort((a, b) => b - a)[MAX_ABANDONED_HOLDS - 1];
+    // Un minuto más, porque se muestra sin los segundos.
+    const until = localNow(new Date(nth + windowMs + 60_000));
+    throw conflict(
+      `Dejaste ${abandoned.size} reservas sin pagar hace poco. Vas a poder reservar de nuevo a las ${minToStr(until.min)}. Si necesitás el turno antes, escribile a la administración.`,
+    );
+  }
+
   async function assertPrivacy(tenant, settings) {
     if (!(await legalDao.findConsent(tenant._id, settings.privacyVersion ?? 1))) throw privacyRequired();
   }
@@ -146,6 +170,7 @@ export function createBookingsService({ settingsService, availabilityService, no
     if (holds + dates.length > MAX_UNPAID_HOLDS) {
       throw conflict('Tenés reservas sin pagar. Terminá de pagarlas o cancelalas antes de reservar otras.');
     }
+    await assertNotAbandoning(tenant);
     await assertBalances(tenant, settings, payType, dates.length);
     const machines = await machinesFor(machineIds);
     const price = await priceFor(tenant, settings);
@@ -166,7 +191,8 @@ export function createBookingsService({ settingsService, availabilityService, no
         }
         await assertMachinesFree(machines, date, start, end, session);
       }
-      const holdUntil = new Date(clock().getTime() + (settings.payWindowMin ?? 15) * 60 * 1000);
+      const heldFrom = clock();
+      const holdUntil = new Date(heldFrom.getTime() + (settings.payWindowMin ?? 15) * 60 * 1000);
       return reservationDao.createMany(
         dates.map((date) => ({
           tenant: tenant._id,
@@ -184,6 +210,7 @@ export function createBookingsService({ settingsService, availabilityService, no
           machines,
           paid: 0,
           status: 'pendiente_pago',
+          heldFrom,
           holdUntil,
           groupId,
           termsVersionAccepted: settings.termsVersion,
