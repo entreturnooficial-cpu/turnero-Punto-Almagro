@@ -4,6 +4,9 @@ export const reservationsApi = {
   mine: () => api.get('/bookings/mine').then((r) => r.reservations),
   refundPreview: (id) => api.get(`/bookings/${id}/refund-preview`),
   cancel: (id) => api.post(`/bookings/${id}/cancel`),
+  /** Acepta el box al que la pasaron. `at`: el cambio que vio, por si se lo volvieron a mover. */
+  confirmBoxChange: ({ id, at }) =>
+    api.post(`/bookings/${id}/box-change/confirm`, { at }).then((r) => r.reservation),
 };
 
 /** Lo que hace la administradora con una reserva. */

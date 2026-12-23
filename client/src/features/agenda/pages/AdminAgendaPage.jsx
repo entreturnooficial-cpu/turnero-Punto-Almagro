@@ -168,6 +168,7 @@ export function AdminAgendaPage() {
     );
 
   const pendingUsers = stats.data?.pendingUsers.length ?? 0;
+  const boxChanges = stats.data?.boxChanges?.length ?? 0;
 
   return (
     <>
@@ -207,6 +208,13 @@ export function AdminAgendaPage() {
             <Link className="alert-chip" to="/admin/profesionales">
               <Icon name="users" size={18} />
               {plural(pendingUsers, 'solicitud nueva', 'solicitudes nuevas')}
+              <Icon name="right" size={16} />
+            </Link>
+          )}
+          {boxChanges > 0 && (
+            <Link className="alert-chip" to="/admin/resumen">
+              <Icon name="calendar" size={18} />
+              {plural(boxChanges, 'cambio de box sin confirmar', 'cambios de box sin confirmar')}
               <Icon name="right" size={16} />
             </Link>
           )}

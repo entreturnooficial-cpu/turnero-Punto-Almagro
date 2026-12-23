@@ -28,6 +28,23 @@ function Kpi({ label, value, sub, to }) {
   );
 }
 
+function ReservationList({ list, onOpen }) {
+  return (
+    <ul className="next-list">
+      {list.map((r) => (
+        <li key={r.id}>
+          <button type="button" className="link-btn plain" onClick={() => onOpen(r.id)}>
+            {fmtDateShort(r.date)} · {shortRange(r.start, r.end)}
+          </button>
+          <span>
+            {r.box?.name} · {r.tenant?.name}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Resumen del mes: ingresos, reservas, ocupación, pendientes, ingresos por box y próximos 7 días. */
 export function SummaryPage() {
   useTitle('Resumen');
@@ -106,6 +123,16 @@ export function SummaryPage() {
               to={st.pendingUsers.length ? '/admin/profesionales' : undefined}
             />
           </div>
+          {st.boxChanges?.length > 0 && (
+            <article className="panel">
+              <h2 className="card-title">Cambios de box sin confirmar</h2>
+              <p className="muted small">
+                Les preguntamos por mail si les sirve. Si se acerca el turno y no responden, conviene
+                llamarlos.
+              </p>
+              <ReservationList list={st.boxChanges} onOpen={setDetail} />
+            </article>
+          )}
           <div className="two-col">
             <article className="panel">
               <h2 className="card-title">Ingresos por box</h2>
@@ -125,18 +152,7 @@ export function SummaryPage() {
             <article className="panel">
               <h2 className="card-title">Próximos 7 días</h2>
               {st.next.length ? (
-                <ul className="next-list">
-                  {st.next.map((r) => (
-                    <li key={r.id}>
-                      <button type="button" className="link-btn plain" onClick={() => setDetail(r.id)}>
-                        {fmtDateShort(r.date)} · {shortRange(r.start, r.end)}
-                      </button>
-                      <span>
-                        {r.box?.name} · {r.tenant?.name}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                <ReservationList list={st.next} onOpen={setDetail} />
               ) : (
                 <p className="muted">No hay reservas en los próximos días.</p>
               )}

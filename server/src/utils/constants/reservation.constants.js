@@ -11,6 +11,8 @@
 export const RESERVATION_STATUS = ['pendiente_pago', 'confirmada', 'cancelada', 'vencida'];
 export const PAY_TYPES = ['sena', 'total'];
 export const METHODS = ['mp', 'efectivo'];
+/** Lo que respondió la profesional cuando la pasaron de box por un imprevisto. */
+export const BOX_CHANGE_STATUS = ['pendiente', 'confirmado', 'cambiado', 'cancelado'];
 export const CANCELLABLE_STATUS = ['pendiente_pago', 'confirmada'];
 
 /** Minutos que se retiene un turno mientras se paga (RN10). */

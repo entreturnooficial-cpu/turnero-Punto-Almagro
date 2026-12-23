@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { EmptyState, ErrorState, PageLoader } from '../../../shared/ui/feedback.jsx';
+import { useToast } from '../../../shared/ui/useToast.js';
 import { useNow } from '../../../shared/hooks/useNow.js';
 import { weekday } from '../../../shared/utils/format.js';
 import { useBoxes, boxStyle } from '../../boxes/index.js';
 import { useSettings, quote } from '../../settings/index.js';
-import { useMyReservations } from '../hooks/useMyReservations.js';
+import { useConfirmBoxChange, useMyReservations } from '../hooks/useMyReservations.js';
 import { splitReservations } from '../utils/reservations.js';
 import { ReservationCard } from '../components/ReservationCard.jsx';
 import { CancelDialog } from '../components/CancelDialog.jsx';
@@ -14,7 +15,10 @@ import { RescheduleDialog } from '../components/RescheduleDialog.jsx';
 import { PayDialog } from '../components/PayDialog.jsx';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
 
-/** Mis reservas: lo que quedó sin pagar, las próximas con sus acciones y, abajo, el historial. */
+/**
+ * Mis reservas: los cambios de box que tiene que responder, lo que quedó sin pagar, las próximas con sus
+ * acciones y, abajo, el historial.
+ */
 export function MyReservationsPage() {
   useTitle('Mis reservas');
   const query = useMyReservations();
@@ -25,8 +29,22 @@ export function MyReservationsPage() {
   const [moving, setMoving] = useState(null);
   const [paying, setPaying] = useState(null); // { reservation, kind, amount }
 
+  const confirmBox = useConfirmBoxChange();
+  const toast = useToast();
+
   const list = query.data ?? [];
   const { upcoming, owing, rest } = splitReservations(list, now);
+  const asking = upcoming.filter((r) => r.needsAnswer);
+  const others = upcoming.filter((r) => !r.needsAnswer);
+
+  const onConfirmBox = (r) =>
+    confirmBox.mutate(
+      { id: r.id, at: r.boxChange.at },
+      {
+        onSuccess: () => toast('Listo: confirmaste el cambio. Ya le avisamos a la administración.'),
+        onError: (err) => toast(err.message, { kind: 'error' }),
+      },
+    );
 
   /**
    * Las que se reservaron juntas: "Semanal" si caen todas el mismo día de la semana (fijo todas las
@@ -62,6 +80,9 @@ export function MyReservationsPage() {
       style={boxStyle(boxes, r.box?.id)}
       onCancel={setCancelling}
       onReschedule={setMoving}
+      onConfirmBox={onConfirmBox}
+      confirming={confirmBox.isPending}
+      boxName={boxes?.find((b) => b.id === r.boxChange?.from?.box)?.name}
       canReschedule={(settings?.rescheduleMax ?? 0) > (r.rescheduleCount ?? 0)}
       onPayBalance={(x) => setPaying({ reservation: x, kind: 'saldo', amount: x.balance })}
       onPay={(x) => setPaying({ reservation: x, kind: 'reserva', amount: dueFor(x) })}
@@ -94,17 +115,25 @@ export function MyReservationsPage() {
       {query.isPending && <PageLoader />}
       {query.error && <ErrorState error={query.error} onRetry={query.refetch} />}
 
+      {asking.length > 0 && (
+        <>
+          <h2 className="section-title">Te cambiamos de box: ¿te sirve?</h2>
+          <div className="res-list">{asking.map(card)}</div>
+        </>
+      )}
       {owing.length > 0 && (
         <>
           <h2 className="section-title">Saldos de turnos que ya pasaron</h2>
           <div className="res-list">{owing.map(card)}</div>
-          <h2 className="section-title">Próximos turnos</h2>
         </>
+      )}
+      {asking.length + owing.length > 0 && (others.length > 0 || !upcoming.length) && (
+        <h2 className="section-title">Próximos turnos</h2>
       )}
 
       {query.data &&
         (upcoming.length ? (
-          <div className="res-list">{upcoming.map(card)}</div>
+          others.length > 0 && <div className="res-list">{others.map(card)}</div>
         ) : (
           <EmptyState
             icon="calendar"

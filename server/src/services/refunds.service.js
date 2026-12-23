@@ -88,6 +88,19 @@ export function createRefundsService({ logger, notifier, clock, mpGateway }) {
   /** La diferencia, si la administradora lo pasó a un box más barato. Se anota en la misma transacción. */
   const planBoxChange = (r, amount, session) => plan(r, amount, 'cambio_box', session);
 
+  /**
+   * El turno vuelve a su precio anterior: la diferencia que la administradora todavía no devolvió en mano ya
+   * no se devuelve (hasta max). Lo que ya salió queda devuelto. Devuelve cuánto vuelve a contar como pagado.
+   */
+  async function undoBoxChange(reservationId, max, session) {
+    let undone = 0;
+    for (const x of await refundDao.findManualBoxChange(reservationId, session)) {
+      if (undone + x.amount > max) continue;
+      if (await refundDao.removePending(x._id, session)) undone += x.amount;
+    }
+    return undone;
+  }
+
   /** Un pago que no correspondía (repetido, tardío con el turno tomado…): se devuelve entero. */
   async function surplus({ payment, tenantId, mpAccount, why }) {
     const paymentId = String(payment.id);
@@ -231,6 +244,7 @@ export function createRefundsService({ logger, notifier, clock, mpGateway }) {
   return {
     planForCancellation,
     planBoxChange,
+    undoBoxChange,
     processNow,
     surplus,
     processDue,

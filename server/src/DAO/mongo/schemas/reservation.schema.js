@@ -1,6 +1,11 @@
 import mongoose from 'mongoose';
 import { jsonOptions } from '../../../utils/to-json.util.js';
-import { RESERVATION_STATUS, PAY_TYPES, METHODS } from '../../../utils/constants/reservation.constants.js';
+import {
+  BOX_CHANGE_STATUS,
+  RESERVATION_STATUS,
+  PAY_TYPES,
+  METHODS,
+} from '../../../utils/constants/reservation.constants.js';
 import { PAYMENT_KINDS, PAYMENT_STATUS } from '../../../utils/constants/payment.constants.js';
 
 const { ObjectId } = mongoose.Schema.Types;
@@ -49,6 +54,14 @@ export const reservationSchema = new mongoose.Schema(
         _id: false,
       },
     ],
+    // Si la administradora lo pasó de box por un imprevisto: lo que respondió la profesional, y el turno que
+    // había elegido ella (puede volver a ese box otro día, al precio que tenía).
+    boxChange: {
+      status: { type: String, enum: BOX_CHANGE_STATUS },
+      from: { box: ObjectId, date: String, start: Number, end: Number, total: Number, pricePerHour: Number },
+      at: Date,
+      answeredAt: Date,
+    },
     status: { type: String, enum: RESERVATION_STATUS, required: true, index: true },
     heldFrom: Date, // cuándo se retuvo para pagarla (queda aunque venza o se cancele)
     holdUntil: Date,

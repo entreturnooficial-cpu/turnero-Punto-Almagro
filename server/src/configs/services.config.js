@@ -52,7 +52,9 @@ export function createServices({
   const settingsService = createSettingsService();
   const availabilityService = createAvailabilityService({ settingsService, clock, hooks });
   const refundsService = createRefundsService({ logger, notifier, clock, mpGateway: mpAccountService });
+  const answerLink = `${env.CLIENT_URL}/mis-reservas`; // donde la profesional responde un cambio de box
   const bookingsService = createBookingsService({
+    answerLink,
     settingsService,
     availabilityService,
     notifier,
@@ -98,6 +100,7 @@ export function createServices({
     invoicesService,
     backupService,
     jobsService: createJobsService({
+      answerLink,
       availabilityService,
       mpAccountService,
       refundsService,

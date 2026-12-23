@@ -148,6 +148,21 @@ class RefundMongoDao {
   findForReservation(reservationId) {
     return Refund.find({ reservation: reservationId }).sort({ createdAt: 1 });
   }
+  /** Diferencias por cambio de box que la administradora todavía no devolvió en mano (la última primero). */
+  findManualBoxChange(reservationId, session = null) {
+    return Refund.find({
+      reservation: reservationId,
+      reason: 'cambio_box',
+      method: 'manual',
+      status: 'pendiente',
+    })
+      .sort({ createdAt: -1 })
+      .session(session);
+  }
+  /** Saca una devolución que ya no corresponde, solo si nadie la hizo mientras tanto. */
+  removePending(id, session = null) {
+    return Refund.findOneAndDelete({ _id: id, status: 'pendiente' }, { session });
+  }
 }
 
 export const catalogDao = new CatalogMongoDao();

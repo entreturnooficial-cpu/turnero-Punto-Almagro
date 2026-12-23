@@ -46,9 +46,15 @@ export const rescheduleBody = z
     end: minute,
     // Solo la administradora, al pasarlo a otro box: el precio nuevo que vio y eligió. Sin esto, queda el que tenía.
     newTotal: z.number().min(0).optional(),
+    // Solo la administradora, al pasarlo a otro box: lo pidió la profesional. Sin esto fue por un imprevisto
+    // y a la profesional se le pregunta si le sirve.
+    requested: z.boolean().optional(),
   })
   .strict()
   .refine((b) => b.end > b.start, endAfterStart);
+
+/** Confirmar el cambio de box que vio: `at` es cuándo se hizo, por si la administradora lo volvió a mover. */
+export const confirmBoxChangeBody = z.object({ at: z.iso.datetime() }).strict();
 
 export const listBookingsQuery = z.object({
   status: z.enum(RESERVATION_STATUS).optional(),

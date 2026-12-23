@@ -15,6 +15,8 @@ import { gcalUrl, isActive, payLabel, statusKey } from '../utils/reservations.js
 /**
  * Una reserva en Mis reservas: fecha, box, estado, cuánto se pagó y lo que se puede hacer
  * (pagar por Mercado Pago lo pendiente o el saldo, cambiar de día, agendarla en Google Calendar, cancelar).
+ * Si la administración la pasó de box por un imprevisto (needsAnswer), pregunta si le sirve: la puede
+ * confirmar, elegir otro día o cancelar.
  * groupLabel: si se reservó junto con otras ("Semanal" o "Varios días").
  */
 export function ReservationCard({
@@ -27,6 +29,9 @@ export function ReservationCard({
   onPay,
   onReschedule,
   canReschedule,
+  onConfirmBox,
+  confirming,
+  boxName,
 }) {
   const future = !isPast(r.date, r.start);
   const active = isActive(r, now);
@@ -52,7 +57,7 @@ export function ReservationCard({
         Pagar saldo {money(r.balance)}
       </button>,
     );
-  if (future && active && !holding)
+  if (future && active && !holding && !r.needsAnswer)
     actions.push(
       <a
         key="gcal"
@@ -65,22 +70,34 @@ export function ReservationCard({
         Agregar a Google Calendar
       </a>,
     );
-  if (future && r.status === 'confirmada' && canReschedule)
+  if (r.needsAnswer)
+    actions.unshift(
+      <button
+        key="confirm"
+        type="button"
+        className="btn btn-primary btn-sm"
+        disabled={confirming}
+        onClick={() => onConfirmBox(r)}
+      >
+        Confirmar cambio
+      </button>,
+    );
+  if (future && r.status === 'confirmada' && (canReschedule || r.needsAnswer))
     actions.push(
       <button key="move" type="button" className="btn btn-ghost btn-sm" onClick={() => onReschedule(r)}>
-        Cambiar de día
+        {r.needsAnswer ? 'Elegir otro día' : 'Cambiar de día'}
       </button>,
     );
   if (future && active)
     actions.push(
       <button key="cancel" type="button" className="btn btn-ghost btn-sm" onClick={() => onCancel(r)}>
-        Cancelar
+        {r.needsAnswer ? 'Cancelar turno' : 'Cancelar'}
       </button>,
     );
 
   const holdTime = holding ? fmtTime(r.holdUntil) : null;
   return (
-    <article className={`res-card${active ? '' : ' faded'}`} style={style}>
+    <article className={`res-card${active ? '' : ' faded'}${r.needsAnswer ? ' ask' : ''}`} style={style}>
       <div className="res-date" aria-hidden="true">
         <span>{DAYS_SHORT[weekday(r.date)]}</span>
         <strong>{Number(r.date.slice(8))}</strong>
@@ -103,6 +120,16 @@ export function ReservationCard({
             {[r.service, r.machines?.length && `Con ${r.machines.map((m) => m.name).join(', ')}`]
               .filter(Boolean)
               .join(' · ')}
+          </p>
+        )}
+        {r.needsAnswer && (
+          <p className="small">
+            Tuvimos un imprevisto y te cambiamos el turno. Antes era{' '}
+            <strong>
+              {boxName ?? 'en otro box'} · {fmtDate(r.boxChange.from.date)} ·{' '}
+              {shortRange(r.boxChange.from.start, r.boxChange.from.end)}
+            </strong>
+            . Si no te sirve, podés elegir otro día o cancelarlo y te devolvemos todo lo que pagaste.
           </p>
         )}
         {holding && (

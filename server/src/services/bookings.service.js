@@ -11,8 +11,11 @@ import {
   teReservaronUnTurno,
   reservaCambiadaDeDia,
   reservaCambiadaParaAdmin,
+  cambioDeBoxParaConfirmar,
+  cambioDeBoxConfirmado,
 } from '../utils/mail-templates.util.js';
 import { money } from '../utils/money.util.js';
+import { answered, awaitsAnswer } from '../utils/reservation.util.js';
 import {
   ABANDONED_WINDOW_HOURS,
   HOLD_GRACE_MINUTES,
@@ -31,6 +34,7 @@ export function createBookingsService({
   clock,
   hooks = {},
   refundsService,
+  answerLink,
 }) {
   const toDto = (r) => new ReservationDto(r, availabilityService.now());
 
@@ -361,16 +365,61 @@ export function createBookingsService({
     return { ...price, paidBefore: r.paid, paid: r.paid - refund, refund };
   }
 
+  /** El turno que había elegido la profesional, si la pasaron de box y vuelve a ese al precio que tenía. */
+  function backToHerBox(r, boxId) {
+    const { from } = r.boxChange;
+    const alreadyThere = String(r.box._id ?? r.box) === String(boxId);
+    if (alreadyThere || String(from.box) !== String(boxId) || from.total === r.total) return null;
+    return {
+      total: from.total,
+      pricePerHour: from.pricePerHour,
+      paidBefore: r.paid,
+      paid: r.paid,
+      refund: 0,
+    };
+  }
+
+  /**
+   * Lo que queda anotado del cambio de box al mover un turno:
+   *  - la administradora lo pasa a otro box por un imprevisto: la profesional tiene que decir si le sirve.
+   *    Si ya se lo había movido, el turno que cuenta como "el de ella" es el primero;
+   *  - lo pidió la profesional, o la administradora lo deja donde estaba: no hay nada que confirmar;
+   *  - la profesional elige otro día porque no le servía: es su respuesta.
+   */
+  function boxChangeAfter(r, to, { isAdmin, requested }) {
+    if (!isAdmin) return answered(r, 'cambiado', clock()) ?? undefined;
+    const waiting = awaitsAnswer(r);
+    const sameBox = String(r.box._id ?? r.box) === String(to.box);
+    if (sameBox && !waiting) return undefined;
+    if (requested) return null;
+    const from = waiting
+      ? r.boxChange.from
+      : {
+          box: r.box._id ?? r.box,
+          date: r.date,
+          start: r.start,
+          end: r.end,
+          total: r.total,
+          pricePerHour: r.pricePerHour,
+        };
+    if (String(from.box) === String(to.box) && from.date === to.date && from.start === to.start) return null;
+    return { status: 'pendiente', from, at: clock() };
+  }
+
   /**
    * Cambiar un turno de día (o de horario/box). La profesional: solo turnos confirmados, rescheduleMax
    * veces, hasta rescheduleDaysBefore días antes, con la misma duración y en su mismo box. La
    * administradora mueve cualquier turno activo, también a otro box (ver newPrice), sin gastarle el
    * cambio. Lo pagado sigue valiendo y las máquinas se mueven.
+   * Si la pasaron de box por un imprevisto y no le sirve (ver boxChangeAfter), la profesional lo mueve sin
+   * esos límites, en el box nuevo o en el que había elegido (salvo ese mismo día, que es el del problema).
    * Para la devolución, los días se cuentan desde la fecha más temprana que tuvo por cambios de ella.
    */
-  async function reschedule(viewer, id, { boxId, date, start, end, newTotal }) {
+  async function reschedule(viewer, id, { boxId, date, start, end, newTotal, requested }) {
     const r = await getFor(viewer, id);
     const isAdmin = viewer.role === 'admin';
+    const answering = !isAdmin && awaitsAnswer(r);
+    if (requested !== undefined && !isAdmin) throw forbidden('Eso lo indica la administración.');
     const settings = await settingsService.get();
     const now = availabilityService.now();
     if (r.status !== 'confirmada') {
@@ -384,7 +433,8 @@ export function createBookingsService({
       throw badRequest('Es el mismo día y horario que ya tenés.');
     }
     if (isPast(date, start, now)) throw badRequest('Ese horario ya pasó.');
-    if (!isAdmin) {
+    if (answering) assertWithinHorizon(settings, [date]);
+    if (!isAdmin && !answering) {
       const max = settings.rescheduleMax ?? 0;
       if (!max) throw badRequest('En este consultorio los turnos no se cambian de día.');
       if ((r.rescheduleCount ?? 0) >= max) {
@@ -400,13 +450,22 @@ export function createBookingsService({
     }
     // La profesional cambia el día o el horario, no el box: cada uno vale distinto según cómo está equipado.
     // La administradora sí lo puede mover a otro (lo decide ella).
-    if (!isAdmin && String(fromBox) !== String(boxId)) {
+    const own = answering ? r.boxChange.from : null;
+    if (own && String(own.box) === String(boxId) && own.date === date) {
+      throw badRequest('Ese día no se puede usar ese box por el imprevisto. Elegí otro día.');
+    }
+    if (!isAdmin && ![fromBox, own?.box].some((b) => String(b) === String(boxId))) {
       throw badRequest(
         'El cambio es dentro del mismo box que reservaste. Si necesitás otro, pedíselo a la administración.',
       );
     }
     const box = await availabilityService.activeBox(boxId);
-    const price = await newPrice(viewer, r, box, settings, newTotal);
+    let price = await newPrice(viewer, r, box, settings, newTotal);
+    if (answering) price = backToHerBox(r, boxId);
+    // Si paga más, es porque lo pidió ella: por un imprevisto nunca se le cobra de más.
+    const wanted = requested ?? (newTotal !== undefined && newTotal > r.total);
+    if (price?.total > r.total && isAdmin && !wanted)
+      throw badRequest('Si el cambio es por un imprevisto, no se le cobra de más.');
     const machines = (r.machines ?? []).map((m) => ({
       machine: m.machine,
       name: m.name,
@@ -423,15 +482,19 @@ export function createBookingsService({
       ? { date: r.policyFrom.date, start: r.policyFrom.start }
       : { date: r.date, start: r.start };
     const earlier = (a, b) => (a.date < b.date || (a.date === b.date && a.start <= b.start) ? a : b);
-    const policyFrom = isAdmin ? r.policyFrom : earlier(prevPolicy, { date, start });
+    const policyFrom = isAdmin || answering ? r.policyFrom : earlier(prevPolicy, { date, start });
+    const boxChange = boxChangeAfter(r, to, { isAdmin, requested: wanted });
 
     let refunds = [];
+    let undone = 0;
     const moved = await availabilityDao.withBoxDayLocks(locks, async (session) => {
       const input = await availabilityService.dayInput(boxId, date, { session, settings });
       input.reservations = input.reservations.filter((x) => String(x._id) !== String(r._id));
       if (!isSlotFree(input, start, end))
         throw conflict(`El horario del ${fmtDate(date)} ya no está disponible. Elegí otro.`);
       await assertMachinesFree(machines, date, start, end, session, r._id);
+      undone =
+        answering && price ? await refundsService.undoBoxChange(r._id, price.total - r.total, session) : 0;
       const saved = await reservationDao.moveTo(
         r._id,
         from,
@@ -445,30 +508,54 @@ export function createBookingsService({
           by: isAdmin ? 'admin' : 'tenant',
           at: clock(),
         },
-        policyFrom,
-        !isAdmin,
-        price,
+        {
+          policyFrom,
+          countIt: !isAdmin && !answering,
+          price: price && { ...price, paid: price.paid + undone },
+          boxChange,
+        },
         session,
       );
+      // Si no se pudo mover, tampoco se toca lo que había para devolver.
+      if (!saved) throw conflict('La reserva cambió mientras la movías. Revisala de nuevo.');
       // La devolución se anota junto con el cambio: no puede quedar una cosa sin la otra.
-      refunds = saved && price?.refund ? await refundsService.planBoxChange(r, price.refund, session) : [];
+      refunds = price?.refund ? await refundsService.planBoxChange(r, price.refund, session) : [];
       return saved;
     });
-    if (!moved) throw conflict('La reserva cambió mientras la movías. Revisala de nuevo.');
     await reservationDao.populateBox([moved]);
     const tenant = r.tenant;
-    const before = { ...from, box: r.box, total: r.total, refund: price?.refund ?? 0 };
-    await notifier.notify(tenant, ...reservaCambiadaDeDia(tenant, before, moved, isAdmin));
-    if (!isAdmin) await notifier.notifyAdmins(...reservaCambiadaParaAdmin(tenant, before, moved));
+    const before = { ...from, box: r.box, total: r.total, refund: price?.refund ?? 0, undone };
+    await notifier.notify(
+      tenant,
+      ...(isAdmin && awaitsAnswer(moved)
+        ? cambioDeBoxParaConfirmar(tenant, before, moved, answerLink)
+        : reservaCambiadaDeDia(tenant, before, moved, isAdmin)),
+    );
+    if (!isAdmin) await notifier.notifyAdmins(...reservaCambiadaParaAdmin(tenant, before, moved, answering));
     await refundsService?.processNow(refunds);
     await hooks.slotFreed?.(fromBox, r.date);
     return toDto(moved);
+  }
+
+  /** La profesional acepta el box al que la pasaron por un imprevisto (el cambio que vio: at). */
+  async function confirmBoxChange(tenant, id, { at }) {
+    const r = await getFor(tenant, id);
+    const seen = new Date(at);
+    const same = r.boxChange?.at?.getTime() === seen.getTime();
+    if (same && r.boxChange.status === 'confirmado') return toDto(r); // tocó dos veces
+    if (!awaitsAnswer(r)) throw badRequest('Ese turno no tiene un cambio de box para confirmar.');
+    if (isPast(r.date, r.start, availabilityService.now())) throw badRequest('Ese turno ya empezó.');
+    const saved = same && (await reservationDao.confirmBoxChange(r._id, seen, clock()));
+    if (!saved) throw conflict('El turno volvió a cambiar. Revisalo antes de confirmar.');
+    await notifier.notifyAdmins(...cambioDeBoxConfirmado(r.tenant, saved));
+    return toDto(saved);
   }
 
   return {
     book,
     adminBook,
     reschedule,
+    confirmBoxChange,
     boxPrices,
     machinesAvailability,
     mine,
