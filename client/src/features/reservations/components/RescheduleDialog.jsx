@@ -6,16 +6,15 @@ import { useToast } from '../../../shared/ui/useToast.js';
 import { useRefreshAll } from '../../../shared/hooks/useRefreshAll.js';
 import { addDays, fmtDate, range, today } from '../../../shared/utils/format.js';
 import { agendaApi } from '../../agenda/api/agenda.api.js';
-import { priceForBox } from '../../settings/index.js';
 import { adminReservationsApi } from '../api/reservations.api.js';
 import { reservationText } from '../utils/reservations.js';
 
 const DAYS_AHEAD = 41; // lo que la API entrega de una vez
 
 /**
- * Cambiar un turno de día: muestra los horarios libres de la misma duración (en cualquier box que no
- * salga más caro que el suyo) y lo mueve. Lo pagado sigue valiendo. Las reglas (cuántas veces, hasta
- * cuántos días antes, el precio del box) las aplica la API.
+ * Cambiar un turno de día: muestra los horarios libres de la misma duración en su mismo box (la administradora
+ * ve todos) y lo mueve. Lo pagado sigue valiendo. Las reglas (cuántas veces, hasta cuántos días antes, el box)
+ * las aplica la API.
  */
 export function RescheduleDialog({ reservation: r, onClose, isAdmin = false }) {
   const toast = useToast();
@@ -36,16 +35,12 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false }) {
   });
 
   const duration = r.end - r.start;
-  // La profesional no se puede pasar a un box que sale más caro que el suyo (la administradora sí).
-  const base = agenda.data?.pricePerHour;
-  const fromBox = agenda.data?.boxes.find((b) => b.id === (r.box?.id ?? r.box));
-  const limit = fromBox ? priceForBox(fromBox, base) : Infinity;
-  // Si falta algún precio, no se filtra: igual lo controla la API.
-  const allowed = (box) => isAdmin || !(priceForBox(box, base) > limit);
-  const pricier = (agenda.data?.boxes ?? []).some((b) => !allowed(b));
+  // Cada box vale distinto según cómo está equipado: la profesional se queda en el suyo.
+  const fromBox = r.box?.id ?? r.box;
+  const boxes = (agenda.data?.boxes ?? []).filter((b) => isAdmin || b.id === fromBox);
   const options = [];
   for (const day of agenda.data?.days ?? []) {
-    for (const box of agenda.data.boxes.filter(allowed)) {
+    for (const box of boxes) {
       for (const it of day.boxes[box.id] ?? []) {
         if (it.kind === 'libre' && !it.past && !it.locked && it.end - it.start === duration) {
           options.push({ date: day.date, box, start: it.start, end: it.end });
@@ -87,14 +82,14 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false }) {
       {!isAdmin && (
         <p className="small muted">
           Lo que pagaste sigue valiendo. Si después cancelás, la devolución se cuenta desde la fecha más
-          temprana que tuvo el turno.
-          {pricier && ' No aparecen los boxes que salen más caros que el tuyo.'}
+          temprana que tuvo el turno. El cambio es dentro del mismo box; si necesitás otro, pedíselo a la
+          administración.
         </p>
       )}
       {agenda.isPending && <Spinner label="Buscando horarios libres…" />}
       {agenda.error && <ErrorState error={agenda.error} onRetry={agenda.refetch} />}
       {agenda.data && !options.length && (
-        <p className="empty">No hay horarios libres de la misma duración.</p>
+        <p className="empty">No hay horarios libres de la misma duración{isAdmin ? '' : ' en tu box'}.</p>
       )}
       <div className="move-options" role="radiogroup" aria-label="Horarios libres">
         {[...byDate.entries()].slice(0, 14).map(([date, list]) => (

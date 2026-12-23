@@ -412,22 +412,26 @@ describe('cambiar un turno de día', () => {
     expect(off.body.error.message).toMatch(/no se cambian de día/);
   });
 
-  it('la profesional no se pasa a un box más caro que el suyo; la administradora sí la puede pasar', async () => {
-    // Laura reservó el box 2 a $ 10.000 la hora (Médicos); el box 3 ahora sale $ 15.000.
-    await t.yanina.patch(`/api/boxes/${t.b3}`).send({ pricePerHour: 15000 });
+  it('la profesional no se cambia de box, ni a uno que sale igual o menos; la administradora sí la puede pasar', async () => {
+    // Laura reservó el box 2 a $ 10.000 la hora: el 1 sale lo mismo y el 3, menos.
+    await t.yanina.patch(`/api/boxes/${t.b3}`).send({ pricePerHour: 5000 });
     const to = (boxId, date) => ({ boxId, date, start: H(8), end: H(12) });
-    const pricier = await t.laura.post(`/api/bookings/${r.id}/reschedule`).send(to(t.b3, '2026-12-04'));
-    expect(pricier.status).toBe(400);
-    expect(pricier.body.error.message).toBe(
-      'Ese box sale más caro que el que reservaste. Elegí otro, o pedile el cambio a la administración.',
-    );
+    for (const boxId of [t.b1, t.b3]) {
+      const other = await t.laura.post(`/api/bookings/${r.id}/reschedule`).send(to(boxId, '2026-12-04'));
+      expect(other.status).toBe(400);
+      expect(other.body.error.message).toBe(
+        'El cambio es dentro del mismo box que reservaste. Si necesitás otro, pedíselo a la administración.',
+      );
+    }
     const admin = await t.yanina.post(`/api/bookings/${r.id}/reschedule`).send(to(t.b3, '2026-12-04'));
     expect(admin.status).toBe(200);
     expect(admin.body.reservation).toMatchObject({ paid: 40000, rescheduleCount: 0 });
-    // Del box 3 ($ 15.000) a uno más barato (el 1, a $ 10.000), sí.
-    const cheaper = await t.laura.post(`/api/bookings/${r.id}/reschedule`).send(to(t.b1, '2026-12-05'));
-    expect(cheaper.status).toBe(200);
-    expect(cheaper.body.reservation).toMatchObject({ date: '2026-12-05', paid: 40000 });
+    // Desde ahí, su box es el 3: se mueve en ese y no vuelve sola al 2.
+    const back = await t.laura.post(`/api/bookings/${r.id}/reschedule`).send(to(t.b2, '2026-12-05'));
+    expect(back.status).toBe(400);
+    const same = await t.laura.post(`/api/bookings/${r.id}/reschedule`).send(to(t.b3, '2026-12-05'));
+    expect(same.status).toBe(200);
+    expect(same.body.reservation).toMatchObject({ date: '2026-12-05', paid: 40000 });
   });
 
   it('en su mismo box se mueve aunque ahora salga más caro: lo pagado sigue valiendo', async () => {
