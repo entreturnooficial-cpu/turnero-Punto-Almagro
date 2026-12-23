@@ -14,6 +14,14 @@ import {
 } from '../hooks/useAdminReservations.js';
 import { isActive, payLabel, reservationText, statusKey } from '../utils/reservations.js';
 
+/** Lo que respondió la profesional cuando la pasaron de box por un imprevisto. */
+const BOX_ANSWER = {
+  pendiente: 'Le preguntamos por mail si le sirve. Todavía no respondió.',
+  confirmado: 'Confirmó que le sirve.',
+  cambiado: 'No le servía y eligió otro turno.',
+  cancelado: 'Se canceló antes de que lo confirmara.',
+};
+
 /**
  * Detalle de una reserva para la administradora, con lo que se puede hacer según su estado:
  * registrar un saldo cobrado en efectivo, cambiar de día, cancelar (devuelve todo) o marcar la devolución.
@@ -170,6 +178,12 @@ export function ReservationDetailDialog({ id, onClose }) {
             <dd>
               <StatusBadge status={statusKey(r)} />
             </dd>
+            {r.boxChange?.status && (r.needsAnswer || r.boxChange.status !== 'pendiente') && (
+              <>
+                <dt>Cambio de box</dt>
+                <dd>{BOX_ANSWER[r.boxChange.status]}</dd>
+              </>
+            )}
             {r.cancel && (
               <>
                 <dt>Cancelación</dt>

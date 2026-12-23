@@ -1,4 +1,5 @@
 import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
+import { awaitsAnswer } from '../utils/reservation.util.js';
 import { addDays } from '../utils/time.util.js';
 import * as T from '../utils/mail-templates.util.js';
 
@@ -16,6 +17,7 @@ export function createJobsService({
   hooks,
   logger,
   clock,
+  answerLink,
 }) {
   /** Reservas no pagadas a tiempo → vencida, y se avisa a la lista de espera (RN10). */
   async function expireHolds() {
@@ -41,7 +43,7 @@ export function createJobsService({
     let count = 0;
     for (const r of list) {
       if (!(await reservationDao.claimReminder(r._id, clock()))) continue;
-      await notifier.notify(r.tenant, ...T.recordatorioManana(r.tenant, r));
+      await notifier.notify(r.tenant, ...T.recordatorioManana(r.tenant, r, awaitsAnswer(r) && answerLink));
       count++;
     }
     return count;

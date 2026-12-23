@@ -27,6 +27,7 @@ export function createStatsService({ settingsService, availabilityService, booki
       refunds,
       next,
       debts,
+      awaiting,
     ] = await Promise.all([
       settingsService.get(),
       boxDao.findAll(),
@@ -39,6 +40,7 @@ export function createStatsService({ settingsService, availabilityService, booki
       reservationDao.findPendingRefunds(),
       reservationDao.findUpcoming(now.date, addDays(now.date, 6)),
       reservationDao.debts(now.date),
+      reservationDao.findAwaitingAnswer(now.date),
     ]);
 
     const byBox = boxes.map((box) => ({
@@ -84,6 +86,8 @@ export function createStatsService({ settingsService, availabilityService, booki
       balances: toDtos(balances),
       refunds: toDtos(refunds),
       next: toDtos(next.filter(notOver)),
+      // Los que pasó de box por un imprevisto y todavía no dijeron si les sirve.
+      boxChanges: toDtos(awaiting).filter((r) => r.needsAnswer),
       // Saldos por cobrar de todas las profesionales (y cuánto es de turnos que ya pasaron).
       debtTotal: debts.reduce((a, d) => a + d.debt, 0),
       overdueDebt: debts.reduce((a, d) => a + d.overdue, 0),

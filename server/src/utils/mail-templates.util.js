@@ -125,10 +125,15 @@ export const teReservaronUnTurno = (t, r) => [
   }${r.total - r.paid > 0 ? `\nSaldo: ${money(r.total - r.paid)}.` : ''}\n\nLo vas a ver en "Mis reservas".`,
 ];
 
-export const recordatorioManana = (t, r) => [
+/** answerLink: si la pasaron de box y no respondió, dónde puede hacerlo. */
+export const recordatorioManana = (t, r, answerLink) => [
   'Recordatorio: mañana tenés turno',
   `Hola ${t.name}:\n\nTe recordamos tu turno de mañana:\n${reservationText(r)}${
     r.total - r.paid > 0 ? `\nTenés un saldo pendiente de ${money(r.total - r.paid)}.` : ''
+  }${
+    answerLink
+      ? `\n\nTe habíamos cambiado de box y todavía no nos dijiste si te sirve. Podés responder acá:\n${answerLink}`
+      : ''
   }\n\n¡Te esperamos!`,
 ];
 
@@ -149,9 +154,11 @@ const newPriceText = (before, after) => {
   return ` El precio del turno pasó de ${money(before.total)} a ${money(after.total)}${
     before.refund > 0
       ? `: te devolvemos ${money(before.refund)}, lo que habías pagado de más`
-      : owed > 0
-        ? `: quedan ${money(owed)} por pagar, desde "Mis reservas"`
-        : ''
+      : before.undone > 0 && owed <= 0
+        ? `, así que ya no hace falta devolverte los ${money(before.undone)} de diferencia`
+        : owed > 0
+          ? `: quedan ${money(owed)} por pagar, desde "Mis reservas"`
+          : ''
   }.`;
 };
 
@@ -166,11 +173,36 @@ Ahora: ${slotText(after)}
 Lo que pagaste sigue valiendo.${newPriceText(before, after)}`,
 ];
 
-export const reservaCambiadaParaAdmin = (t, before, after) => [
+/** answering: lo cambió porque no le servía el box al que la pasaron. */
+export const reservaCambiadaParaAdmin = (t, before, after, answering) => [
   `Cambio de día: ${t.name}`,
-  `${t.name} cambió su turno.
+  `${answering ? `A ${t.name} no le servía el cambio de box y eligió otro turno.` : `${t.name} cambió su turno.`}
 Antes: ${slotText(before)}
 Ahora: ${slotText(after)}`,
+];
+
+/* ---------- Cambios de box por un imprevisto: la profesional dice si le sirve ---------- */
+
+export const cambioDeBoxParaConfirmar = (t, before, after, link) => [
+  `Te cambiamos de box, ¿te sirve? · ${fmtDateShort(after.date)}`,
+  `Hola ${t.name}:
+
+Tuvimos un imprevisto y te cambiamos el turno:
+Antes: ${slotText(before)}
+Ahora: ${slotText(after)}
+
+Lo que pagaste sigue valiendo.${newPriceText(before, after)}
+
+Decinos si te sirve. Entrá a este link para confirmar el cambio, elegir otro día o cancelar (si cancelás, te devolvemos todo lo que pagaste):
+${link}
+
+Si no respondés, el turno queda como te lo dejamos.`,
+];
+
+export const cambioDeBoxConfirmado = (t, r) => [
+  `${t.name} confirmó el cambio de box`,
+  `A ${t.name} le sirve el cambio. El turno queda así:
+${reservationText(r)}`,
 ];
 
 /* ---------- Devoluciones ---------- */

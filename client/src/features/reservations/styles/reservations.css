@@ -64,6 +64,9 @@
   align-items: center;
   gap: 8px;
 }
+.res-card.ask {
+  border-color: var(--accent);
+}
 .hold-note {
   color: var(--warn);
   font-weight: 600;
@@ -196,4 +199,9 @@
 .res-extra {
   font-size: 0.82rem;
   color: var(--muted);
+}
+div.move-price {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }

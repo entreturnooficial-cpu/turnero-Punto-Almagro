@@ -7,6 +7,7 @@ import {
   adminBookBody,
   listBookingsQuery,
   rescheduleBody,
+  confirmBoxChangeBody,
 } from '../validations/bookings.validation.js';
 import { balanceBody } from '../validations/payments.validation.js';
 
@@ -60,6 +61,18 @@ export function bookingsController({ bookingsService, cancellationsService, paym
       reservation: await bookingsService.reschedule(req.user, req.valid.params.id, req.valid.body),
     });
   });
+
+  /** La profesional acepta el box al que la pasaron por un imprevisto. */
+  router.post(
+    '/:id/box-change/confirm',
+    requireRole('tenant'),
+    validate({ params: idParams, body: confirmBoxChangeBody }),
+    async (req, res) => {
+      res.json({
+        reservation: await bookingsService.confirmBoxChange(req.user, req.valid.params.id, req.valid.body),
+      });
+    },
+  );
 
   /* ---------- Cancelaciones ---------- */
 

@@ -18,6 +18,15 @@ export function useRefundPreview(id) {
   });
 }
 
+/** Si no se pudo (por ejemplo, se lo volvieron a cambiar), también se trae de nuevo para que vea lo último. */
+export function useConfirmBoxChange() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: reservationsApi.confirmBoxChange,
+    onSettled: () => qc.invalidateQueries({ queryKey: MY_RESERVATIONS_KEY }),
+  });
+}
+
 export function useCancelReservation() {
   const qc = useQueryClient();
   return useMutation({

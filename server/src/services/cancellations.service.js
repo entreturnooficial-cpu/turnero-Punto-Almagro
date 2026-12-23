@@ -1,5 +1,6 @@
 import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
 import { refundFor, policyLines } from '../utils/refund-policy.util.js';
+import { answered } from '../utils/reservation.util.js';
 import { isPast } from '../utils/time.util.js';
 import { CANCELLABLE_STATUS } from '../utils/constants/reservation.constants.js';
 import { badRequest, conflict } from '../handlers/errors/custom-error.js';
@@ -37,13 +38,18 @@ export function createCancellationsService({
     const byAdmin = viewer.role === 'admin';
     const settings = await settingsService.get();
     const refund = refundFor(settings, r, now(), { byAdmin });
-    const updated = await reservationDao.cancel(r._id, r.status, {
-      at: clock(),
-      by: byAdmin ? 'admin' : 'tenant',
-      refund: refund.amount,
-      rule: refund.rule,
-      refunded: refund.amount === 0,
-    });
+    const updated = await reservationDao.cancel(
+      r._id,
+      r.status,
+      {
+        at: clock(),
+        by: byAdmin ? 'admin' : 'tenant',
+        refund: refund.amount,
+        rule: refund.rule,
+        refunded: refund.amount === 0,
+      },
+      answered(r, 'cancelado', clock()),
+    );
     // Si dos pedidos llegan juntos, solo uno cancela.
     if (!updated) throw conflict('La reserva cambió mientras la cancelabas. Revisala de nuevo.');
 

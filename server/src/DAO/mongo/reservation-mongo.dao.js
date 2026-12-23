@@ -144,10 +144,14 @@ class ReservationMongoDao {
 
   /* ---------- Cambios de estado (condicionales: si otro pedido cambió la reserva, no hacen nada) ---------- */
 
-  cancel(id, fromStatus, cancelData) {
+  /** boxChange: lo que queda anotado si estaba esperando que confirmara un cambio de box. */
+  cancel(id, fromStatus, cancelData, boxChange = null) {
     return Reservation.findOneAndUpdate(
       { _id: id, status: fromStatus },
-      { $set: { status: 'cancelada', cancel: cancelData }, $unset: { holdUntil: 1 } },
+      {
+        $set: { status: 'cancelada', cancel: cancelData, ...(boxChange && { boxChange }) },
+        $unset: { holdUntil: 1 },
+      },
       { returnDocument: 'after' },
     ).populate(BOX);
   }
@@ -286,8 +290,10 @@ class ReservationMongoDao {
    * Cambiar de día: mueve la reserva si sigue en el estado y la fecha que se leyó (si no, null).
    * price: { total, pricePerHour, paidBefore, paid } si también cambia el precio; solo si no entró otro pago
    * mientras tanto.
+   * boxChange: el cambio de box que tiene que confirmar la profesional, o lo que respondió (null = se borra;
+   * undefined = queda como estaba).
    */
-  moveTo(id, from, to, entry, policyFrom, countIt, price = null, session = null) {
+  moveTo(id, from, to, entry, { policyFrom, countIt, price = null, boxChange }, session = null) {
     return Reservation.findOneAndUpdate(
       {
         _id: id,
@@ -306,12 +312,35 @@ class ReservationMongoDao {
           policyFrom,
           reminderSentAt: null,
           ...(price && { total: price.total, pricePerHour: price.pricePerHour, paid: price.paid }),
+          ...(boxChange && { boxChange }),
         },
+        ...(boxChange === null && { $unset: { boxChange: 1 } }),
         $push: { reschedules: entry },
         ...(countIt && { $inc: { rescheduleCount: 1 } }),
       },
       { session, returnDocument: 'after' },
     );
+  }
+
+  /** Confirma el cambio de box que vio (at): si ya respondió o se lo volvieron a mover, null. */
+  confirmBoxChange(id, at, answeredAt) {
+    return Reservation.findOneAndUpdate(
+      { _id: id, status: 'confirmada', 'boxChange.status': 'pendiente', 'boxChange.at': at },
+      { $set: { 'boxChange.status': 'confirmado', 'boxChange.answeredAt': answeredAt } },
+      { returnDocument: 'after' },
+    ).populate(BOX);
+  }
+
+  /** Los que pasaron de box por un imprevisto y todavía no respondieron, desde una fecha. */
+  findAwaitingAnswer(from) {
+    return Reservation.find({
+      status: 'confirmada',
+      date: { $gte: from },
+      'boxChange.status': 'pendiente',
+    })
+      .populate(BOX)
+      .populate(TENANT_SHORT)
+      .sort({ date: 1, start: 1 });
   }
 
   /** Reservas confirmadas de un mes (para facturar). */

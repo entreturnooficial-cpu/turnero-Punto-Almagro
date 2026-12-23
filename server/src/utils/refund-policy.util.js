@@ -8,8 +8,10 @@
  * Con depositNonRefundable ("la seña no se devuelve"), si cancela la profesional, la seña nunca
  * vuelve: los porcentajes corren sobre lo que pagó de más que la seña.
  * Si cancela la administración, se devuelve todo lo abonado (es la forma de hacer una excepción).
+ * También si la administración le cambió el box por un imprevisto y ella prefiere cancelar.
  * Si la profesional cambió el turno de día, los días se cuentan desde la fecha más temprana que tuvo.
  */
+import { awaitsAnswer } from './reservation.util.js';
 import { daysUntil } from './time.util.js';
 
 /** Lo abonado por la reserva (lo acreditado). */
@@ -24,6 +26,11 @@ export function refundFor(settings, r, now, { byAdmin = false } = {}) {
   const s = settings;
   if (byAdmin) return { amount: paid, rule: 'Cancelado por la administración: se devuelve todo lo abonado.' };
   if (paid === 0) return { amount: 0, rule: 'Todavía no habías abonado nada: no corresponde devolución.' };
+  if (awaitsAnswer(r))
+    return {
+      amount: paid,
+      rule: 'La administración cambió el box de este turno: se devuelve todo lo abonado.',
+    };
   const from = r.policyFrom?.date ? r.policyFrom : r;
   const moved =
     Boolean(r.policyFrom?.date) && (r.policyFrom.date !== r.date || r.policyFrom.start !== r.start);

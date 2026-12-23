@@ -13,3 +13,13 @@ export function netIncome(r) {
   if (r.status === 'cancelada') return r.paid - (r.cancel?.refund ?? 0);
   return 0;
 }
+
+/** ¿La pasaron de box por un imprevisto y todavía no dijo si le sirve? */
+export const awaitsAnswer = (r) => r.status === 'confirmada' && r.boxChange?.status === 'pendiente';
+
+/** El cambio de box ya respondido, para guardar (null si no había nada que responder). */
+export function answered(r, status, at) {
+  if (!awaitsAnswer(r)) return null;
+  const { from, at: changedAt } = r.boxChange;
+  return { status, from, at: changedAt, answeredAt: at };
+}

@@ -425,7 +425,7 @@ describe('cambiar un turno de día', () => {
     }
     const admin = await t.yanina
       .post(`/api/bookings/${r.id}/reschedule`)
-      .send({ ...to(t.b3, '2026-12-04'), newTotal: 20000 });
+      .send({ ...to(t.b3, '2026-12-04'), newTotal: 20000, requested: true });
     expect(admin.status).toBe(200);
     expect(admin.body.reservation).toMatchObject({ paid: 20000, rescheduleCount: 0 });
     // Desde ahí, su box es el 3: se mueve en ese y no vuelve sola al 2.
@@ -538,6 +538,131 @@ describe('cambiar un turno de día', () => {
       const same = (await t.laura.get(`/api/bookings/${r.id}`)).body.reservation;
       expect(same).toMatchObject({ date: '2026-12-03', total: 40000, paid: 40000 });
       expect(await Refund.countDocuments()).toBe(0);
+    });
+  });
+
+  describe('si la pasan de box por un imprevisto, dice si le sirve', () => {
+    const to = (boxId, extra = {}) => ({ boxId, date: '2026-12-03', start: H(8), end: H(12), ...extra });
+    const move = (who, body) => who.post(`/api/bookings/${r.id}/reschedule`).send(body);
+    const confirmIt = (who, at) => who.post(`/api/bookings/${r.id}/box-change/confirm`).send({ at });
+    const get = async (who = t.laura) => (await who.get(`/api/bookings/${r.id}`)).body.reservation;
+    const mails = (who) => t.ctx.mailer.to(`${who}@demo.com`);
+    const price = (box, pricePerHour) => t.yanina.patch(`/api/boxes/${box}`).send({ pricePerHour });
+    const waiting = async () => (await t.yanina.get('/api/stats')).body.boxChanges.map((x) => x.id);
+
+    it('le llega un mail con el link y Yanina ve que falta la respuesta', async () => {
+      await price(t.b3, 15000);
+      const res = await move(t.yanina, to(t.b3));
+      expect(res.body.reservation).toMatchObject({ total: 40000, needsAnswer: true });
+      const mail = mails('laura').at(-1);
+      expect(mail.subject).toMatch(/^Te cambiamos de box, ¿te sirve\?/);
+      expect(mail.text).toMatch(/Antes: Box 2 .*\nAhora: Box 3 /);
+      expect(mail.text).toMatch(/\/mis-reservas\n/);
+      expect(await waiting()).toEqual([r.id]);
+    });
+
+    it('la confirma: se entera Yanina, una sola vez, y vuelven las reglas de siempre', async () => {
+      await move(t.yanina, to(t.b3));
+      const { boxChange } = await get();
+      expect((await confirmIt(t.martin, boxChange.at)).status).toBe(403);
+      expect((await confirmIt(t.yanina, boxChange.at)).status).toBe(403);
+      const both = await Promise.all([confirmIt(t.laura, boxChange.at), confirmIt(t.laura, boxChange.at)]);
+      expect(both.some((x) => x.status === 200)).toBe(true);
+      expect((await confirmIt(t.laura, boxChange.at)).status).toBe(200);
+      expect(mails('yanina').filter((m) => /confirmó el cambio de box/.test(m.subject))).toHaveLength(1);
+      expect(await get()).toMatchObject({ needsAnswer: false, boxChange: { status: 'confirmado' } });
+      expect(await waiting()).toEqual([]);
+      expect((await move(t.laura, to(t.b2, { date: '2026-12-05' }))).status).toBe(400);
+      t.ctx.setNow(new Date('2026-12-01T13:00:00Z'));
+      expect((await t.laura.get(`/api/bookings/${r.id}/refund-preview`)).body.amount).toBe(20000);
+    });
+
+    it('no confirma un cambio que no vio', async () => {
+      await move(t.yanina, to(t.b3));
+      const seen = (await get()).boxChange.at;
+      t.ctx.setNow(new Date(FIXED_NOW.getTime() + 60_000));
+      await move(t.yanina, to(t.b1));
+      const old = await confirmIt(t.laura, seen);
+      expect(old.status).toBe(409);
+      // Sigue contando como suyo el box que había elegido ella.
+      expect(await get()).toMatchObject({ needsAnswer: true, boxChange: { from: { box: t.b2 } } });
+    });
+
+    it('la cancela: se devuelve todo, aunque falte un día y la seña no se devuelva', async () => {
+      await t.yanina.patch('/api/settings').send({ depositNonRefundable: true });
+      await move(t.yanina, to(t.b3));
+      t.ctx.setNow(new Date('2026-12-02T13:00:00Z'));
+      const preview = (await t.laura.get(`/api/bookings/${r.id}/refund-preview`)).body;
+      expect(preview).toMatchObject({ amount: 40000, rule: expect.stringMatching(/cambió el box/) });
+      const res = await t.laura.post(`/api/bookings/${r.id}/cancel`);
+      expect(res.body.refund.amount).toBe(40000);
+      expect(res.body.reservation).toMatchObject({ status: 'cancelada', boxChange: { status: 'cancelado' } });
+      expect(await waiting()).toEqual([]);
+    });
+
+    it('elige otro día sin gastar su cambio ni respetar los días, en su box o en el nuevo', async () => {
+      await t.yanina.patch('/api/settings').send({ rescheduleMax: 0, rescheduleDaysBefore: 10 });
+      await move(t.yanina, to(t.b3));
+      expect((await move(t.laura, to(t.b1, { date: '2026-12-04' }))).status).toBe(400);
+      const broken = await move(t.laura, to(t.b2, { start: H(12), end: H(16) }));
+      expect(broken.body.error.message).toMatch(/por el imprevisto/);
+      const res = await move(t.laura, to(t.b2, { date: '2026-12-04' }));
+      expect(res.status).toBe(200);
+      expect(res.body.reservation).toMatchObject({
+        box: { id: t.b2 },
+        rescheduleCount: 0,
+        needsAnswer: false,
+        boxChange: { status: 'cambiado' },
+      });
+      expect(mails('yanina').at(-1).text).toMatch(/no le servía el cambio de box/);
+      // Ya respondió: otra vez corren las reglas del consultorio.
+      expect((await move(t.laura, to(t.b2, { date: '2026-12-05' }))).status).toBe(400);
+    });
+
+    it('si vuelve a su box, vuelve el precio: lo que faltaba devolverle en mano ya no se devuelve', async () => {
+      await price(t.b3, 7500);
+      await move(t.yanina, to(t.b3, { newTotal: 30000 }));
+      expect(await Refund.countDocuments()).toBe(1);
+      const res = await move(t.laura, to(t.b2, { date: '2026-12-04' }));
+      expect(res.body.reservation).toMatchObject({
+        total: 40000,
+        paid: 40000,
+        balance: 0,
+        pricePerHour: 10000,
+      });
+      expect(await Refund.countDocuments()).toBe(0);
+      expect(mails('laura').at(-1).text).toMatch(/ya no hace falta devolverte los \$10\.000/);
+    });
+
+    it('si la diferencia ya se había devuelto, queda como saldo', async () => {
+      await price(t.b3, 7500);
+      await move(t.yanina, to(t.b3, { newTotal: 30000 }));
+      const [refund] = (await t.yanina.get('/api/refunds')).body.refunds;
+      await t.yanina.post(`/api/refunds/${refund.id}/done`);
+      const res = await move(t.laura, to(t.b2, { date: '2026-12-04' }));
+      expect(res.body.reservation).toMatchObject({ total: 40000, paid: 30000, balance: 10000 });
+      expect(mails('laura').at(-1).text).toMatch(/quedan \$10\.000 por pagar/);
+    });
+
+    it('si lo pidió ella, o Yanina lo deja donde estaba, no hay nada que confirmar', async () => {
+      const asked = await move(t.yanina, to(t.b3, { requested: true }));
+      expect(asked.body.reservation.needsAnswer).toBe(false);
+      expect(mails('laura').at(-1).subject).toMatch(/^Tu turno cambió de día/);
+      await move(t.yanina, to(t.b1));
+      expect((await get()).needsAnswer).toBe(true);
+      await move(t.yanina, to(t.b3));
+      expect((await get()).needsAnswer).toBe(false);
+      expect((await move(t.laura, to(t.b3, { date: '2026-12-04', requested: true }))).status).toBe(403);
+      await price(t.b2, 20000);
+      const more = await move(t.yanina, to(t.b2, { newTotal: 80000, requested: false }));
+      expect(more.status).toBe(400);
+    });
+
+    it('el recordatorio del día anterior le insiste si no respondió', async () => {
+      await move(t.yanina, to(t.b3));
+      t.ctx.setNow(new Date('2026-12-02T13:00:00Z'));
+      await t.ctx.services.jobsService.sendReminders();
+      expect(mails('laura').at(-1).text).toMatch(/todavía no nos dijiste si te sirve/);
     });
   });
 
