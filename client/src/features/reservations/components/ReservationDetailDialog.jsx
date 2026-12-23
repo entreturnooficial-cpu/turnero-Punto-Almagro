@@ -134,10 +134,14 @@ export function ReservationDetailDialog({ id, onClose }) {
             {r.categoryName && (
               <>
                 <dt>Categoría</dt>
-                <dd>
-                  {r.categoryName}
-                  {r.pricePerHour ? ` · ${money(r.pricePerHour)} la hora` : ''}
-                </dd>
+                <dd>{r.categoryName}</dd>
+              </>
+            )}
+            {/* El precio por hora que se cobró: el del box, si tenía uno propio, o el de la categoría. */}
+            {r.pricePerHour > 0 && (
+              <>
+                <dt>Valor hora</dt>
+                <dd>{money(r.pricePerHour)}</dd>
               </>
             )}
             {r.service && (

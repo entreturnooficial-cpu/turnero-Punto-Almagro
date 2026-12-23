@@ -2,10 +2,29 @@
  * Cuentas y textos que salen de los ajustes (los mismos de la API, para mostrarlos antes de reservar).
  * El precio que se cobra lo calcula siempre el servidor.
  */
+import { money } from '../../../shared/utils/format.js';
 
 /**
- * Precio de un turno: horas × precio por hora (el de la categoría de quien reserva; si no se pasa,
- * el general) más las máquinas, cada una por las mismas horas. La seña es el porcentaje del total.
+ * Precio por hora de un box: el propio, si la administradora le puso uno; si no, `fallback` (el de
+ * la categoría de quien reserva, o el general). Es la misma regla que usa el servidor.
+ */
+export const priceForBox = (box, fallback) =>
+  Number.isFinite(box?.pricePerHour) ? box.pricePerHour : fallback;
+
+/**
+ * El precio de los boxes para quien mira (`base` = el de su categoría o el general), por `hours`
+ * horas: "$15.000" si todos salen lo mismo, "$15.000 a $25.000" si no.
+ */
+export function priceRangeText(boxes, base, hours = 1) {
+  const prices = (boxes?.length ? boxes : [null]).map((b) => priceForBox(b, base) * hours);
+  const [min, max] = [Math.min(...prices), Math.max(...prices)];
+  return min === max ? money(min) : `${money(min)} a ${money(max)}`;
+}
+
+/**
+ * Precio de un turno: horas × precio por hora (el del box o el de la categoría de quien reserva; si
+ * no se pasa, el general) más las máquinas, cada una por las mismas horas. La seña es el porcentaje
+ * del total.
  */
 export function quote(settings, start, end, { pricePerHour = settings.pricePerHour, machines = [] } = {}) {
   const hours = (end - start) / 60;

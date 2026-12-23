@@ -3,7 +3,7 @@ import { boxDao } from '../DAO/mongo/box-mongo.dao.js';
 import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
 import { waitlistDao } from '../DAO/mongo/waitlist-mongo.dao.js';
 import { AgendaItemDto } from '../DTOs/agenda-item.dto.js';
-import { buildDayItems, isFreeRange } from '../utils/agenda.util.js';
+import { buildDayItems, isFreeRange, priceForBox } from '../utils/agenda.util.js';
 import {
   addDays,
   daysBetween,
@@ -36,8 +36,9 @@ export function createAvailabilityService({ settingsService, clock = () => new D
 
   /**
    * Agenda de varios días con los boxes activos, filtrada según quién mira. `pricePerHour` es el
-   * precio por hora de quien mira (el de su categoría, si tiene; si no, el general): la página lo
-   * muestra arriba y en el cartel de cada box, igual que en el precio de cada horario.
+   * precio por hora de quien mira (el de su categoría, si tiene; si no, el general). Un box con
+   * precio propio se cobra a ese precio a todas: la página arma el de cada box con los dos (lo
+   * muestra arriba y en el cartel del box), igual que en el precio de cada horario.
    */
   async function getAgenda(viewer, from, to) {
     const span = daysBetween(from, to);
@@ -82,6 +83,7 @@ export function createAvailabilityService({ settingsService, clock = () => new D
       const byBox = {};
       for (const box of boxes) {
         const k = key(box._id, date);
+        const boxPrice = priceForBox(box, pricePerHour);
         const items = buildDayItems({
           settings,
           date,
@@ -93,7 +95,7 @@ export function createAvailabilityService({ settingsService, clock = () => new D
         });
         byBox[box._id] = items.map((it) => {
           const v = new AgendaItemDto(it, viewer, settings, {
-            pricePerHour,
+            pricePerHour: boxPrice,
             locked: !isAdmin && date > lastBookable,
           });
           if (v.kind === 'ocupado' && waiting.has(`${k}|${v.start}|${v.end}`)) v.waiting = true;
