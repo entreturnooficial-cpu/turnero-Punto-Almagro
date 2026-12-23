@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockApi, renderApp } from '../../test/renderApp.jsx';
-import { NOW, reservation, settings, tenantApi } from '../../test/fixtures.js';
+import { NOW, agendaFor, reservation, settings, tenantApi } from '../../test/fixtures.js';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -55,6 +55,51 @@ describe('cambiar de día', () => {
     expect(radios.length).toBeGreaterThan(0);
     expect(radios.every((r) => r.closest('label').textContent.startsWith('Box 2'))).toBe(true);
     expect(within(dialog).getByText(/El cambio es dentro del mismo box/)).toBeInTheDocument();
+  });
+
+  it('un turno lejano abre en su fecha y se pueden pedir más días, hasta donde se reserva', async () => {
+    const lejano = reservation({ id: 'r3', date: '2026-12-22', service: 'Sesión de kinesiología' });
+    const asked = [];
+    // Se reserva hasta el 15 de enero: lo que sigue llega trabado.
+    const agenda = (_b, q) => {
+      asked.push([q.get('from'), q.get('to')]);
+      const data = agendaFor(q);
+      for (const day of data.days)
+        if (day.date > '2027-01-15')
+          for (const id of Object.keys(day.boxes))
+            day.boxes[id] = day.boxes[id].map((it) => ({ ...it, locked: true }));
+      return [200, data];
+    };
+    mockApi(
+      tenantApi({ 'GET /bookings/mine': () => [200, { reservations: [lejano] }], 'GET /agenda': agenda }),
+    );
+    renderApp('/mis-reservas');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Cambiar de día' }, { timeout: 4000 }));
+    const dialog = screen.getByRole('dialog', { name: 'Cambiar de día' });
+    expect(await within(dialog).findByText(/22 de diciembre · mismo día/)).toBeInTheDocument();
+    expect(asked).toEqual([['2026-12-22', '2027-01-11']]);
+
+    await user.click(within(dialog).getByRole('button', { name: 'Ver días anteriores' }));
+    expect(await within(dialog).findByText(/15 de diciembre/)).toBeInTheDocument();
+    expect(asked[1]).toEqual(['2026-12-15', '2026-12-21']);
+    // De a una semana, hasta mañana.
+    for (const [from, text] of [
+      ['2026-12-08', 'Martes 8 de diciembre'],
+      ['2026-12-01', 'Martes 1 de diciembre'],
+      ['2026-11-26', 'Jueves 26 de noviembre'],
+    ]) {
+      await user.click(within(dialog).getByRole('button', { name: 'Ver días anteriores' }));
+      expect(await within(dialog).findByText(text)).toBeInTheDocument();
+      expect(asked.at(-1)[0]).toBe(from);
+    }
+    expect(within(dialog).queryByRole('button', { name: 'Ver días anteriores' })).not.toBeInTheDocument();
+
+    await user.click(within(dialog).getByRole('button', { name: 'Ver más días' }));
+    expect(await within(dialog).findByText(/15 de enero/)).toBeInTheDocument();
+    expect(asked.at(-1)).toEqual(['2027-01-12', '2027-02-01']);
+    expect(within(dialog).queryByText(/16 de enero/)).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Ver más días' })).not.toBeInTheDocument();
   });
 
   it('si ya usó los cambios permitidos no ofrece cambiarlo', async () => {

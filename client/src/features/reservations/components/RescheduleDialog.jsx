@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { Modal } from '../../../shared/ui/Modal.jsx';
 import { Seg } from '../../../shared/ui/Seg.jsx';
 import { ErrorState, FormError, Spinner } from '../../../shared/ui/feedback.jsx';
@@ -10,13 +10,14 @@ import { agendaApi } from '../../agenda/api/agenda.api.js';
 import { adminReservationsApi } from '../api/reservations.api.js';
 import { reservationText } from '../utils/reservations.js';
 
-const DAYS_AHEAD = 41; // lo que la API entrega de una vez
+const WEEK = 7; // de a cuántos días se va para atrás
+const PAGE = 21; // días que se traen al abrir y cada vez que se piden más
 
 const owedText = (owed) => (owed > 0 ? `Le quedan ${money(owed)} por pagar.` : 'No le queda nada por pagar.');
 
 /**
  * Cambiar un turno de día: muestra los horarios libres de la misma duración en su mismo box (la administradora
- * ve todos) y lo mueve. Lo pagado sigue valiendo. Si ella lo pasa a un box que sale distinto, elige si el
+ * ve todos) y lo mueve. Abre en la fecha del turno, por lejos que esté, y se pueden pedir más días. Lo pagado sigue valiendo. Si ella lo pasa a un box que sale distinto, elige si el
  * turno queda en el precio que tenía o pasa al del box nuevo. Las reglas (cuántas veces, hasta cuántos días
  * antes, el box) las aplica la API.
  */
@@ -25,10 +26,22 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false }) {
   const refresh = useRefreshAll();
   const [pick, setPick] = useState(null);
   const [charge, setCharge] = useState(null); // 'igual' | 'nuevo', si el box elegido sale distinto
-  const from = addDays(today(), 1);
-  const agenda = useQuery({
-    queryKey: ['reschedule-options', r.id, from],
-    queryFn: () => agendaApi.range(from, addDays(from, DAYS_AHEAD)),
+  // La administradora también puede pasarlo a otro box o a otra hora de hoy.
+  const first = isAdmin ? today() : addDays(today(), 1);
+  const latest = (a, b) => (a > b ? a : b);
+  // Si el turno es en menos de una semana, se ve todo desde el primer día.
+  const start = r.date > addDays(first, WEEK) ? r.date : first;
+  const agenda = useInfiniteQuery({
+    queryKey: ['reschedule-options', r.id, r.date, first],
+    queryFn: ({ pageParam }) => agendaApi.range(pageParam.from, pageParam.to),
+    initialPageParam: { from: start, to: addDays(start, PAGE - 1) },
+    getPreviousPageParam: (_page, _pages, { from }) =>
+      from > first ? { from: latest(first, addDays(from, -WEEK)), to: addDays(from, -1) } : undefined,
+    // La profesional reserva hasta cierta fecha: lo que sigue llega trabado y ya no se piden más días.
+    getNextPageParam: (page, _pages, { to }) =>
+      page.days.some((d) => Object.values(d.boxes).some((items) => items.some((it) => it.locked)))
+        ? undefined
+        : { from: addDays(to, 1), to: addDays(to, PAGE) },
   });
   const prices = useQuery({
     queryKey: ['box-prices', r.id],
@@ -53,9 +66,9 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false }) {
   const duration = r.end - r.start;
   // Cada box vale distinto según cómo está equipado: la profesional se queda en el suyo.
   const fromBox = r.box?.id ?? r.box;
-  const boxes = (agenda.data?.boxes ?? []).filter((b) => isAdmin || b.id === fromBox);
+  const boxes = (agenda.data?.pages[0].boxes ?? []).filter((b) => isAdmin || b.id === fromBox);
   const options = [];
-  for (const day of agenda.data?.days ?? []) {
+  for (const day of agenda.data?.pages.flatMap((p) => p.days) ?? []) {
     for (const box of boxes) {
       for (const it of day.boxes[box.id] ?? []) {
         if (it.kind === 'libre' && !it.past && !it.locked && it.end - it.start === duration) {
@@ -117,12 +130,27 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false }) {
       {agenda.isPending && <Spinner label="Buscando horarios libres…" />}
       {agenda.error && <ErrorState error={agenda.error} onRetry={agenda.refetch} />}
       {agenda.data && !options.length && (
-        <p className="empty">No hay horarios libres de la misma duración{isAdmin ? '' : ' en tu box'}.</p>
+        <p className="empty">
+          No hay horarios libres de la misma duración{isAdmin ? '' : ' en tu box'} en estos días.
+        </p>
       )}
       <div className="move-options" role="radiogroup" aria-label="Horarios libres">
-        {[...byDate.entries()].slice(0, 14).map(([date, list]) => (
+        {agenda.hasPreviousPage && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={agenda.isFetching}
+            onClick={() => agenda.fetchPreviousPage()}
+          >
+            {agenda.isFetchingPreviousPage ? 'Buscando…' : 'Ver días anteriores'}
+          </button>
+        )}
+        {[...byDate.entries()].map(([date, list]) => (
           <div key={date} className="move-day">
-            <strong>{fmtDate(date)}</strong>
+            <strong>
+              {fmtDate(date)}
+              {date === r.date && ' · mismo día'}
+            </strong>
             <div className="move-slots">
               {list.map((o) => (
                 <label key={key(o)} className={`move-slot${pick && key(pick) === key(o) ? ' on' : ''}`}>
@@ -141,6 +169,16 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false }) {
             </div>
           </div>
         ))}
+        {agenda.hasNextPage && (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={agenda.isFetching}
+            onClick={() => agenda.fetchNextPage()}
+          >
+            {agenda.isFetchingNextPage ? 'Buscando…' : 'Ver más días'}
+          </button>
+        )}
       </div>
       {otherBox && prices.isPending && <Spinner label="Buscando el precio…" />}
       {otherBox && prices.error && <ErrorState error={prices.error} onRetry={prices.refetch} />}
