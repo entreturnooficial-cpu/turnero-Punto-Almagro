@@ -24,7 +24,7 @@ export function TenantsPage() {
   const setStatus = useSetUserStatus();
   const toast = useToast();
   const now = useNow();
-  const [card, setCard] = useState(null);
+  const [cardId, setCardId] = useState(null);
   const [detail, setDetail] = useState(null);
 
   const change = (u, status) =>
@@ -41,6 +41,8 @@ export function TenantsPage() {
       (r) => (r.tenant?.id ?? r.tenant) === u.id && isActive(r, now) && !isPast(r.date, r.end),
     ).length;
   const all = tenants.data ?? [];
+  // La ficha sale de la lista, para que muestre los datos al día si cambian con la ficha abierta.
+  const card = cardId ? all.find((u) => u.id === cardId) : null;
   const pending = all.filter((u) => u.status === 'pendiente');
   const others = all.filter((u) => u.status !== 'pendiente');
 
@@ -116,7 +118,7 @@ export function TenantsPage() {
                   {others.map((u) => (
                     <tr key={u.id}>
                       <td>
-                        <button type="button" className="link-btn plain" onClick={() => setCard(u)}>
+                        <button type="button" className="link-btn plain" onClick={() => setCardId(u.id)}>
                           {u.name}
                         </button>
                         {u.profession && (
@@ -186,9 +188,9 @@ export function TenantsPage() {
       {card && (
         <TenantCard
           user={card}
-          onClose={() => setCard(null)}
+          onClose={() => setCardId(null)}
           onOpenReservation={(id) => {
-            setCard(null);
+            setCardId(null);
             setDetail(id);
           }}
         />

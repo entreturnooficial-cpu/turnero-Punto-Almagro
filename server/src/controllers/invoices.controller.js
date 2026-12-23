@@ -51,7 +51,7 @@ export function invoicesController({ invoicesService }) {
     sendPdf(res, await invoicesService.pdfForCreditNote(req.params.id));
   });
 
-  /** Nota de crédito: anula una factura que tiene turnos cancelados. */
+  /** Nota de crédito: anula una factura emitida (por turnos cancelados o porque salió mal). */
   router.post('/:id/credit-note', async (req, res) => {
     res.json(await invoicesService.creditNote(req.params.id, req.user._id));
   });

@@ -309,7 +309,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
       ambiente ? invoiceDao.findToReview(ambiente) : [],
       keptMoney(from, to, ambiente),
     ]);
-    const withCancelled = ambiente ? await invoiceDao.findWithCancelled(ambiente) : [];
+    const toVoid = ambiente ? await invoiceDao.findToVoid(ambiente) : [];
     // Turnos que ya están en una factura (emitida, en duda o para revisar): no se vuelven a facturar.
     // Se guarda en qué estado está esa factura para mostrarlo al lado de cada turno.
     const takenBy = new Map();
@@ -420,8 +420,9 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
       rows,
       emitterMissing,
       hasIssued: invoices.some((invoice) => ['emitida', 'anulada'].includes(invoice.status)),
-      // Facturas con turnos que después se cancelaron, sean de las fechas que sean: falta la nota de crédito.
-      creditNotesDue: withCancelled.map(({ invoice, cancelled }) => ({
+      // Sean de las fechas que sean: facturas con turnos que después se cancelaron, y las que se están anulando
+      // (con la nota de crédito en duda o para revisar).
+      creditNotesDue: toVoid.map(({ invoice, cancelled }) => ({
         id: String(invoice._id),
         tenant: { id: String(invoice.tenant?._id ?? ''), name: invoice.receptorName || invoice.tenant?.name },
         ...rangeOf(invoice),
@@ -746,10 +747,12 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
       notes,
       comprobante,
     });
-    if (doc.env === 'real' && doc.tenant)
+    if (doc.env === 'real' && doc.tenant) {
+      const turns = await reservationDao.findByIds(doc.reservations);
       await notifier.notify(
         doc.tenant,
         ...T.notaDeCreditoEmitida(doc.tenant, {
+          cancelled: turns.some((r) => r.status === 'cancelada'),
           periodLabel: rangeLabel(range.from, range.to),
           pointOfSale: doc.pointOfSale,
           number: r.numero,
@@ -759,6 +762,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
           caeDue: r.caeVence,
         }),
       );
+    }
   }
 
   /** Emite (o termina de confirmar) la nota de crédito de una factura. Se llama con el candado tomado. */
@@ -820,8 +824,8 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
   }
 
   /**
-   * Anula una factura con turnos cancelados: nota de crédito C por el total. Los turnos que no se cancelaron
-   * quedan libres para facturarlos de nuevo. Las notas tienen su propia numeración (y su candado); si hay otra
+   * Anula una factura emitida: nota de crédito C por el total. Sirve si se cancelaron turnos y también si salió
+   * mal (otra CUIT, otra condición). Los turnos que no se cancelaron quedan libres para facturarlos de nuevo. Las notas tienen su propia numeración (y su candado); si hay otra
    * en duda en esa numeración, primero se confirma esa.
    */
   async function creditNote(id, by) {
@@ -842,8 +846,6 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
         );
     };
     assertCanVoid(invoice);
-    if (!(await invoiceDao.findWithCancelled(mode)).some((x) => x.invoice.id === invoice.id))
-      throw conflict('Esa factura no tiene turnos cancelados: no hace falta una nota de crédito.');
 
     const owner = crypto.randomUUID();
     const key = `arca:${mode}:${invoice.emitterCuit}:${invoice.pointOfSale}:${TIPO.notaCredito.C}`;
