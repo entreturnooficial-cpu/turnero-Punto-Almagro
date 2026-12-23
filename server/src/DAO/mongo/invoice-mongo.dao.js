@@ -88,7 +88,7 @@ class InvoiceMongoDao {
     return Invoice.findById(id).populate('tenant', TENANT);
   }
   /** Facturas emitidas con turnos que después se cancelaron: [{ invoice, cancelled: [{ total }] }]. */
-  async findWithCancelled(env) {
+  async findToVoid(env) {
     const found = await Invoice.aggregate([
       { $match: { env, status: 'emitida' } },
       {
@@ -100,7 +100,14 @@ class InvoiceMongoDao {
           as: 'cancelled',
         },
       },
-      { $match: { 'cancelled.0': { $exists: true } } },
+      {
+        $match: {
+          $or: [
+            { 'cancelled.0': { $exists: true } },
+            { 'creditNote.status': { $in: ['incierta', 'revisar'] } },
+          ],
+        },
+      },
       { $project: { cancelled: 1 } },
     ]);
     const cancelled = new Map(found.map((x) => [String(x._id), x.cancelled]));

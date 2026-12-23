@@ -88,6 +88,20 @@ export function PaymentResultPage() {
       </ResultLayout>
     );
   }
+  if (checkout.status === 'saldo_de_mas') {
+    return (
+      <ResultLayout kind="warn" title="Te devolvemos este pago">
+        <p>
+          Recibimos tu pago de {money(checkout.amount)}, pero ya no hacía falta:{' '}
+          {reservations[0]?.status === 'confirmada'
+            ? 'el saldo de ese turno ya estaba pagado'
+            : 'esa reserva ya estaba cancelada'}
+          . Te lo devolvemos entero por Mercado Pago; puede tardar unos días en verse.
+        </p>
+        {summary}
+      </ResultLayout>
+    );
+  }
   if (checkout.status === 'monto_incorrecto') {
     return (
       <ResultLayout kind="warn" title="Hubo un problema con el pago">
@@ -100,8 +114,9 @@ export function PaymentResultPage() {
   // Sigue abierto: rechazado, abandonado o esperando el aviso de Mercado Pago.
   const failed = FAILED.includes(mpStatus) || checkout.lastPaymentStatus === 'rejected';
   const waitingLong = !failed && expired;
-  const stillHeld = reservations.every(
-    (r) => (isBalance ? r.status === 'confirmada' : r.status === 'pendiente_pago') && r.upcoming,
+  // El saldo se puede pagar también después del turno; una reserva sin pagar, solo mientras está por venir.
+  const stillHeld = reservations.every((r) =>
+    isBalance ? r.status === 'confirmada' && r.balance > 0 : r.status === 'pendiente_pago' && r.upcoming,
   );
 
   const payAgain = async () => {
@@ -135,7 +150,9 @@ export function PaymentResultPage() {
             ? isBalance
               ? 'Mercado Pago no aprobó el pago del saldo. Podés intentarlo de nuevo.'
               : 'Mercado Pago no aprobó el pago. El turno sigue guardado unos minutos: podés intentarlo de nuevo con otro medio.'
-            : 'Mercado Pago no aprobó el pago y el turno ya se liberó. Podés elegir otro horario en la agenda.'}
+            : isBalance
+              ? 'Mercado Pago no aprobó el pago, pero ese saldo ya no está pendiente: no tenés que pagarlo.'
+              : 'Mercado Pago no aprobó el pago y el turno ya se liberó. Podés elegir otro horario en la agenda.'}
         </p>
         <FormError>{retry.error}</FormError>
         {summary}

@@ -86,6 +86,7 @@ export function RulesPage() {
             <div>
               <small>Días</small>
               <strong>{daysLabel(s.openDays)}</strong>
+              <span className="muted small">Los feriados, solo si hay horarios en la agenda</span>
             </div>
             <div>
               <small>Horario</small>

@@ -223,15 +223,17 @@ const NOTE_STATUS = {
   revisar: 'La nota de crédito quedó para revisar: resolvela en «Para revisar con ARCA».',
 };
 
-/** Facturas con turnos que después se cancelaron, de cualquier fecha: siguen vigentes hasta anularlas. */
+/**
+ * Facturas para anular, de cualquier fecha: las que tienen turnos que después se cancelaron y las que se
+ * están anulando con la nota de crédito sin confirmar. Siguen vigentes hasta anularlas.
+ */
 function CreditNotesDue({ list, mode, busyId, onIssue }) {
   if (!list?.length) return null;
   return (
     <section className="panel stack credit-notes" aria-labelledby="credit-notes-title">
       <h2 id="credit-notes-title">Facturas para anular</h2>
       <p className="small muted">
-        Se cancelaron turnos que ya estaban facturados. Ante ARCA esas facturas siguen vigentes hasta que
-        hagas la nota de crédito.
+        Ante ARCA estas facturas siguen vigentes hasta que salga la nota de crédito.
       </p>
       <ul>
         {list.map((due) => (
@@ -240,10 +242,12 @@ function CreditNotesDue({ list, mode, busyId, onIssue }) {
               <strong>{due.tenant.name}</strong> · factura N.º{' '}
               <span className="nowrap">{numberLabel(due.pointOfSale, due.number)}</span>{' '}
               {ofRange(due.from, due.to)}, por {money(due.amount)}
-              <div className="small warn-text">
-                {due.cancelled === 1 ? 'Se canceló 1' : `Se cancelaron ${due.cancelled}`} de{' '}
-                {due.count === 1 ? '1 turno' : `${due.count} turnos`} ({money(due.cancelledAmount)}).
-              </div>
+              {due.cancelled > 0 && (
+                <div className="small warn-text">
+                  {due.cancelled === 1 ? 'Se canceló 1' : `Se cancelaron ${due.cancelled}`} de{' '}
+                  {due.count === 1 ? '1 turno' : `${due.count} turnos`} ({money(due.cancelledAmount)}).
+                </div>
+              )}
               {NOTE_STATUS[due.status] && (
                 <div className="small">
                   {NOTE_STATUS[due.status]}
@@ -269,6 +273,17 @@ function CreditNotesDue({ list, mode, busyId, onIssue }) {
   );
 }
 
+/** Una factura emitida de la tabla, como la necesita el cartel de anular. */
+const toVoidFrom = (tenant, invoice) => ({
+  id: invoice.id,
+  tenant,
+  pointOfSale: invoice.pointOfSale,
+  number: invoice.number,
+  amount: invoice.amount,
+  count: invoice.reservations?.length ?? 0,
+  cancelled: 0,
+});
+
 /** El cartel antes de anular: qué factura, por cuánto y qué pasa con los turnos que no se cancelaron. */
 function CreditNoteConfirm({ due, mode, busy, onOk, onClose }) {
   const kept = due ? due.count - due.cancelled : 0;
@@ -289,7 +304,13 @@ function CreditNoteConfirm({ due, mode, busy, onOk, onClose }) {
             <strong>{due.tenant.name}</strong> con una nota de crédito por{' '}
             <strong>{money(due.amount)}</strong>, el total de la factura.
           </p>
-          {kept > 0 && (
+          {kept > 0 && due.cancelled === 0 && (
+            <p>
+              {kept === 1 ? 'Su turno queda' : `Sus ${kept} turnos quedan`} sin facturar: corregí lo que esté
+              mal y volvé a facturar.
+            </p>
+          )}
+          {kept > 0 && due.cancelled > 0 && (
             <p>
               {kept === 1
                 ? 'El turno que no se canceló queda sin facturar: después volvé a facturarlo.'
@@ -495,8 +516,7 @@ export function InvoicesPage() {
     onError: (err) => toast(err.message, { kind: 'error' }),
     onSettled: () => {
       setReviewingId(null);
-      // Con el cartel ya cerrado, para no volver a preguntarle a ARCA por lo que se acaba de resolver.
-      setTimeout(refresh);
+      refresh();
     },
   });
   const test = useMutation({
@@ -518,7 +538,27 @@ export function InvoicesPage() {
   const [modeText, modeTone] = mode ? (MODE[mode] ?? MODE.apagado) : [];
   const rows = data?.rows ?? [];
   const reviewing = data?.reviews?.find((item) => item.id === reviewingId) ?? null;
-  const voiding = data?.creditNotesDue?.find((due) => due.id === voidingId) ?? null;
+  const voidable = [
+    ...(data?.creditNotesDue ?? []),
+    ...rows.flatMap((r) =>
+      [r.invoice, ...(r.billed ?? [])]
+        .filter((invoice) => invoice?.status === 'emitida')
+        .map((invoice) => toVoidFrom(r.tenant, invoice)),
+    ),
+  ];
+  const voiding = voidable.find((due) => due.id === voidingId) ?? null;
+  /** «Anular» al lado de una factura emitida, salvo que ya esté arriba, en «Facturas para anular». */
+  const voidButton = (id) =>
+    !data?.creditNotesDue?.some((due) => due.id === id) && (
+      <button
+        type="button"
+        className="btn btn-ghost"
+        disabled={mode === 'apagado' || creditNote.isPending}
+        onClick={() => setVoidingId(id)}
+      >
+        Anular
+      </button>
+    );
   const total = rows.reduce((s, r) => s + (r.allAmount ?? r.amount), 0);
   // Si al volver a cargar la fila ya no tiene nada para facturar, el cartel se cierra solo.
   const confirming = confirmingId
@@ -680,7 +720,8 @@ export function InvoicesPage() {
                             >
                               PDF
                             </button>
-                          )}
+                          )}{' '}
+                          {r.invoice?.status === 'emitida' && voidButton(r.invoice.id)}
                           {!r.reservations?.length && (!r.invoice || r.invoice.status === 'emitida') && (
                             <div>Todo facturado</div>
                           )}
@@ -704,7 +745,8 @@ export function InvoicesPage() {
                                 }
                               >
                                 PDF
-                              </button>
+                              </button>{' '}
+                              {voidButton(bill.id)}
                             </div>
                           ))}
                           {r.invoice?.status === 'emitida' && r.reservations?.length > 0 && (

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { makeApp, seed, loginAs, FIXED_NOW } from './helpers.js';
-import { Invoice, Reservation, Settings } from '../src/DAO/mongo/models/index.js';
+import { Invoice, Reservation, Settings, User } from '../src/DAO/mongo/models/index.js';
 import { crearArcaSimulado } from './support/arca-simulado.js';
 import { arcaQrUrl, creditNoteAsInvoice, renderInvoicesPdf } from '../src/utils/invoice-pdf.util.js';
 
@@ -79,7 +79,6 @@ describe('notas de crédito', () => {
     await t.book('2026-10-12');
     const [{ id }] = (await t.bill()).emitidas;
     expect((await t.view()).creditNotesDue).toEqual([]);
-    expect((await t.annul(id)).status).toBe(409); // nada cancelado
 
     await t.cancel(first);
     // El aviso sale aunque se estén mirando otras fechas.
@@ -127,6 +126,45 @@ describe('notas de crédito', () => {
     const [again] = (await t.bill()).emitidas;
     expect(again.number).toBe(2);
     expect((await Invoice.findById(again.id)).amount).toBe(40000);
+  });
+
+  it('anula una factura mal hecha sin turnos cancelados, y se vuelve a facturar corregida', async () => {
+    const t = await prepare();
+    await t.book('2026-10-05');
+    await t.book('2026-10-12');
+    const [{ id }] = (await t.bill()).emitidas;
+    expect((await t.annul(id)).body).toMatchObject({ status: 'emitida', number: 1 });
+    expect(t.notes()[0].datos).toMatchObject({ ImpTotal: '80000.00' });
+    const view = await t.view();
+    expect(view.creditNotesDue).toEqual([]);
+    expect(view.voided).toEqual([expect.objectContaining({ id, creditNoteNumber: 1 })]);
+    expect(view.rows[0]).toMatchObject({ amount: 80000, invoice: null, billed: [] });
+
+    // Estaba mal la CUIT: se corrige y la factura nueva sale con la buena.
+    await User.updateOne({ email: 'laura@demo.com' }, { cuit: '27123456780' });
+    const [again] = (await t.bill()).emitidas;
+    expect(again.number).toBe(2);
+    const fresh = await Invoice.findById(again.id);
+    expect(fresh.amount).toBe(80000);
+    expect(String(fresh.comprobante.docNro)).toBe('27123456780');
+    expect((await t.annul(id)).status).toBe(409); // la anulada no se anula dos veces
+  });
+
+  it('si esa nota queda en duda, la factura aparece para anular hasta confirmarla', async () => {
+    const t = await prepare();
+    await t.book('2026-10-05');
+    const [{ id }] = (await t.bill()).emitidas;
+    t.arca.fallar('FECAESolicitar', 'procesar-y-cortar');
+    t.arca.fallar('FECompConsultar', 'cortar');
+    expect((await t.annul(id)).body.status).toBe('incierta');
+    expect((await t.view()).creditNotesDue).toEqual([
+      expect.objectContaining({ id, status: 'incierta', count: 1, cancelled: 0, cancelledAmount: 0 }),
+    ]);
+    expect((await t.bill()).emitidas).toEqual([]); // mientras tanto sus turnos no se facturan de nuevo
+    t.ctx.setNow(later(5));
+    expect((await t.annul(id)).body).toMatchObject({ status: 'emitida', number: 1 });
+    expect(t.notes()).toHaveLength(1);
+    expect((await t.view()).creditNotesDue).toEqual([]);
   });
 
   it('muestra la factura aunque se haya cancelado su único turno', async () => {
@@ -207,6 +245,16 @@ describe('notas de crédito', () => {
     expect((await t.annul(id)).body.status).toBe('emitida');
     const mail = JSON.stringify(t.ctx.mailer.sent);
     expect(mail).toContain('Se anuló la factura del alquiler de octubre de 2026');
+    expect(mail).toContain('Se canceló un turno que ya estaba facturado');
+
+    // Sin turnos cancelados, el mail no habla de una cancelación.
+    await t.book('2026-10-12');
+    const [{ id: wrong }] = (await t.bill()).emitidas;
+    t.ctx.mailer.sent.length = 0;
+    expect((await t.annul(wrong)).body.status).toBe('emitida');
+    const second = JSON.stringify(t.ctx.mailer.sent);
+    expect(second).toContain('Hubo que corregir tu factura: se anuló la factura C');
+    expect(second).not.toContain('Se canceló un turno');
   });
 
   it('el PDF es una nota de crédito y dice qué factura anula', async () => {

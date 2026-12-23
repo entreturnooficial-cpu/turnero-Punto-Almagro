@@ -145,8 +145,8 @@ describe('reservas', () => {
     expect(await Reservation.countDocuments({ box: b2, date: '2026-11-26', start: H(12) })).toBe(1);
   });
 
-  it('días sumados que se repiten: lunes, martes y viernes durante 4 semanas, en un solo pago', async () => {
-    const days = ['2026-11-30', '2026-12-01', '2026-12-04'];
+  it('días sumados que se repiten: lunes, miércoles y jueves durante 4 semanas, en un solo pago', async () => {
+    const days = ['2026-11-30', '2026-12-02', '2026-12-03']; // sin el 8/12 ni el 25/12, que son feriados
     const dates = days.flatMap((d) => [0, 7, 14, 21].map((n) => addDays(d, n))).sort();
     const res = await laura.post('/api/bookings').send(body({ dates, start: H(12), end: H(16) }));
     expect(res.status).toBe(201);

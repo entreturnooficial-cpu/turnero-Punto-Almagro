@@ -105,11 +105,11 @@ class ReservationMongoDao {
     return Reservation.find({ date: { $gte: from, $lte: to } });
   }
 
-  findWithBalance(fromDate) {
+  /** Turnos confirmados sin terminar de pagar, también los que ya pasaron (los más viejos primero). */
+  findWithBalance() {
     return Reservation.find({
       status: 'confirmada',
       $expr: { $lt: ['$paid', '$total'] },
-      date: { $gte: fromDate },
     })
       .populate(BOX)
       .populate(TENANT_SHORT)
@@ -176,11 +176,19 @@ class ReservationMongoDao {
     );
   }
 
-  /** Suma un pago aprobado (por ejemplo, el saldo por MP). */
-  addPayment(id, payment) {
-    return Reservation.updateOne(
-      { _id: id },
+  /**
+   * Suma el saldo pagado por Mercado Pago, solo si todavía se debe: si la reserva se canceló o el saldo ya se
+   * pagó (en efectivo, o con otro link), no hace nada y devuelve null.
+   */
+  payBalance(id, payment) {
+    return Reservation.findOneAndUpdate(
+      {
+        _id: id,
+        status: 'confirmada',
+        $expr: { $lte: [{ $add: ['$paid', payment.amount] }, '$total'] },
+      },
       { $inc: { paid: payment.amount }, $push: { payments: payment } },
+      { returnDocument: 'after' },
     );
   }
 

@@ -198,7 +198,7 @@ export function ReservationDetailDialog({ id, onClose }) {
         </>
       );
       const actions = [];
-      if (r.status === 'confirmada' && owed > 0 && !isPast(r.date, r.end))
+      if (r.status === 'confirmada' && owed > 0)
         actions.push(
           <button key="balance" type="button" className="btn btn-ghost" onClick={() => setMode('balance')}>
             Registrar saldo cobrado en efectivo

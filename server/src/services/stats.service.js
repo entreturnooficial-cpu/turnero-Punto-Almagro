@@ -35,7 +35,7 @@ export function createStatsService({ settingsService, availabilityService, booki
       availabilityDao.findBlocksInRange(week, weekEnd),
       availabilityDao.findWindowsInRange(week, weekEnd),
       userDao.findPendingTenants(),
-      reservationDao.findWithBalance(now.date),
+      reservationDao.findWithBalance(),
       reservationDao.findPendingRefunds(),
       reservationDao.findUpcoming(now.date, addDays(now.date, 6)),
       reservationDao.debts(now.date),
@@ -81,7 +81,7 @@ export function createStatsService({ settingsService, availabilityService, booki
       count: monthRes.filter((r) => isActive(r, instant)).length,
       occupancy: offered ? Math.round((booked / offered) * 100) : 0,
       pendingUsers,
-      balances: toDtos(balances.filter(notOver)),
+      balances: toDtos(balances),
       refunds: toDtos(refunds),
       next: toDtos(next.filter(notOver)),
       // Saldos por cobrar de todas las profesionales (y cuánto es de turnos que ya pasaron).

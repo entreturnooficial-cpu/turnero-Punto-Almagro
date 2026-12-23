@@ -8,6 +8,8 @@ export const settingsSchema = new mongoose.Schema(
     openMin: Number,
     closeMin: Number,
     openDays: [Number],
+    openHolidays: [String], // feriados en los que igual se atiende ('AAAA-MM-DD')
+    closedDates: [String], // otros días cerrados: puentes, vacaciones ('AAAA-MM-DD')
     depositPct: Number,
     cancelDays: Number,
     lateRefundPct: Number,

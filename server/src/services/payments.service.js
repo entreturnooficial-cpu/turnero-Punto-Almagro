@@ -5,7 +5,7 @@ import { availabilityDao } from '../DAO/mongo/availability-mongo.dao.js';
 import { userDao } from '../DAO/mongo/user-mongo.dao.js';
 import { isSlotFree, quote } from '../utils/agenda.util.js';
 import { isActive } from '../utils/reservation.util.js';
-import { isPast, localNow, fmtDateShort, range } from '../utils/time.util.js';
+import { fmtDateShort, range } from '../utils/time.util.js';
 import { badRequest, conflict, forbidden, notFound } from '../handlers/errors/custom-error.js';
 import * as T from '../utils/mail-templates.util.js';
 
@@ -23,7 +23,6 @@ export function createPaymentsService({
   mpGateway, // mp-account.service: client() da el cliente de cobros de la cuenta del consultorio, o null (simulado)
   clock,
 }) {
-  const now = () => localNow(clock());
   const toDtos = (list) => list.map(bookingsService.toDto);
   // Lo que se cobra ahora: el total, o la seña que se informó al reservar.
   const amountFor = (settings, r) =>
@@ -107,13 +106,13 @@ export function createPaymentsService({
 
   /**
    * Saldo de una reserva confirmada. El inquilino lo paga por Mercado Pago (devuelve el link);
-   * la administradora registra el que le pagaron en persona (efectivo).
+   * la administradora registra el que le pagaron en persona (efectivo). También el de un turno que
+   * ya pasó: la deuda sigue, y con tope de saldos no la deja reservar hasta que la pague.
    */
   async function balance(viewer, id) {
     const r = await bookingsService.getFor(viewer, id);
     const amount = r.total - r.paid;
     if (r.status !== 'confirmada' || amount <= 0) throw badRequest('Esta reserva no tiene saldo pendiente.');
-    if (isPast(r.date, r.end, now())) throw badRequest('Ese turno ya pasó.');
     if (viewer.role !== 'admin') {
       assertOwner(viewer, r);
       return { checkout: await openCheckout(r.tenant, [r], 'saldo', amount) };
@@ -187,7 +186,19 @@ export function createPaymentsService({
 
     if (checkout.kind === 'saldo') {
       const [r] = rs;
-      await reservationDao.addPayment(r._id, paymentEntry('saldo'));
+      if (!(await reservationDao.payBalance(r._id, paymentEntry('saldo')))) {
+        // Mientras pagaba, la administradora lo registró en efectivo, lo pagó con otro link o se canceló: se devuelve.
+        await checkoutDao.setStatus(checkout._id, 'saldo_de_mas');
+        const cancelled = (await reservationDao.findById(r._id))?.status !== 'confirmada';
+        await refundsService?.surplus({
+          payment,
+          tenantId: checkout.tenant,
+          mpAccount: checkout.mpAccount,
+          why: cancelled ? 'esa reserva ya estaba cancelada' : 'el saldo de ese turno ya estaba pagado',
+        });
+        await notifier.notifyAdmins(...T.saldoDeMasParaAdmin(tenant, r, checkout.amountEach, cancelled));
+        return checkoutDao.findById(checkout._id);
+      }
       await notifier.notify(tenant, ...T.saldoRegistrado(tenant, r, checkout.amountEach));
       await notifier.notifyAdmins(...T.saldoPagadoParaAdmin(tenant, r, checkout.amountEach));
       return checkoutDao.findById(checkout._id);

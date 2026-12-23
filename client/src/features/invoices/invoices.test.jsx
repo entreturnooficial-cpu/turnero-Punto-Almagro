@@ -453,6 +453,48 @@ describe('facturación', () => {
     );
   });
 
+  it('anula desde la tabla una factura mal hecha, sin turnos cancelados', async () => {
+    const row = {
+      tenant: { id: 'u1', name: 'Laura Gómez', cuit: '20123456786' },
+      amount: 0,
+      hours: 0,
+      reservations: [],
+      items: [],
+      allAmount: 80000,
+      allHours: 8,
+      allItems: [],
+      missing: null,
+      invoice: {
+        id: 'f5',
+        status: 'emitida',
+        period: '2026-10',
+        pointOfSale: 3,
+        number: 12,
+        amount: 80000,
+        cae: '12345678901234',
+        reservations: ['r1', 'r2'],
+      },
+      billed: [],
+    };
+    const fetch = mockApi(
+      adminApi({
+        'GET /invoices': () => [200, { mode: 'prueba', rows: [row], creditNotesDue: [], voided: [] }],
+        'POST /invoices/f5/credit-note': () => [200, { status: 'emitida', id: 'f5', number: 1 }],
+      }),
+    );
+    renderApp('/admin/facturacion');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Anular' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Anular la factura' });
+    expect(within(dialog).getByText(/00003-00000012/)).toHaveTextContent('$80.000');
+    expect(within(dialog).getByText(/Sus 2 turnos quedan sin facturar/)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Sí, hacer la nota de crédito' }));
+    expect(
+      await screen.findByText('Listo: la factura quedó anulada con la nota de crédito.'),
+    ).toBeInTheDocument();
+    expect(fetch.mock.calls.filter(([url]) => url.includes('/f5/credit-note'))).toHaveLength(1);
+  });
+
   it('muestra por qué ARCA rechazó una factura', async () => {
     const rejected = {
       ...rows[0],

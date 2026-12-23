@@ -37,6 +37,34 @@ describe('profesionales', () => {
     expect(JSON.parse(call[1].body)).toEqual({ status: 'aprobado' });
   });
 
+  it('el domicilio que trae ARCA al aprobar aparece solo, también en la ficha abierta', async () => {
+    const paula = { ...tenants[2], cuit: '20123456786', ivaCondition: 'monotributo', address: '' };
+    let current = paula;
+    mockApi(
+      adminApi({
+        'GET /users': () => [200, { users: [tenants[0], current] }],
+        'PATCH /users/u3/status': (b) => {
+          current = { ...paula, ...b };
+          return [200, { user: current }];
+        },
+        'GET /users/u3/summary': () => [
+          200,
+          { user: current, paid: 0, hours: 0, cancelled: 0, total: 0, upcoming: [] },
+        ],
+      }),
+    );
+    renderApp('/admin/profesionales');
+    const user = userEvent.setup();
+    const row = (await screen.findByText('Paula Herrera')).closest('article');
+    await user.click(within(row).getByRole('button', { name: 'Aprobar' }));
+    await user.click(await screen.findByRole('button', { name: 'Paula Herrera' }));
+    const card = await screen.findByRole('dialog', { name: 'Paula Herrera' });
+    const address = (await within(card).findByText('Domicilio fiscal')).nextElementSibling;
+    expect(address).toHaveTextContent('Sin cargar');
+    current = { ...current, address: 'Yatay 100, CABA' }; // contestó ARCA
+    expect(await within(card).findByText('Yatay 100, CABA', {}, { timeout: 4000 })).toBeInTheDocument();
+  });
+
   it('muestra la tabla con reservas activas, suspende y vuelve a habilitar', async () => {
     const fetch = mockApi(
       adminApi({

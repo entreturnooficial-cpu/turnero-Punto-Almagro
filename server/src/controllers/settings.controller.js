@@ -4,12 +4,17 @@ import { requireAuth, requireRole } from '../middlewares/auth.middleware.js';
 import { settingsPatchBody } from '../validations/settings.validation.js';
 
 /** /api/settings: todos leen; solo la administradora cambia. */
-export function settingsController({ settingsService }) {
+export function settingsController({ settingsService, availabilityService }) {
   const router = Router();
   router.use(requireAuth);
 
   router.get('/', async (_req, res) => {
     res.json({ settings: await settingsService.get() });
+  });
+
+  /** Feriados del próximo año y cuántas reservas hay por día, para elegir cuáles se atienden. */
+  router.get('/holidays', requireRole('admin'), async (_req, res) => {
+    res.json(await availabilityService.holidays());
   });
 
   /** El texto de una versión del reglamento (para ver qué aceptó una reserva). */

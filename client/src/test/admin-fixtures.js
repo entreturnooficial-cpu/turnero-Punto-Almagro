@@ -167,6 +167,16 @@ export const refund = (over = {}) => ({
 export const adminApi = (over = {}) => ({
   'GET /auth/session': () => [200, { user: yanina }],
   'GET /settings': () => [200, { settings }],
+  'GET /settings/holidays': () => [
+    200,
+    {
+      holidays: [
+        { date: '2026-12-08', name: 'Inmaculada Concepción' },
+        { date: '2026-12-25', name: 'Navidad' },
+      ],
+      booked: { '2026-12-08': 2, '2026-12-07': 1 },
+    },
+  ],
   'GET /notifications': () => [200, { notifications: [], unread: 0 }],
   'GET /boxes': () => [200, { boxes }],
   'GET /agenda': (_b, q) => [200, adminAgendaFor(q)],

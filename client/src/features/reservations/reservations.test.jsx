@@ -127,6 +127,20 @@ describe('mis reservas', () => {
     expect(screen.getByRole('heading', { name: 'Pagar saldo', level: 1 })).toBeInTheDocument();
   });
 
+  it('muestra aparte el saldo de un turno que ya pasó y deja pagarlo', async () => {
+    const owing = { ...old, id: 'r9', date: '2026-11-12', paid: 12000, balance: 28000 };
+    mockApi(tenantApi({ 'GET /bookings/mine': () => [200, { reservations: [old, owing, next] }] }));
+    renderApp('/mis-reservas');
+    const title = await screen.findByRole('heading', { name: 'Saldos de turnos que ya pasaron' });
+    const section = title.nextElementSibling;
+    expect(within(section).getAllByRole('article')).toHaveLength(1);
+    await userEvent.setup().click(within(section).getByRole('button', { name: 'Pagar saldo $28.000' }));
+    expect(screen.getByRole('dialog', { name: 'Pagar saldo' })).toBeInTheDocument();
+    // El historial queda solo con lo que ya está pago.
+    const history = screen.getByRole('heading', { name: 'Historial', hidden: true }).nextElementSibling;
+    expect(within(history).queryByText('$12.000 de $40.000')).not.toBeInTheDocument();
+  });
+
   it('sin reservas invita a reservar', async () => {
     mockApi(tenantApi({ 'GET /bookings/mine': () => [200, { reservations: [] }] }));
     renderApp('/mis-reservas');

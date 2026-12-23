@@ -133,6 +133,82 @@ describe('Mercado Pago simulado (sin credenciales)', () => {
     expect(t.ctx.mailer.to('yanina@demo.com')[0].subject).toBe('Saldo pagado: Martín Ruiz');
   });
 
+  it('el saldo de un turno que ya pasó se puede cobrar: por MP, o en efectivo desde Pagos', async () => {
+    const past = (date) =>
+      Reservation.create({
+        tenant: t.data.users.martin._id,
+        box: t.b1,
+        date,
+        start: H(8),
+        end: H(12),
+        payType: 'sena',
+        method: 'mp',
+        total: 40000,
+        paid: 20000,
+        status: 'confirmada',
+        payments: [],
+      });
+    const [online, cash] = [await past('2026-11-18'), await past('2026-11-19')];
+    const before = (await t.yanina.get('/api/stats')).body;
+    expect(before.balances.slice(0, 2).map((r) => r.date)).toEqual(['2026-11-18', '2026-11-19']);
+
+    const res = await t.martin.post(`/api/bookings/${online._id}/balance`).send({});
+    expect(res.body.checkout).toMatchObject({ amount: 20000 });
+    const done = await simulate(t.martin, res.body.checkout.id);
+    expect(done.body.reservations[0]).toMatchObject({ paid: 40000, balance: 0 });
+    const paid = await t.yanina.post(`/api/bookings/${cash._id}/balance`).send({ method: 'efectivo' });
+    expect(paid.body.reservation).toMatchObject({ paid: 40000, balance: 0 });
+
+    const after = (await t.yanina.get('/api/stats')).body;
+    expect(after.overdueDebt).toBe(before.overdueDebt - 40000);
+    expect(after.balances).toHaveLength(before.balances.length - 2);
+  });
+
+  describe('un saldo que ya no se debía se devuelve entero', () => {
+    const open = async () => {
+      const r = await Reservation.findOne({ tenant: t.data.users.martin._id, date: '2026-11-28' });
+      const link = async () => (await t.martin.post(`/api/bookings/${r._id}/balance`).send({})).body.checkout;
+      return { r, link };
+    };
+    const surplus = () => Refund.find({ reason: 'sobrante' });
+
+    it('si la administradora lo cobró en efectivo mientras pagaba', async () => {
+      const { r, link } = await open();
+      const checkout = await link();
+      expect((await t.yanina.post(`/api/bookings/${r._id}/balance`).send({})).status).toBe(200);
+      const res = await simulate(t.martin, checkout.id);
+      expect(res.body.checkout.status).toBe('saldo_de_mas');
+      expect(res.body.reservations[0]).toMatchObject({ paid: 40000, balance: 0 });
+      expect(await surplus()).toEqual([expect.objectContaining({ amount: 20000, status: 'hecha' })]);
+      const mail = t.ctx.mailer.to('martin@demo.com').find((m) => m.subject === 'Te devolvemos $20.000');
+      expect(JSON.stringify(mail)).toContain('el saldo de ese turno ya estaba pagado');
+      expect(t.ctx.mailer.to('yanina@demo.com').map((m) => m.subject)).toContain(
+        'Saldo pagado de más: Martín Ruiz',
+      );
+    });
+
+    it('si abrió dos links y pagó los dos, aunque lleguen juntos', async () => {
+      const { r, link } = await open();
+      const [a, b] = [await link(), await link()];
+      const done = await Promise.all([simulate(t.martin, a.id), simulate(t.martin, b.id)]);
+      expect(done.map((x) => x.body.checkout.status).sort()).toEqual(['aprobado', 'saldo_de_mas']);
+      const fresh = await Reservation.findById(r._id);
+      expect(fresh.paid).toBe(40000);
+      expect(fresh.payments.filter((p) => p.kind === 'saldo')).toHaveLength(1);
+      expect(await surplus()).toHaveLength(1);
+    });
+
+    it('si la reserva se canceló mientras pagaba', async () => {
+      const { r, link } = await open();
+      const checkout = await link();
+      expect((await t.yanina.post(`/api/bookings/${r._id}/cancel`)).status).toBe(200);
+      const res = await simulate(t.martin, checkout.id);
+      expect(res.body.checkout.status).toBe('saldo_de_mas');
+      expect((await Reservation.findById(r._id)).paid).toBe(20000); // la seña, que va por la cancelación
+      expect(await surplus()).toEqual([expect.objectContaining({ amount: 20000 })]);
+    });
+  });
+
   it('la admin registra un saldo en efectivo', async () => {
     const r = await Reservation.findOne({ tenant: t.data.users.martin._id, date: '2026-11-28' });
     const res = await t.yanina.post(`/api/bookings/${r._id}/balance`).send({});

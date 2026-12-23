@@ -58,6 +58,36 @@ describe('vuelta de Mercado Pago', () => {
     expect(screen.getByText(/Te vamos a devolver el total/)).toBeInTheDocument();
   });
 
+  it.each([
+    ['confirmada', /el saldo de ese turno ya estaba pagado/],
+    ['cancelada', /esa reserva ya estaba cancelada/],
+  ])('si pagó un saldo que ya no debía (%s), avisa que se devuelve', async (state, why) => {
+    const r = reservation({ id: 'r9', status: state, paid: 40000, balance: 0 });
+    mockApi(
+      tenantApi({
+        'GET /payments/checkouts/c1': status({ kind: 'saldo', status: 'saldo_de_mas' }, [r]),
+      }),
+    );
+    renderApp('/pago/resultado?checkout=c1&status=approved');
+    expect(await screen.findByRole('heading', { name: 'Te devolvemos este pago' })).toBeInTheDocument();
+    expect(screen.getByText(why)).toHaveTextContent('Te lo devolvemos entero');
+  });
+
+  it('si se rechaza el saldo de un turno que ya pasó, deja probar de nuevo', async () => {
+    const r = reservation({ id: 'r9', date: '2026-11-10', status: 'confirmada', upcoming: false });
+    mockApi(
+      tenantApi({
+        'GET /payments/checkouts/c1': status(
+          { kind: 'saldo', status: 'abierto', lastPaymentStatus: 'rejected' },
+          [r],
+        ),
+      }),
+    );
+    renderApp('/pago/resultado?checkout=c1&status=rejected');
+    expect(await screen.findByRole('button', { name: 'Probar de nuevo' })).toBeInTheDocument();
+    expect(screen.getByText(/no aprobó el pago del saldo/)).toBeInTheDocument();
+  });
+
   it('mientras Mercado Pago no confirma, muestra que está esperando', async () => {
     mockApi(tenantApi({ 'GET /payments/checkouts/c1': status({ status: 'abierto' }) }));
     renderApp('/pago/resultado?checkout=c1');
