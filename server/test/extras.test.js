@@ -78,7 +78,7 @@ describe('lista de espera', () => {
     const ag = await t.yanina.get('/api/agenda?from=2026-12-01&to=2026-12-01');
     const block = cell(ag.body, '2026-12-01', t.b1).find((i) => i.kind === 'bloqueo');
     await t.yanina.delete(`/api/agenda/blocks/${block.blockId}`);
-    expect(t.ctx.mailer.to('martin@demo.com').at(-1).text).toContain('de 08:00 a 12:00');
+    expect(t.ctx.mailer.to('martin@demo.com').at(-1).text).toContain('· 08:00 a 12:00');
   });
 
   it('no avisa si lo liberado no toca el horario esperado', async () => {
