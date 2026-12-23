@@ -53,7 +53,8 @@ export function refundFor(settings, r, now, { byAdmin = false } = {}) {
   }
   if (r.payType === 'total') {
     return {
-      amount: Math.min(paid, Math.round((r.total * s.lateRefundPct) / 100)),
+      // Sobre lo que pagó: si al pasarlo a un box más caro quedó una diferencia sin pagar, esa no cuenta.
+      amount: Math.round((Math.min(paid, r.total) * s.lateRefundPct) / 100),
       rule: `Cancelás con menos de ${s.cancelDays} días de anticipación${since} y pagaste el total: se devuelve el ${s.lateRefundPct}%.`,
     };
   }

@@ -283,7 +283,8 @@ class ReservationMongoDao {
   }
 
   /** Cambiar de día: mueve la reserva si sigue en el estado y la fecha que se leyó (si no, null). */
-  moveTo(id, from, to, entry, policyFrom, countIt, session = null) {
+  /** price: { total, pricePerHour, paid } si también cambia el precio; solo si no entró otro pago mientras tanto. */
+  moveTo(id, from, to, entry, policyFrom, countIt, price = null, session = null) {
     return Reservation.findOneAndUpdate(
       {
         _id: id,
@@ -291,9 +292,18 @@ class ReservationMongoDao {
         box: from.box,
         date: from.date,
         start: from.start,
+        ...(price && { paid: price.paid }),
       },
       {
-        $set: { box: to.box, date: to.date, start: to.start, end: to.end, policyFrom, reminderSentAt: null },
+        $set: {
+          box: to.box,
+          date: to.date,
+          start: to.start,
+          end: to.end,
+          policyFrom,
+          reminderSentAt: null,
+          ...(price && { total: price.total, pricePerHour: price.pricePerHour }),
+        },
         $push: { reschedules: entry },
         ...(countIt && { $inc: { rescheduleCount: 1 } }),
       },

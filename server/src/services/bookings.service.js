@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
 import { availabilityDao } from '../DAO/mongo/availability-mongo.dao.js';
+import { boxDao } from '../DAO/mongo/box-mongo.dao.js';
 import { userDao } from '../DAO/mongo/user-mongo.dao.js';
 import { catalogDao, legalDao } from '../DAO/mongo/catalog-mongo.dao.js';
 import { ReservationDto } from '../DTOs/reservation.dto.js';
@@ -300,6 +301,47 @@ export function createBookingsService({ settingsService, availabilityService, no
     return toDto(r);
   }
 
+  /** Lo que sale ese turno (mismas horas y máquinas) en un box, con los precios de hoy. */
+  async function priceInBox(r, box, tenant, settings) {
+    const { pricePerHour } = await priceFor(tenant, settings, box);
+    return {
+      pricePerHour,
+      total: quote(settings, r.start, r.end, { pricePerHour, machines: r.machines }).total,
+    };
+  }
+
+  /** Cuánto saldría una reserva en cada box: { [boxId]: total }. */
+  async function boxPrices(id) {
+    const r = await reservationDao.findById(id);
+    if (!r) throw notFound('No encontramos esa reserva.');
+    const [settings, tenant, boxes] = await Promise.all([
+      settingsService.get(),
+      userDao.findById(r.tenant._id),
+      boxDao.findAll(),
+    ]);
+    const list = await Promise.all(
+      boxes.map(async (box) => [String(box._id), (await priceInBox(r, box, tenant, settings)).total]),
+    );
+    return Object.fromEntries(list);
+  }
+
+  /**
+   * El precio nuevo al pasar un turno a otro box, si la administradora eligió cambiarlo. Se calcula acá y
+   * tiene que coincidir con el que ella vio. No puede quedar por debajo de lo pagado: una devolución parcial
+   * se hace cancelando.
+   */
+  async function newPrice(viewer, r, box, settings, newTotal) {
+    if (viewer.role !== 'admin') throw forbidden('El precio del turno lo cambia la administración.');
+    if (String(r.box._id ?? r.box) === String(box._id))
+      throw badRequest('El precio solo cambia al pasar el turno a otro box.');
+    const price = await priceInBox(r, box, await userDao.findById(r.tenant._id), settings);
+    if (price.total !== newTotal)
+      throw conflict('El precio de ese box cambió mientras elegías. Revisalo de nuevo.');
+    if (price.total < r.paid)
+      throw badRequest(`Ya hay ${money(r.paid)} pagados: el turno no puede quedar en ${money(price.total)}.`);
+    return { ...price, paid: r.paid };
+  }
+
   /**
    * Cambiar un turno de día (o de horario/box). La profesional: solo turnos confirmados, rescheduleMax
    * veces, hasta rescheduleDaysBefore días antes, con la misma duración y a un box que no salga más
@@ -307,7 +349,7 @@ export function createBookingsService({ settingsService, availabilityService, no
    * pagado sigue valiendo y las máquinas se mueven.
    * Para la devolución, los días se cuentan desde la fecha más temprana que tuvo por cambios de ella.
    */
-  async function reschedule(viewer, id, { boxId, date, start, end }) {
+  async function reschedule(viewer, id, { boxId, date, start, end, newTotal }) {
     const r = await getFor(viewer, id);
     const isAdmin = viewer.role === 'admin';
     const settings = await settingsService.get();
@@ -344,7 +386,8 @@ export function createBookingsService({ settingsService, availabilityService, no
         'El cambio es dentro del mismo box que reservaste. Si necesitás otro, pedíselo a la administración.',
       );
     }
-    await availabilityService.activeBox(boxId);
+    const box = await availabilityService.activeBox(boxId);
+    const price = newTotal === undefined ? null : await newPrice(viewer, r, box, settings, newTotal);
     const machines = (r.machines ?? []).map((m) => ({
       machine: m.machine,
       name: m.name,
@@ -373,16 +416,23 @@ export function createBookingsService({ settingsService, availabilityService, no
         r._id,
         from,
         to,
-        { from, to, by: isAdmin ? 'admin' : 'tenant', at: clock() },
+        {
+          from,
+          to,
+          ...(price && { price: { from: r.total, to: price.total } }),
+          by: isAdmin ? 'admin' : 'tenant',
+          at: clock(),
+        },
         policyFrom,
         !isAdmin,
+        price,
         session,
       );
     });
     if (!moved) throw conflict('La reserva cambió mientras la movías. Revisala de nuevo.');
     await reservationDao.populateBox([moved]);
     const tenant = r.tenant;
-    const before = { ...from, box: r.box };
+    const before = { ...from, box: r.box, total: r.total };
     await notifier.notify(tenant, ...reservaCambiadaDeDia(tenant, before, moved, isAdmin));
     if (!isAdmin) await notifier.notifyAdmins(...reservaCambiadaParaAdmin(tenant, before, moved));
     await hooks.slotFreed?.(fromBox, r.date);
@@ -393,6 +443,7 @@ export function createBookingsService({ settingsService, availabilityService, no
     book,
     adminBook,
     reschedule,
+    boxPrices,
     machinesAvailability,
     mine,
     list,

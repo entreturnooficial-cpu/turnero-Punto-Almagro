@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Modal } from '../../../shared/ui/Modal.jsx';
 import { ErrorState, FormError, Spinner, StatusBadge } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
+import { useBoxes } from '../../boxes/index.js';
 import { fmtDateShort, isPast, money, range } from '../../../shared/utils/format.js';
 import { RescheduleDialog } from './RescheduleDialog.jsx';
 import { TermsVersionDialog } from './TermsVersionDialog.jsx';
@@ -19,6 +20,7 @@ import { isActive, payLabel, reservationText, statusKey } from '../utils/reserva
  */
 export function ReservationDetailDialog({ id, onClose }) {
   const query = useReservation(id);
+  const boxes = useBoxes();
   const balance = useRegisterBalance();
   const cancel = useAdminCancel();
   const refunded = useMarkRefunded();
@@ -31,6 +33,7 @@ export function ReservationDetailDialog({ id, onClose }) {
   const busy = balance.isPending || cancel.isPending || refunded.isPending;
   const error = balance.error ?? cancel.error ?? refunded.error;
   const tenantName = r?.tenant?.name ?? 'el profesional';
+  const boxName = (id) => boxes.data?.find((b) => b.id === id)?.name;
   const done = (msg) => {
     toast(msg);
     onClose();
@@ -189,8 +192,10 @@ export function ReservationDetailDialog({ id, onClose }) {
               )}
               {r.reschedules?.map((m) => (
                 <p key={m.at} className="small muted">
-                  {m.by === 'admin' ? 'La administración lo cambió' : 'Lo cambió de día'}: antes el{' '}
-                  {fmtDateShort(m.from.date)} de {range(m.from.start, m.from.end)}.
+                  {m.by === 'admin' ? 'La administración lo cambió' : 'Lo cambió de día'}: antes{' '}
+                  {boxName(m.from.box) ? `en el ${boxName(m.from.box)}, ` : ''}el {fmtDateShort(m.from.date)}{' '}
+                  de {range(m.from.start, m.from.end)}.
+                  {m.price && ` El precio pasó de ${money(m.price.from)} a ${money(m.price.to)}.`}
                 </p>
               ))}
             </div>

@@ -1,0 +1,111 @@
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { mockApi, renderApp } from '../../test/renderApp.jsx';
+import { NOW } from '../../test/fixtures.js';
+import { adminApi, detail } from '../../test/admin-fixtures.js';
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const manana = (over) => detail({ date: '2026-11-26', ...over });
+
+/** La agenda se carga aparte la primera vez: con la máquina exigida puede tardar más de un segundo. */
+const openReservation = async (user) =>
+  user.click(await screen.findByRole('button', { name: /reserva de Laura Gómez/ }, { timeout: 4000 }));
+
+/** Abre "Cambiar de día" de la reserva r5 y elige el primer horario libre del Box 2. */
+async function pickBox2({ reservation = manana(), prices = { b1: 40000, b2: 60000 }, ...over } = {}) {
+  const fetch = mockApi(
+    adminApi({
+      'GET /bookings/r5': () => [200, { reservation }],
+      'GET /bookings/r5/box-prices': () => [200, { prices }],
+      'POST /bookings/r5/reschedule': () => [200, { reservation }],
+      ...over,
+    }),
+  );
+  renderApp('/admin/agenda');
+  const user = userEvent.setup();
+  await openReservation(user);
+  await user.click(await screen.findByRole('button', { name: 'Cambiar de día' }));
+  const dialog = screen.getByRole('dialog', { name: 'Cambiar de día' });
+  await user.click((await within(dialog).findAllByRole('radio', { name: 'Box 2 · 08:00 a 12:00' }))[0]);
+  const sent = () => {
+    const call = fetch.mock.calls.find(([url]) => url.endsWith('/bookings/r5/reschedule'));
+    return call && JSON.parse(call[1].body);
+  };
+  return { user, dialog, sent, change: within(dialog).getByRole('button', { name: 'Cambiar' }) };
+}
+
+describe('la administradora pasa un turno a otro box', () => {
+  it('si sale distinto, hay que elegir el precio; con el nuevo manda el total que vio', async () => {
+    const { user, dialog, sent, change } = await pickBox2();
+    expect(await within(dialog).findByText('$60.000')).toBeInTheDocument();
+    expect(change).toBeDisabled();
+    await user.click(within(dialog).getByRole('radio', { name: 'El del Box 2 · $60.000' }));
+    expect(within(dialog).getByText('Le quedan $40.000 por pagar.')).toBeInTheDocument();
+    await user.click(change);
+    expect(await screen.findByText(/el turno cambió de día/)).toBeInTheDocument();
+    expect(sent()).toMatchObject({ boxId: 'b2', newTotal: 60000 });
+  });
+
+  it('puede dejarle el precio que tenía', async () => {
+    const { user, dialog, sent, change } = await pickBox2();
+    await user.click(await within(dialog).findByRole('radio', { name: 'El que tenía · $40.000' }));
+    await user.click(change);
+    expect(await screen.findByText(/el turno cambió de día/)).toBeInTheDocument();
+    expect(sent()).not.toHaveProperty('newTotal');
+  });
+
+  it('si sale menos que lo ya pagado, lo avisa y el turno queda igual', async () => {
+    const { dialog, change } = await pickBox2({
+      reservation: manana({ paid: 40000, balance: 0 }),
+      prices: { b1: 40000, b2: 20000 },
+    });
+    expect(await within(dialog).findByText(/ya hay \$40\.000 pagados/)).toBeInTheDocument();
+    expect(within(dialog).queryByText('¿Qué precio le dejás?')).not.toBeInTheDocument();
+    expect(change).toBeEnabled();
+  });
+
+  it('si sale lo mismo no pregunta nada', async () => {
+    const { dialog, change } = await pickBox2({ prices: { b1: 40000, b2: 40000 } });
+    await vi.waitFor(() => expect(change).toBeEnabled());
+    expect(within(dialog).queryByText(/este turno sale/)).not.toBeInTheDocument();
+  });
+
+  it('la ficha dice en qué box estaba antes y si cambió el precio', async () => {
+    const slot = { date: '2026-11-26', start: 480, end: 720 };
+    mockApi(
+      adminApi({
+        'GET /bookings/r5': () => [
+          200,
+          {
+            reservation: manana({
+              reschedules: [
+                {
+                  from: { box: 'b2', ...slot },
+                  to: { box: 'b1', ...slot },
+                  price: { from: 40000, to: 60000 },
+                  by: 'admin',
+                  at: '2026-11-25T13:00:00Z',
+                },
+              ],
+            }),
+          },
+        ],
+      }),
+    );
+    renderApp('/admin/agenda');
+    const user = userEvent.setup();
+    await openReservation(user);
+    expect(
+      await screen.findByText(/antes en el Box 2, el .* El precio pasó de \$40\.000 a \$60\.000\./),
+    ).toBeInTheDocument();
+  });
+});

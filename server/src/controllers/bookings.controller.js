@@ -49,6 +49,11 @@ export function bookingsController({ bookingsService, cancellationsService, paym
     res.json({ reservation: bookingsService.toDto(r) });
   });
 
+  /** Cuánto saldría ese turno en cada box: para elegir el precio al pasarlo a otro. */
+  router.get('/:id/box-prices', requireRole('admin'), validate({ params: idParams }), async (req, res) => {
+    res.json({ prices: await bookingsService.boxPrices(req.valid.params.id) });
+  });
+
   /** Cambiar un turno de día (la profesional, con las reglas del consultorio; la administradora, cualquiera). */
   router.post('/:id/reschedule', validate({ params: idParams, body: rescheduleBody }), async (req, res) => {
     res.json({

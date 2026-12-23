@@ -141,6 +141,15 @@ export const mpCuentaCaida = () => [
 
 const slotText = (s) => `${s.box?.name ?? 'Box'} · ${fmtDate(s.date)} · ${range(s.start, s.end)}`;
 
+// Si al pasarlo de box también cambió el precio: cuánto sale ahora y lo que falta.
+const newPriceText = (before, after) => {
+  if (before.total === after.total) return '';
+  const owed = after.total - after.paid;
+  return ` El precio del turno pasó de ${money(before.total)} a ${money(after.total)}${
+    owed > 0 ? `: quedan ${money(owed)} por pagar, desde "Mis reservas"` : ''
+  }.`;
+};
+
 export const reservaCambiadaDeDia = (t, before, after, byAdmin) => [
   `Tu turno cambió de día · ${fmtDateShort(after.date)}`,
   `Hola ${t.name}:
@@ -149,7 +158,7 @@ ${byAdmin ? 'La administración cambió tu turno:' : 'Cambiaste tu turno:'}
 Antes: ${slotText(before)}
 Ahora: ${slotText(after)}
 
-Lo que pagaste sigue valiendo.`,
+Lo que pagaste sigue valiendo.${newPriceText(before, after)}`,
 ];
 
 export const reservaCambiadaParaAdmin = (t, before, after) => [

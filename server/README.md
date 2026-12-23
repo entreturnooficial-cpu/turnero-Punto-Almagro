@@ -69,6 +69,7 @@ La URL base es la variable `baseUrl` (`http://localhost:4000/api`). Para el link
 | `POST /api/bookings` | inquilino aprobado | Reservar 1 a 8 fechas; por MP devuelve `checkout.url` |
 | `POST /api/bookings/admin` | admin | Reserva cargada por Yanina (efectivo o transferencia) |
 | `GET /api/bookings/mine` · `GET /api/bookings` · `GET /:id` | inquilino · admin · dueño o admin | Reservas |
+| `POST /api/bookings/:id/reschedule` `{ boxId, date, start, end, newTotal? }` · `GET /:id/box-prices` | dueño o admin · admin | Cambiar de día; al pasarlo de box, la admin puede cambiar el precio (`newTotal`) |
 | `GET /api/bookings/:id/refund-preview` · `POST /:id/cancel` | dueño o admin | Devolución y cancelación |
 | `POST /api/bookings/:id/refunded` | admin | Marcar devolución hecha |
 | `POST /api/bookings/:id/receipt` (multipart `file`, `op`) · `GET` | dueño · dueño o admin | Comprobante de transferencia |

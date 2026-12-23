@@ -43,6 +43,7 @@ export const reservationSchema = new mongoose.Schema(
       {
         from: { box: ObjectId, date: String, start: Number, end: Number },
         to: { box: ObjectId, date: String, start: Number, end: Number },
+        price: { from: Number, to: Number }, // si al pasarlo de box la administradora también cambió el precio
         by: { type: String, enum: ['tenant', 'admin'] },
         at: Date,
         _id: false,
