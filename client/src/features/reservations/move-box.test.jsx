@@ -79,6 +79,20 @@ describe('la administradora pasa un turno a otro box', () => {
     expect(within(dialog).queryByText(/este turno sale/)).not.toBeInTheDocument();
   });
 
+  it('un turno de más adelante se puede pasar a otro box en su misma fecha', async () => {
+    const { user, dialog, sent, change } = await pickBox2({
+      reservation: manana({ date: '2027-01-20' }),
+      prices: { b1: 40000, b2: 40000 },
+    });
+    const day = within(dialog)
+      .getByText(/20 de enero · mismo día/)
+      .closest('.move-day');
+    await user.click(within(day).getByRole('radio', { name: 'Box 2 · 08:00 a 12:00' }));
+    await user.click(change);
+    expect(await screen.findByText(/el turno cambió de día/)).toBeInTheDocument();
+    expect(sent()).toMatchObject({ boxId: 'b2', date: '2027-01-20', start: 480, end: 720 });
+  });
+
   it('la ficha dice en qué box estaba antes y si cambió el precio', async () => {
     const slot = { date: '2026-11-26', start: 480, end: 720 };
     mockApi(
