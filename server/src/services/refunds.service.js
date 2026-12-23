@@ -8,6 +8,11 @@ import * as T from '../utils/mail-templates.util.js';
 const MIN = 60 * 1000;
 const LOCK_MS = 90 * 1000; // una vuelta por vez: si se corta, a los 90 segundos la toma otra
 const WEEK_MS = 7 * 24 * 60 * MIN;
+const REASON_TEXT = {
+  cancelacion: 'por la reserva cancelada',
+  sobrante: 'un pago que no correspondía',
+  cambio_box: 'la diferencia por el cambio de box',
+};
 const isSimulated = (paymentId) => String(paymentId ?? '').startsWith('sim-');
 
 /**
@@ -19,15 +24,16 @@ const isSimulated = (paymentId) => String(paymentId ?? '').startsWith('sim-');
  */
 export function createRefundsService({ logger, notifier, clock, mpGateway }) {
   /**
-   * Arma las devoluciones de una cancelación: primero contra los pagos de Mercado Pago (del más
-   * nuevo al más viejo, sin pasarse de lo cobrado en cada uno) y el resto, a mano.
+   * Anota las devoluciones de una reserva: primero contra los pagos de Mercado Pago (del más nuevo al
+   * más viejo, sin pasarse de lo cobrado en cada uno) y el resto, a mano.
    */
-  async function planForCancellation(r, amount) {
+  async function plan(r, amount, reason, session = null) {
     if (!(amount > 0)) return [];
     const already = await refundDao.findForReservation(r._id);
     const usedByPayment = new Map();
     for (const x of already) {
-      if (x.mpPaymentId && x.status !== 'fallida') {
+      // También las que fallaron: se van a reintentar contra ese mismo pago.
+      if (x.mpPaymentId) {
         usedByPayment.set(x.mpPaymentId, (usedByPayment.get(x.mpPaymentId) ?? 0) + x.amount);
       }
     }
@@ -35,18 +41,18 @@ export function createRefundsService({ logger, notifier, clock, mpGateway }) {
       .filter((p) => p.method === 'mp' && p.status === 'aprobado' && p.mpPaymentId)
       .sort((a, b) => new Date(b.at) - new Date(a.at));
     const tenantId = r.tenant?._id ?? r.tenant;
-    const plan = [];
+    const list = [];
     let left = amount;
     for (const p of mpPayments) {
       if (left <= 0) break;
       const room = p.amount - (usedByPayment.get(p.mpPaymentId) ?? 0);
       const part = Math.min(left, room);
       if (part <= 0) continue;
-      plan.push({
+      list.push({
         reservation: r._id,
         tenant: tenantId,
         amount: part,
-        reason: 'cancelacion',
+        reason,
         method: 'mp',
         mpPaymentId: p.mpPaymentId,
         mpAccount: p.mpAccount ?? null,
@@ -55,20 +61,32 @@ export function createRefundsService({ logger, notifier, clock, mpGateway }) {
       left -= part;
     }
     if (left > 0) {
-      plan.push({
+      list.push({
         reservation: r._id,
         tenant: tenantId,
         amount: left,
-        reason: 'cancelacion',
+        reason,
         method: 'manual',
         idempotencyKey: randomUUID(),
       });
     }
-    const created = await refundDao.createMany(plan);
-    // Intento inmediato (si falla, queda para el trabajo que reintenta).
-    for (const x of created.filter((c) => c.method === 'mp')) await processOne(x._id).catch(() => {});
+    return refundDao.createMany(list, session);
+  }
+
+  /** Intento inmediato de las de Mercado Pago (si falla, queda para el trabajo que reintenta). */
+  async function processNow(refunds) {
+    for (const x of refunds.filter((c) => c.method === 'mp')) await processOne(x._id).catch(() => {});
+  }
+
+  /** Lo que corresponde devolver por una cancelación. */
+  async function planForCancellation(r, amount) {
+    const created = await plan(r, amount, 'cancelacion');
+    await processNow(created);
     return created;
   }
+
+  /** La diferencia, si la administradora lo pasó a un box más barato. Se anota en la misma transacción. */
+  const planBoxChange = (r, amount, session) => plan(r, amount, 'cambio_box', session);
 
   /** Un pago que no correspondía (repetido, tardío con el turno tomado…): se devuelve entero. */
   async function surplus({ payment, tenantId, mpAccount, why }) {
@@ -91,7 +109,7 @@ export function createRefundsService({ logger, notifier, clock, mpGateway }) {
     return created;
   }
 
-  /** Si todas las devoluciones de la reserva salieron, queda marcada como devuelta. */
+  /** Si todas las devoluciones de la cancelación salieron, la reserva queda marcada como devuelta. */
   async function closeReservationIfDone(reservationId) {
     if (!reservationId) return;
     if ((await refundDao.findOpenForReservation(reservationId)).length) return;
@@ -118,11 +136,7 @@ export function createRefundsService({ logger, notifier, clock, mpGateway }) {
       if (tenant)
         await notifier.notify(
           tenant,
-          ...T.devolucionMpHecha(
-            tenant,
-            refund.amount,
-            refund.reason === 'sobrante' ? 'un pago que no correspondía' : 'por la reserva cancelada',
-          ),
+          ...T.devolucionMpHecha(tenant, refund.amount, REASON_TEXT[refund.reason]),
         );
       await closeReservationIfDone(refund.reservation);
       return done;
@@ -214,5 +228,15 @@ export function createRefundsService({ logger, notifier, clock, mpGateway }) {
 
   const listOpen = () => refundDao.findOpen();
 
-  return { planForCancellation, surplus, processDue, retryNow, markDone, markReservationDone, listOpen };
+  return {
+    planForCancellation,
+    planBoxChange,
+    processNow,
+    surplus,
+    processDue,
+    retryNow,
+    markDone,
+    markReservationDone,
+    listOpen,
+  };
 }

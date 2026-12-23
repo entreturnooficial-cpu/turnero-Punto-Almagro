@@ -58,6 +58,7 @@ export function createServices({
     notifier,
     clock,
     hooks,
+    refundsService,
   });
   const waitlistService = createWaitlistService({ availabilityService, notifier, logger });
   hooks.slotFreed = waitlistService.onSlotFreed; // cada vez que se libera un turno

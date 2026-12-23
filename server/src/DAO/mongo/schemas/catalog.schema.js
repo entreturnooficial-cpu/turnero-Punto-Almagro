@@ -72,13 +72,14 @@ consentSchema.set(
  *  - reason 'cancelacion': la parte que corresponde según la política.
  *  - reason 'sobrante': un pago que no correspondía (repetido, tardío con el turno tomado, de una
  *    reserva cancelada mientras se pagaba): se devuelve entero.
+ *  - reason 'cambio_box': la diferencia, cuando la administradora pasa el turno a un box más barato.
  */
 export const refundSchema = new mongoose.Schema(
   {
     reservation: { type: ObjectId, ref: 'Reservation', index: true },
     tenant: { type: ObjectId, ref: 'User', required: true },
     amount: { type: Number, required: true, min: 0 },
-    reason: { type: String, enum: ['cancelacion', 'sobrante'], required: true },
+    reason: { type: String, enum: ['cancelacion', 'sobrante', 'cambio_box'], required: true },
     method: { type: String, enum: ['mp', 'manual'], required: true },
     mpPaymentId: String,
     mpAccount: String, // la cuenta de MP con la que se cobró: se devuelve con esa

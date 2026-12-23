@@ -99,9 +99,9 @@ export const pagoSinTurno = (t, amount) => [
 ];
 
 /** Pagó por Mercado Pago un saldo que ya no debía: la plata vuelve sola. */
-export const saldoDeMasParaAdmin = (t, r, amount, cancelled) => [
+export const saldoDeMasParaAdmin = (t, r, amount, why) => [
   `Saldo pagado de más: ${t.name}`,
-  `${t.name} pagó ${money(amount)} por Mercado Pago, pero ${cancelled ? 'esa reserva ya estaba cancelada' : 'el saldo de ese turno ya estaba pagado'}:\n${reservationText(r)}\n\nEl sistema le devuelve ese pago entero por Mercado Pago (lo ves en Pagos → Devoluciones).`,
+  `${t.name} pagó ${money(amount)} por Mercado Pago, pero ${why}:\n${reservationText(r)}\n\nEl sistema le devuelve ese pago entero por Mercado Pago (lo ves en Pagos → Devoluciones).`,
 ];
 
 export const pagoSinTurnoParaAdmin = (t, amount, paymentId) => [
@@ -141,12 +141,17 @@ export const mpCuentaCaida = () => [
 
 const slotText = (s) => `${s.box?.name ?? 'Box'} · ${fmtDate(s.date)} · ${range(s.start, s.end)}`;
 
-// Si al pasarlo de box también cambió el precio: cuánto sale ahora y lo que falta.
+// Al pasarlo de box: si cambió el precio, cuánto sale ahora y lo que falta o se le devuelve.
 const newPriceText = (before, after) => {
-  if (before.total === after.total) return '';
+  if (before.total === after.total)
+    return String(before.box?._id) === String(after.box?._id) ? '' : ' El precio del turno no cambia.';
   const owed = after.total - after.paid;
   return ` El precio del turno pasó de ${money(before.total)} a ${money(after.total)}${
-    owed > 0 ? `: quedan ${money(owed)} por pagar, desde "Mis reservas"` : ''
+    before.refund > 0
+      ? `: te devolvemos ${money(before.refund)}, lo que habías pagado de más`
+      : owed > 0
+        ? `: quedan ${money(owed)} por pagar, desde "Mis reservas"`
+        : ''
   }.`;
 };
 

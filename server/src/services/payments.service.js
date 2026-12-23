@@ -189,14 +189,20 @@ export function createPaymentsService({
       if (!(await reservationDao.payBalance(r._id, paymentEntry('saldo')))) {
         // Mientras pagaba, la administradora lo registró en efectivo, lo pagó con otro link o se canceló: se devuelve.
         await checkoutDao.setStatus(checkout._id, 'saldo_de_mas');
-        const cancelled = (await reservationDao.findById(r._id))?.status !== 'confirmada';
+        const now = await reservationDao.findById(r._id);
+        const why =
+          now?.status !== 'confirmada'
+            ? 'esa reserva ya estaba cancelada'
+            : now.paid < now.total
+              ? 'el precio de ese turno cambió mientras se pagaba y ahora el saldo es otro'
+              : 'el saldo de ese turno ya estaba pagado';
         await refundsService?.surplus({
           payment,
           tenantId: checkout.tenant,
           mpAccount: checkout.mpAccount,
-          why: cancelled ? 'esa reserva ya estaba cancelada' : 'el saldo de ese turno ya estaba pagado',
+          why,
         });
-        await notifier.notifyAdmins(...T.saldoDeMasParaAdmin(tenant, r, checkout.amountEach, cancelled));
+        await notifier.notifyAdmins(...T.saldoDeMasParaAdmin(tenant, r, checkout.amountEach, why));
         return checkoutDao.findById(checkout._id);
       }
       await notifier.notify(tenant, ...T.saldoRegistrado(tenant, r, checkout.amountEach));

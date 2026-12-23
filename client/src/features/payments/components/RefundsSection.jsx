@@ -10,9 +10,9 @@ import { adminReservationsApi } from '../../reservations/index.js';
 function what(r) {
   const res = r.reservation;
   if (r.reason === 'sobrante') return 'Pago de Mercado Pago que no correspondía';
-  return res?.date
-    ? `${res.box?.name ?? 'Box'} · ${fmtDate(res.date)} · ${range(res.start, res.end)}`
-    : 'Reserva cancelada';
+  const slot = res?.date && `${res.box?.name ?? 'Box'} · ${fmtDate(res.date)} · ${range(res.start, res.end)}`;
+  if (r.reason === 'cambio_box') return ['Diferencia por el cambio de box', slot].filter(Boolean).join(' · ');
+  return slot || 'Reserva cancelada';
 }
 
 function statusText(r) {
