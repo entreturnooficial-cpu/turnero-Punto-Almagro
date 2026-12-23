@@ -45,9 +45,11 @@ userSchema.set('toJSON', {
     delete ret.resetTokenExpires;
     delete ret.emailTokenHash;
     delete ret.emailTokenExpires;
-    if (ret.category && typeof ret.category === 'object' && ret.category._id) {
+    // Poblada (lista de profesionales) ya pasó por el toJSON de la categoría y trae `id` en vez de `_id`.
+    const categoryId = ret.category?._id ?? ret.category?.id;
+    if (categoryId) {
       ret.category = {
-        id: String(ret.category._id),
+        id: String(categoryId),
         name: ret.category.name,
         pricePerHour: ret.category.pricePerHour,
       };

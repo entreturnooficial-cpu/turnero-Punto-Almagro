@@ -3,7 +3,7 @@ import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockApi, renderApp } from '../../test/renderApp.jsx';
 import { NOW } from '../../test/fixtures.js';
-import { adminApi } from '../../test/admin-fixtures.js';
+import { adminApi, tenants } from '../../test/admin-fixtures.js';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -134,6 +134,18 @@ describe('agenda de la administradora', () => {
       charge: 'sena',
       method: 'efectivo',
     });
+  });
+
+  it('al reservar para alguien muestra el precio de su categoría, que es el que se cobra', async () => {
+    const category = { id: 'c9', name: 'Esteticistas', pricePerHour: 6000 };
+    const users = tenants.map((u) => (u.id === 'u1' ? { ...u, category } : u));
+    mockApi(adminApi({ 'GET /users': () => [200, { users }] }));
+    renderApp('/admin/agenda');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Box 1 de 16:00 a 20:00: libre' }));
+    await user.click(screen.getByRole('button', { name: /Reservar para un profesional/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Reservar para un profesional' });
+    expect(await within(dialog).findByRole('radio', { name: 'Todo · $24.000' })).toBeInTheDocument();
   });
 
   it('quita un horario extra publicado', async () => {
