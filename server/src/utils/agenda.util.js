@@ -3,7 +3,8 @@
  * Lo que ve cada uno (la privacidad) está en DTOs/agenda-item.dto.js.
  * Todo recibe los datos ya filtrados por box y día, más `now` = localNow().
  */
-import { weekday, isPast, overlap } from './time.util.js';
+import { isPast, overlap } from './time.util.js';
+import { isOpenDay } from './holidays.util.js';
 
 /**
  * Precio por hora de un box: el propio, si la administradora le puso uno; si no, `fallback`
@@ -27,7 +28,8 @@ export function quote(settings, start, end, { pricePerHour = settings.pricePerHo
  * Franjas de un box en un día:
  *  - 'reserva' → turno tomado (reservations ya viene solo con las activas)
  *  - 'bloqueo' → horario que usa Yanina
- *  - 'libre'   → turno disponible, de la grilla fija o un rato publicado aparte (extra)
+ *  - 'libre'   → turno disponible, de la grilla fija o un rato publicado aparte (extra). Un día cerrado
+ *                (feriado, por ejemplo) no tiene grilla, pero sí los ratos que ella publique.
  *  - 'hueco'   → (solo con gaps) rato sin turno ni bloqueo que todavía no está publicado
  */
 export function buildDayItems({
@@ -39,7 +41,7 @@ export function buildDayItems({
   now,
   gaps = false,
 }) {
-  const open = s.openDays.includes(weekday(date));
+  const open = isOpenDay(s, date);
   const occupied = [
     ...reservations.map((r) => ({ kind: 'reserva', start: r.start, end: r.end, ref: r })),
     ...blocks.map((b) => ({ kind: 'bloqueo', start: b.start, end: b.end, ref: b })),

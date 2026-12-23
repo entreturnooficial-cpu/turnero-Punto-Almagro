@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { SLOT_HOURS_OPTIONS, PAY_WINDOW_OPTIONS } from '../utils/constants/settings.constants.js';
 import { isValidCuit } from '../utils/cuit.util.js';
+import { isoDate } from './common.validation.js';
 
 const minutes = (label) =>
   z
@@ -15,6 +16,11 @@ const pct = (label) =>
     .min(0)
     .max(100, `${label}: máximo 100 %.`);
 
+const dates = z
+  .array(isoDate)
+  .max(400, 'Son demasiadas fechas.')
+  .transform((d) => [...new Set(d)].sort());
+
 export const settingsPatchBody = z
   .object({
     pricePerHour: z.number({ error: 'Ingresá el precio por hora.' }).int().min(0).max(10_000_000),
@@ -27,6 +33,8 @@ export const settingsPatchBody = z
       .array(z.number().int().min(0).max(6))
       .min(1, 'Elegí al menos un día de atención.')
       .transform((d) => [...new Set(d)].sort()),
+    openHolidays: dates,
+    closedDates: dates,
     depositPct: pct('Seña'),
     cancelDays: z.number().int().min(0).max(60),
     lateRefundPct: pct('Devolución tardía'),

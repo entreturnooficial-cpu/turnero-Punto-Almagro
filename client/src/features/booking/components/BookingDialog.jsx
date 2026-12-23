@@ -266,10 +266,14 @@ export function BookingDialog({ slot, settings, onClose }) {
                       {series.map((d) => {
                         const ok = isOk(d);
                         return (
-                          <span key={d} className={ok ? 'ok' : 'no'} title={ok ? 'Disponible' : 'Ocupado'}>
+                          <span
+                            key={d}
+                            className={ok ? 'ok' : 'no'}
+                            title={ok ? 'Disponible' : 'Ocupado o cerrado'}
+                          >
                             {ok ? <Icon name="check" size={13} /> : '×'}
                             {fmtDateShort(d)}
-                            <span className="sr-only">{ok ? ' disponible' : ' ocupado'}</span>
+                            <span className="sr-only">{ok ? ' disponible' : ' ocupado o cerrado'}</span>
                           </span>
                         );
                       })}
@@ -277,7 +281,7 @@ export function BookingDialog({ slot, settings, onClose }) {
                   )}
                   {n < series.length && (
                     <p className="small muted">
-                      Las fechas ocupadas se saltean. Se reservan {n} de {series.length}.
+                      Las fechas ocupadas o cerradas se saltean. Se reservan {n} de {series.length}.
                     </p>
                   )}
                 </>

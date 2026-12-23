@@ -8,6 +8,7 @@ import { DAYS_SHORT, minToStr, strToMin } from '../../../shared/utils/format.js'
 import { adminBoxesApi, useBoxes } from '../../boxes/index.js';
 import { adminSettingsApi } from '../api/settings.api.js';
 import { useSettings } from '../hooks/useSettings.js';
+import { HolidaysField } from '../components/HolidaysField.jsx';
 import { MpAccountPanel } from '../components/MpAccountPanel.jsx';
 import { CategoriesPanel, MachinesPanel, BoxPhotosPanel } from '../components/CatalogPanels.jsx';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
@@ -39,6 +40,8 @@ function toForm(s, boxes) {
     open: minToStr(s.openMin),
     close: minToStr(s.closeMin),
     openDays: s.openDays,
+    openHolidays: s.openHolidays ?? [],
+    closedDates: s.closedDates ?? [],
     pricePerHour: String(s.pricePerHour),
     depositPct: String(s.depositPct),
     cancelDays: String(s.cancelDays),
@@ -114,6 +117,8 @@ function toPatch(f) {
       openMin,
       closeMin,
       openDays: f.openDays,
+      openHolidays: f.openHolidays,
+      closedDates: f.closedDates,
       pricePerHour,
       depositPct,
       cancelDays,
@@ -227,6 +232,11 @@ function SettingsForm({ settings, boxes }) {
           ))}
         </div>
       </fieldset>
+      <HolidaysField
+        openHolidays={f.openHolidays}
+        closedDates={f.closedDates}
+        onChange={(change) => setF((x) => ({ ...x, ...change }))}
+      />
 
       <h2 className="card-title">Precios y pagos</h2>
       <div className="grid-3">

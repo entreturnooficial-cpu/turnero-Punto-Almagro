@@ -14,6 +14,7 @@ import {
   weekday,
 } from '../../../shared/utils/format.js';
 
+const isHoliday = (day) => Boolean(day?.closedReason?.startsWith('Feriado'));
 const boxVar = (i) => ({ '--box': `var(--box${(i % 3) + 1})` });
 
 /** Cuántos turnos libres tiene un día (para la tira de días). */
@@ -45,7 +46,9 @@ function DayStrip({ weekStart, day, days, onPick }) {
         const info = !data
           ? ''
           : closed
-            ? 'Cerrado'
+            ? isHoliday(data)
+              ? 'Feriado'
+              : 'Cerrado'
             : past || (date === t && ahead === 0)
               ? date === t
                 ? 'Terminado'
@@ -131,6 +134,7 @@ export function DayCalendar({ agenda, settings, nav, renderItem, onBoxInfo, isFe
           <p>
             <strong>Este día el consultorio está cerrado.</strong>
           </p>
+          {isHoliday(dayData) && <p className="muted">{dayData.closedReason}</p>}
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => shiftDay(1)}>
             Ver el día siguiente <Icon name="right" size={16} />
           </button>
@@ -255,6 +259,12 @@ export function DayCalendar({ agenda, settings, nav, renderItem, onBoxInfo, isFe
           <Icon name="right" size={18} />
         </button>
       </div>
+      {/* Un feriado con turnos (reservados antes o publicados aparte): se avisa arriba de la grilla. */}
+      {isHoliday(dayData) && Object.values(dayData.boxes).some((items) => items.length > 0) && (
+        <p className="muted small holiday-note">
+          {dayData.closedReason}. Solo se atienden los horarios que figuran acá.
+        </p>
+      )}
       {grid}
       <p className="swipe-hint">Deslizá para cambiar de día</p>
     </div>

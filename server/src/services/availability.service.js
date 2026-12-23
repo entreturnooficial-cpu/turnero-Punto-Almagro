@@ -15,6 +15,7 @@ import {
   startOfWeek,
   weekday,
 } from '../utils/time.util.js';
+import { closedReason, holidaysBetween, isOpenDay } from '../utils/holidays.util.js';
 import { catalogDao } from '../DAO/mongo/catalog-mongo.dao.js';
 import { MAX_AGENDA_DAYS } from '../utils/constants/reservation.constants.js';
 import { badRequest, conflict, notFound } from '../handlers/errors/custom-error.js';
@@ -102,9 +103,27 @@ export function createAvailabilityService({ settingsService, clock = () => new D
           return v;
         });
       }
-      days.push({ date, open: settings.openDays.includes(weekday(date)), boxes: byBox });
+      days.push({
+        date,
+        open: isOpenDay(settings, date),
+        closedReason: closedReason(settings, date),
+        boxes: byBox,
+      });
     }
     return { from, to, today: current.date, boxes, days, pricePerHour };
+  }
+
+  /**
+   * Para Ajustes: los feriados del próximo año y cuántas reservas activas hay en cada fecha (cerrar un día no
+   * cancela las que ya están: ella las tiene que ver para cambiarlas o cancelarlas).
+   */
+  async function holidays() {
+    const from = now().date;
+    const to = addDays(from, 365);
+    const booked = {};
+    for (const r of await reservationDao.findActiveInRange(from, to, clock()))
+      booked[r.date] = (booked[r.date] ?? 0) + 1;
+    return { holidays: holidaysBetween(from, to), booked };
   }
 
   async function activeBox(boxId) {
@@ -232,5 +251,5 @@ export function createAvailabilityService({ settingsService, clock = () => new D
     if (!win) throw notFound('Ese rato libre ya no existe.');
   }
 
-  return { now, dayInput, activeBox, getAgenda, addBlock, removeBlock, addWindow, removeWindow };
+  return { now, dayInput, activeBox, getAgenda, holidays, addBlock, removeBlock, addWindow, removeWindow };
 }

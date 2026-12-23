@@ -118,7 +118,7 @@ describe('reservar en dos pasos (solo Mercado Pago)', () => {
     const dialog = await openBooking(user);
     await user.click(within(dialog).getByRole('button', { name: '4 semanas' }));
     expect(
-      await within(dialog).findByText('Las fechas ocupadas se saltean. Se reservan 3 de 4.'),
+      await within(dialog).findByText('Las fechas ocupadas o cerradas se saltean. Se reservan 3 de 4.'),
     ).toBeInTheDocument();
     expect(within(dialog).getByText('3 semanas', { exact: false })).toBeInTheDocument();
 
@@ -215,10 +215,12 @@ describe('reservar en dos pasos (solo Mercado Pago)', () => {
         .map((th) => th.textContent),
     ).toEqual(['Mié', 'Jue']);
     expect(within(grid).getAllByRole('row')).toHaveLength(5); // los días y las 4 semanas
-    expect(within(grid).getByText('Jueves 10 de diciembre: ocupado, se saltea')).toBeInTheDocument();
+    expect(
+      within(grid).getByText('Jueves 10 de diciembre: ocupado o cerrado, se saltea'),
+    ).toBeInTheDocument();
     expect(within(grid).getByText('Miércoles 16 de diciembre: se reserva')).toBeInTheDocument();
     expect(
-      within(dialog).getByText('Las fechas ocupadas se saltean. Se reservan 7 de 8.'),
+      within(dialog).getByText('Las fechas ocupadas o cerradas se saltean. Se reservan 7 de 8.'),
     ).toBeInTheDocument();
     expect(within(dialog).getByText('Cada mié y jue desde el 25/11')).toBeInTheDocument();
     expect(within(dialog).getByText('7 turnos')).toBeInTheDocument();

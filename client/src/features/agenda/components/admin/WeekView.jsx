@@ -74,7 +74,9 @@ export function WeekView({ agenda, nav, onAction, onOpenDay }) {
                         />
                       ))
                     ) : (
-                      <span className="wk-closed">Cerrado</span>
+                      <span className="wk-closed" title={byDate[d].closedReason ?? undefined}>
+                        {byDate[d].closedReason?.startsWith('Feriado') ? 'Feriado' : 'Cerrado'}
+                      </span>
                     )}
                   </div>
                 );

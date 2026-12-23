@@ -1,11 +1,18 @@
-import { describe, it, expect, afterEach, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
+import { fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockApi, renderApp } from '../../test/renderApp.jsx';
-import { boxes, settings } from '../../test/fixtures.js';
+import { NOW, boxes, settings } from '../../test/fixtures.js';
 import { adminApi } from '../../test/admin-fixtures.js';
 
-afterEach(() => vi.unstubAllGlobals());
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(NOW);
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 const patchBody = (fetch, path) => {
   const call = fetch.mock.calls.find(([url, o]) => o.method === 'PATCH' && url.endsWith(path));
@@ -43,6 +50,26 @@ describe('ajustes', () => {
     expect(fetch.mock.calls.some(([url, o]) => o.method === 'PATCH' && url.endsWith('/boxes/b2'))).toBe(
       false,
     );
+  });
+
+  it('abre un feriado y cierra otro día, avisando si ya hay reservas', async () => {
+    const fetch = mockApi(adminApi({ 'PATCH /settings': (b) => [200, { settings: { ...settings, ...b } }] }));
+    renderApp('/admin/ajustes');
+    const user = userEvent.setup();
+    const closed = await screen.findByRole('checkbox', { name: /Mar 8\/12 · Inmaculada Concepción/ });
+    expect(closed).not.toBeChecked();
+    expect(screen.getByText('Hay 2 reservas ese día: siguen en pie.')).toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: /Navidad/ })); // lo abre
+
+    fireEvent.change(screen.getByLabelText('Cerrar otro día'), { target: { value: '2026-12-07' } });
+    await user.click(screen.getByRole('button', { name: 'Agregar' }));
+    expect(screen.getByText('Hay 1 reserva ese día: sigue en pie.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
+    expect(patchBody(fetch, '/settings')).toMatchObject({
+      openHolidays: ['2026-12-25'],
+      closedDates: ['2026-12-07'],
+    });
   });
 
   it('pone y saca el precio propio de cada box', async () => {

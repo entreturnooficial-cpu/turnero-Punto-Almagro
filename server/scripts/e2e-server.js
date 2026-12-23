@@ -26,6 +26,7 @@ import { createServices } from '../src/configs/services.config.js';
 import { createStorage } from '../src/adapters/storage.adapter.js';
 import { seedDatabase } from '../src/seed/seed-database.js';
 import { DEFAULT_SETTINGS } from '../src/utils/constants/settings.constants.js';
+import { isOpenDay } from '../src/utils/holidays.util.js';
 import { addDays, localNow, weekday } from '../src/utils/time.util.js';
 
 // Cada advertencia de Node/Mongoose se muestra una sola vez (si no, inunda la salida de Playwright).
@@ -77,19 +78,20 @@ await services.settingsService.update({ bookingWeeksAhead: 52 });
 
 /*
  * Días libres para los tests: desde 3 semanas después del lunes de esta semana (el seed llega
- * hasta d(17)), salteando los días cerrados. El contador vive en este proceso, así que es único
+ * hasta d(17)), salteando los días cerrados y los feriados. El contador vive en este proceso, así que es único
  * para toda la corrida (todos los workers y repeticiones).
  */
 let cursor = addDays(week, 21);
 function nextFreeDay() {
-  while (!DEFAULT_SETTINGS.openDays.includes(weekday(cursor))) cursor = addDays(cursor, 1);
+  while (!isOpenDay(DEFAULT_SETTINGS, cursor)) cursor = addDays(cursor, 1);
   const day = cursor;
   cursor = addDays(cursor, 1);
   return day;
 }
-/** Una semana entera sin usar (para la vista semanal): devuelve su lunes. */
+/** Una semana entera sin usar ni feriados (para la vista semanal): devuelve su lunes. */
 function nextFreeWeek() {
-  while (weekday(cursor) !== 1) cursor = addDays(cursor, 1);
+  const allOpen = () => [0, 1, 2, 3, 4, 5].every((i) => isOpenDay(DEFAULT_SETTINGS, addDays(cursor, i)));
+  while (weekday(cursor) !== 1 || !allOpen()) cursor = addDays(cursor, 1);
   const monday = cursor;
   cursor = addDays(cursor, 7);
   return monday;
