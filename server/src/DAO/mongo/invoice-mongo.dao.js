@@ -1,4 +1,7 @@
 import { Invoice, ArcaTicket, Lock } from './models/invoice.model.js';
+import { Reservation } from './models/reservation.model.js';
+
+const TENANT = 'name email cuit ivaCondition address';
 
 class InvoiceMongoDao {
   findRelevant(period, env, ids) {
@@ -25,7 +28,7 @@ class InvoiceMongoDao {
     return Invoice.find({ period, env }).populate('tenant', 'name email cuit ivaCondition address');
   }
   findIssuedById(id) {
-    return Invoice.findOne({ _id: id, status: 'emitida' }).populate(
+    return Invoice.findOne({ _id: id, status: { $in: ['emitida', 'anulada'] } }).populate(
       'tenant',
       'name cuit ivaCondition address',
     );
@@ -76,6 +79,120 @@ class InvoiceMongoDao {
     return Invoice.findByIdAndUpdate(id, { $set: patch }, { returnDocument: 'after' }).populate(
       'tenant',
       'name email cuit ivaCondition address',
+    );
+  }
+
+  /* ---------- Notas de crédito ---------- */
+
+  findById(id) {
+    return Invoice.findById(id).populate('tenant', TENANT);
+  }
+  /** Facturas emitidas con turnos que después se cancelaron: [{ invoice, cancelled: [{ total }] }]. */
+  async findWithCancelled(env) {
+    const found = await Invoice.aggregate([
+      { $match: { env, status: 'emitida' } },
+      {
+        $lookup: {
+          from: Reservation.collection.name,
+          localField: 'reservations',
+          foreignField: '_id',
+          pipeline: [{ $match: { status: 'cancelada' } }, { $project: { total: 1 } }],
+          as: 'cancelled',
+        },
+      },
+      { $match: { 'cancelled.0': { $exists: true } } },
+      { $project: { cancelled: 1 } },
+    ]);
+    const cancelled = new Map(found.map((x) => [String(x._id), x.cancelled]));
+    const invoices = await Invoice.find({ _id: { $in: found.map((x) => x._id) } })
+      .sort({ number: 1 })
+      .populate('tenant', TENANT);
+    return invoices.map((invoice) => ({ invoice, cancelled: cancelled.get(String(invoice._id)) }));
+  }
+  findUncertainCreditNotes(env, emitterCuit, pointOfSale) {
+    return Invoice.find({ env, emitterCuit, pointOfSale, 'creditNote.status': 'incierta' }).populate(
+      'tenant',
+      TENANT,
+    );
+  }
+  /** Prepara la nota de crédito, solo si la factura sigue emitida y no hay otra hecha, en duda o para revisar. */
+  prepareCreditNote(id, { comprobante, by }) {
+    return Invoice.findOneAndUpdate(
+      {
+        _id: id,
+        status: 'emitida',
+        $or: [
+          { creditNote: { $exists: false } },
+          { 'creditNote.status': { $in: ['pendiente', 'rechazada'] } },
+        ],
+      },
+      { $set: { creditNote: { status: 'pendiente', comprobante, by, notes: [] } } },
+      { returnDocument: 'after' },
+    ).populate('tenant', TENANT);
+  }
+  /** Como reserveNumber: el número queda anotado antes de mandar la nota. */
+  reserveCreditNoteNumber(id, { number, at }) {
+    return Invoice.findOneAndUpdate(
+      { _id: id, status: 'emitida', 'creditNote.status': { $in: ['pendiente', 'incierta'] } },
+      {
+        $set: {
+          'creditNote.status': 'incierta',
+          'creditNote.number': number,
+          'creditNote.numberAt': at,
+        },
+      },
+      { returnDocument: 'after' },
+    );
+  }
+  /** Facturas, o notas de crédito, que ARCA no confirmó como nuestras: las resuelve la administradora. */
+  findToReview(env) {
+    return Invoice.find({
+      env,
+      $or: [{ status: 'revisar' }, { status: 'emitida', 'creditNote.status': 'revisar' }],
+    })
+      .sort({ number: 1 })
+      .populate('tenant', TENANT);
+  }
+  setReview(id, review) {
+    return Invoice.updateOne({ _id: id }, { $set: { review } });
+  }
+  /** De esas reservas, las que ya están en una factura vigente (o en duda). */
+  async takenAmong(ids, env) {
+    const list = await Invoice.distinct('reservations', {
+      env,
+      status: { $in: ['emitida', 'incierta', 'revisar'] },
+      reservations: { $in: ids },
+    });
+    return new Set(list.map(String));
+  }
+  setCreditNoteStatus(id, status, notes) {
+    return Invoice.updateOne(
+      { _id: id },
+      { $set: { 'creditNote.status': status, 'creditNote.notes': notes } },
+    );
+  }
+  /**
+   * Salió la nota: la factura queda anulada, en un solo paso. Se le cambia la clave (period) para que esas
+   * mismas fechas se puedan volver a facturar: hay una sola factura por profesional y clave.
+   */
+  voidWithCreditNote(id, { period, from, to, number, cae, caeDue, notes, comprobante }) {
+    return Invoice.findByIdAndUpdate(
+      id,
+      {
+        $set: {
+          status: 'anulada',
+          period,
+          from,
+          to,
+          'creditNote.status': 'emitida',
+          'creditNote.number': number,
+          'creditNote.cae': cae,
+          'creditNote.caeDue': caeDue,
+          'creditNote.notes': notes,
+          ...(comprobante && { 'creditNote.comprobante': comprobante }),
+        },
+      },
+      { returnDocument: 'after' },
     );
   }
 

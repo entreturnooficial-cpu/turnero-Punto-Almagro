@@ -90,12 +90,12 @@ describe('facturación', () => {
     expect(fetch.mock.calls.filter(([url]) => url.includes('/invoices?')).length).toBe(calls);
     // Sin respuesta del servidor no se puede decir que ARCA esté apagado.
     expect(screen.queryByText('Apagada')).not.toBeInTheDocument();
-    // Una fecha «hasta» posterior a hoy (el reloj de las pruebas está en el 25/11/2026) se avisa ahí mismo.
+    // Una fecha «hasta» que todavía no terminó (el reloj de las pruebas está en el 25/11/2026) se avisa ahí mismo.
     await user.clear(screen.getByLabelText('Desde'));
     await user.type(screen.getByLabelText('Desde'), '2026-11-01');
     await user.clear(screen.getByLabelText('Hasta'));
-    await user.type(screen.getByLabelText('Hasta'), '2026-11-26');
-    expect(screen.getByText('La fecha "hasta" no puede ser posterior a hoy.')).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Hasta'), '2026-11-25');
+    expect(screen.getByText(/La fecha "hasta" tiene que ser anterior a hoy/)).toBeInTheDocument();
     expect(fetch.mock.calls.filter(([url]) => url.includes('/invoices?')).length).toBe(calls);
   });
 
@@ -398,5 +398,186 @@ describe('facturación', () => {
     expect(await screen.findByText('Laura Gómez')).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Facturar' }).every((button) => button.disabled)).toBe(true);
     expect(screen.getByText(/hace falta el certificado de ARCA/)).toBeInTheDocument();
+  });
+
+  it('avisa de la factura con un turno cancelado y hace la nota de crédito', async () => {
+    const due = {
+      id: 'f9',
+      tenant: { id: 'u1', name: 'Laura Gómez' },
+      from: '2026-10-01',
+      to: '2026-10-31',
+      pointOfSale: 3,
+      number: 7,
+      amount: 80000,
+      count: 2,
+      cancelled: 1,
+      cancelledAmount: 40000,
+      status: null,
+      notes: null,
+    };
+    let done = false;
+    const fetch = mockApi(
+      adminApi({
+        'GET /invoices': () => [
+          200,
+          {
+            mode: 'prueba',
+            rows: [],
+            creditNotesDue: done ? [] : [due],
+            voided: done ? [{ ...due, creditNoteNumber: 4 }] : [],
+          },
+        ],
+        'POST /invoices/f9/credit-note': () => {
+          done = true;
+          return [200, { status: 'emitida', id: 'f9', number: 4 }];
+        },
+      }),
+    );
+    renderApp('/admin/facturacion');
+    const user = userEvent.setup();
+    expect(await screen.findByRole('heading', { name: 'Facturas para anular' })).toBeInTheDocument();
+    expect(screen.getByText(/Se canceló 1 de 2 turnos/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Hacer nota de crédito' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/El turno que no se canceló queda sin facturar/)).toBeInTheDocument();
+    const posts = () => fetch.mock.calls.filter(([url]) => url.includes('/credit-note')).length;
+    expect(posts()).toBe(0); // nada sale sin confirmar
+    await user.click(within(dialog).getByRole('button', { name: 'Sí, hacer la nota de crédito' }));
+    expect(await screen.findByRole('heading', { name: 'Facturas anuladas' })).toBeInTheDocument();
+    expect(posts()).toBe(1);
+    expect(screen.queryByRole('heading', { name: 'Facturas para anular' })).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'PDF de la nota' }));
+    expect(downloadInvoicePdf).toHaveBeenCalledWith(
+      '/invoices/f9/credit-note/pdf',
+      'Nota de crédito - Laura Gómez - octubre de 2026.pdf',
+    );
+  });
+
+  it('muestra por qué ARCA rechazó una factura', async () => {
+    const rejected = {
+      ...rows[0],
+      invoice: {
+        id: 'f1',
+        status: 'rechazada',
+        period: '2026-10',
+        notes: [
+          { codigo: 10015, mensaje: 'Dato mal' },
+          { codigo: 0, mensaje: 'Aviso nuestro' },
+        ],
+      },
+    };
+    mockApi(adminApi({ 'GET /invoices': () => [200, { mode: 'prueba', rows: [rejected] }] }));
+    renderApp('/admin/facturacion');
+    expect(await screen.findByText('10015: Dato mal | Aviso nuestro')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Facturar' })).toBeInTheDocument();
+  });
+
+  it('una factura liberada figura sin emitir, sin el número que no era suyo', async () => {
+    const freed = {
+      ...rows[0],
+      invoice: {
+        id: 'f1',
+        status: 'rechazada',
+        period: '2026-10',
+        pointOfSale: 3,
+        number: 8,
+        notes: [{ codigo: 0, mensaje: 'Se liberó' }],
+      },
+    };
+    mockApi(adminApi({ 'GET /invoices': () => [200, { mode: 'prueba', rows: [freed] }] }));
+    renderApp('/admin/facturacion');
+    expect(await screen.findByText('Se liberó')).toBeInTheDocument();
+    expect(screen.getAllByText('Sin emitir')).toHaveLength(1);
+    expect(screen.queryByText(/00000008/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [
+      'liberar',
+      'Sí, liberarla',
+      { docNro: '20123456786', total: 999, fecha: '2026-11-02', cae: '1' },
+      /no salió/,
+    ],
+    ['liberar', 'Sí, liberarla', null, /no salió/],
+    [
+      'vincular',
+      'Sí, vincularla',
+      { docNro: '27123456780', total: 40000, fecha: '2026-11-02', cae: '1' },
+      /sí salió/,
+    ],
+  ])(
+    'revisa con ARCA una factura en duda y ofrece solo lo que corresponde: %s',
+    async (action, ok, arca, why) => {
+      let resolved = null;
+      let asked = 0;
+      const item = {
+        id: 'f3',
+        kind: 'factura',
+        tenant: { id: 'u1', name: 'Laura Gómez' },
+        from: '2026-10-01',
+        to: '2026-10-31',
+        pointOfSale: 3,
+        number: 8,
+        amount: 40000,
+      };
+      mockApi(
+        adminApi({
+          'GET /invoices': () => [200, { mode: 'prueba', rows: [], reviews: resolved ? [] : [item] }],
+          'GET /invoices/f3/review': () => (
+            asked++,
+            [
+              200,
+              {
+                status: 'ok',
+                kind: 'factura',
+                number: 8,
+                pointOfSale: 3,
+                ours: { docNro: '27123456780', total: 40000, fecha: '2026-11-01' },
+                arca,
+                action,
+              },
+            ]
+          ),
+          'POST /invoices/f3/review': (b) => {
+            resolved = b.action;
+            return [200, { status: 'ok', action: b.action }];
+          },
+        }),
+      );
+      renderApp('/admin/facturacion');
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole('button', { name: 'Revisar con ARCA' }));
+      const dialog = await screen.findByRole('dialog');
+      const button = await within(dialog).findByRole('button', { name: ok });
+      expect(within(dialog).getByText(why)).toBeInTheDocument();
+      if (!arca) expect(within(dialog).getByText(/ningún comprobante con ese número/)).toBeInTheDocument();
+      expect(resolved).toBeNull();
+      await user.click(button);
+      await waitFor(() => expect(resolved).toBe(action));
+      await waitFor(() =>
+        expect(screen.queryByRole('heading', { name: 'Para revisar con ARCA' })).not.toBeInTheDocument(),
+      );
+      expect(asked).toBe(1); // no se le vuelve a preguntar a ARCA por lo ya resuelto
+    },
+  );
+
+  it('muestra aparte la plata que quedó por cancelaciones', async () => {
+    const kept = [
+      {
+        id: 'r1',
+        tenant: { id: 'u1', name: 'Laura Gómez' },
+        date: '2026-10-20',
+        space: 'Box 1',
+        cancelledOn: '2026-10-19',
+        amount: 20000,
+      },
+    ];
+    mockApi(adminApi({ 'GET /invoices': () => [200, { mode: 'prueba', rows: [], kept }] }));
+    renderApp('/admin/facturacion');
+    expect(
+      await screen.findByRole('heading', { name: 'Plata que quedó por cancelaciones' }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/No está en ninguna factura/)).toHaveTextContent('$20.000');
+    expect(screen.getByText('1 reserva')).toBeInTheDocument();
   });
 });

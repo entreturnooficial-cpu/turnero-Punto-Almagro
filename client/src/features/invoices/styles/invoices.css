@@ -45,3 +45,27 @@
   display: grid;
   gap: 4px;
 }
+/* Facturas para anular y anuladas: el texto a la izquierda y el botón a la derecha. */
+.credit-notes h2 {
+  font-size: 1.05rem;
+}
+.credit-notes ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.credit-notes li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.credit-notes .nowrap {
+  white-space: nowrap;
+}
+.credit-notes.panel {
+  margin-bottom: 16px;
+}

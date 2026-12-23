@@ -25,5 +25,14 @@ export const MAX_DATES = 7 * 8;
  * para una reserva de MAX_DATES turnos, pero no para sumarle otras sin pagar.
  */
 export const MAX_UNPAID_HOLDS = MAX_DATES;
+/**
+ * Reservas (de uno o varios turnos juntos) que se pueden dejar sin pagar antes de tener que esperar: al llegar
+ * a ese número en las últimas ABANDONED_WINDOW_HOURS, no se puede reservar hasta que pase ese tiempo. Así nadie
+ * ocupa los boxes gratis volviendo a retenerlos cada vez que vence el plazo. Soltar una reserva enseguida
+ * (HOLD_GRACE_MINUTES) no cuenta: es corregir un error.
+ */
+export const MAX_ABANDONED_HOLDS = 2;
+export const ABANDONED_WINDOW_HOURS = 3;
+export const HOLD_GRACE_MINUTES = 5;
 /** Días que se pueden pedir de agenda de una vez. */
 export const MAX_AGENDA_DAYS = 42;

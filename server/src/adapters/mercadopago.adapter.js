@@ -9,10 +9,14 @@ import { MercadoPagoConfig, Preference, Payment, PaymentRefund } from 'mercadopa
  *   searchPayments(ref)    → pagos con ese external_reference
  */
 export function createMercadoPagoClient({ accessToken }) {
-  const config = new MercadoPagoConfig({ accessToken, options: { timeout: 10000 } });
+  const newConfig = () => new MercadoPagoConfig({ accessToken, options: { timeout: 10000 } });
+  const config = newConfig();
   const preference = new Preference(config);
   const payment = new Payment(config);
-  const refunds = new PaymentRefund(config);
+  // Las devoluciones, con una configuración aparte: el paquete deja guardada ahí la clave de cada una y la
+  // repite en los pedidos que siguen. Con una sola para todo, los cobros que venían después de una devolución
+  // salían con la clave de esa devolución.
+  const refunds = new PaymentRefund(newConfig());
   return {
     /** Devuelve una parte (o todo) de un pago. La clave fija hace que repetirla no devuelva dos veces. */
     async refundPayment(paymentId, amount, idempotencyKey) {
