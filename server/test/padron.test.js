@@ -94,7 +94,7 @@ describe('padrón de ARCA: el domicilio fiscal se completa solo', () => {
     expect(apagado.sim.pedidos).toEqual([]);
   });
 
-  it('al confirmar el mail, el domicilio fiscal de la profesional se trae de ARCA', async () => {
+  it('al aprobar la cuenta, el domicilio fiscal de la profesional se trae de ARCA', async () => {
     const t = conArca();
     const info = (await request(t.app).get('/api/public/signup')).body;
     const a = agent(t.app);
@@ -116,6 +116,12 @@ describe('padrón de ARCA: el domicilio fiscal se completa solo', () => {
     const [mail] = t.mailer.to('paula@ejemplo.com');
     const token = new URL(mail.text.match(/https?:\S+/)[0]).searchParams.get('token');
     expect((await a.post('/api/auth/confirm').send({ token })).status).toBe(200);
+    // Tampoco al confirmarlo: una cuenta sin aprobar no puede ver el domicilio de nadie.
+    const paula = await User.findOne({ email: 'paula@ejemplo.com' });
+    expect(await t.services.invoicesService.fillAddressFromArca(paula)).toBe(false);
+    expect(t.sim.pedidos).toEqual([]);
+    const yanina = await loginAs(t.app, 'yanina');
+    await yanina.patch(`/api/users/${paula.id}/status`).send({ status: 'aprobado' });
     await vi.waitFor(async () =>
       expect((await User.findOne({ email: 'paula@ejemplo.com' })).address).toBe(DOMICILIO),
     );
@@ -132,13 +138,18 @@ describe('padrón de ARCA: el domicilio fiscal se completa solo', () => {
     expect(await fill()).toBe(false);
     expect(t.sim.cuantos('getPersona')).toBe(1);
 
+    // Con el nombre solo no alcanza: tiene que coincidir también el apellido.
+    await laura({ name: 'Paula Cualquiera' });
+    expect(await fill()).toBe(false);
+    expect(t.sim.cuantos('getPersona')).toBe(2);
+
     // A una consumidora final no le hace falta: ni se consulta.
     await laura({ name: 'Paula Herrera', ivaCondition: 'consumidor_final' });
     expect(await fill()).toBe(false);
     // Si ya tiene un domicilio cargado, no se pisa.
     await laura({ ivaCondition: 'monotributo', address: 'Calle 1, CABA' });
     expect(await fill()).toBe(false);
-    expect(t.sim.cuantos('getPersona')).toBe(1);
+    expect(t.sim.cuantos('getPersona')).toBe(2);
 
     await laura({ address: '' });
     expect(await fill()).toBe(true);

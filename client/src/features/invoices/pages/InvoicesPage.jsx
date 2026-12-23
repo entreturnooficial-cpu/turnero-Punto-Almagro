@@ -91,21 +91,32 @@ const STATUS = {
   revisar: ['Revisar', 'warn'],
 };
 
+/** Lo que contestó ARCA, en una línea: «10015: motivo | …» (el código 0 es un aviso nuestro). */
+const notesText = (notes) =>
+  (notes ?? []).map((n) => (n.codigo ? `${n.codigo}: ${n.mensaje}` : n.mensaje)).join(' | ');
+
 function InvoiceState({ row }) {
   // Sin factura de estas fechas: «Sin emitir» solo si queda algo por facturar (si no, ya dice «Todo facturado»).
   if (!row.invoice) return row.reservations?.length ? <span className="badge muted">Sin emitir</span> : null;
-  const [text, tone] = STATUS[row.invoice.status] ?? [row.invoice.status, 'muted'];
+  // Liberada después de revisarla con ARCA: el número no era suyo, así que está sin emitir.
+  const freed =
+    row.invoice.status === 'rechazada' &&
+    row.invoice.notes?.length > 0 &&
+    row.invoice.notes.every((n) => !n.codigo);
+  const [text, tone] = freed
+    ? STATUS.pendiente
+    : (STATUS[row.invoice.status] ?? [row.invoice.status, 'muted']);
   return (
     <span className="invoice-result">
       <span className={`badge ${tone}`}>{text}</span>
-      {row.invoice.number && (
+      {row.invoice.number && !freed && (
         <small className="muted">
           N.º {String(row.invoice.pointOfSale).padStart(5, '0')}-{String(row.invoice.number).padStart(8, '0')}
           {row.invoice.cae ? ` · CAE ${row.invoice.cae}` : ''}
         </small>
       )}
-      {row.invoice.notes && row.invoice.status !== 'emitida' && (
-        <small className="muted">{row.invoice.notes}</small>
+      {row.invoice.notes?.length > 0 && row.invoice.status !== 'emitida' && (
+        <small className="muted">{notesText(row.invoice.notes)}</small>
       )}
       {row.changed && (
         <small className="warn-text">El monto cambió después de facturar: revisalo con tu contador.</small>
@@ -209,7 +220,7 @@ function InvoiceConfirm({ row, from, to, mode, locked, busy, onOk, onClose }) {
 const NOTE_STATUS = {
   incierta: 'La nota de crédito quedó en duda: volvé a tocar el botón en unos minutos para confirmarla.',
   rechazada: 'ARCA rechazó la nota de crédito.',
-  revisar: 'La nota de crédito hay que revisarla a mano en ARCA, con tu contador.',
+  revisar: 'La nota de crédito quedó para revisar: resolvela en «Para revisar con ARCA».',
 };
 
 /** Facturas con turnos que después se cancelaron, de cualquier fecha: siguen vigentes hasta anularlas. */
@@ -295,6 +306,125 @@ function CreditNoteConfirm({ due, mode, busy, onOk, onClose }) {
   );
 }
 
+/** Facturas o notas de crédito cuyo número ARCA tiene con otros datos: sus turnos quedan trabados hasta resolverlas. */
+function ReviewsDue({ list, mode, onReview }) {
+  if (!list?.length) return null;
+  return (
+    <section className="panel stack credit-notes" aria-labelledby="reviews-title">
+      <h2 id="reviews-title">Para revisar con ARCA</h2>
+      <p className="small muted">
+        No se pudo confirmar si estos comprobantes salieron. Mientras tanto, sus turnos no se pueden facturar.
+      </p>
+      <ul>
+        {list.map((item) => (
+          <li key={item.id}>
+            <div>
+              <strong>{item.tenant.name}</strong> · {item.kind === 'nota' ? 'nota de crédito' : 'factura'} N.º{' '}
+              <span className="nowrap">{numberLabel(item.pointOfSale, item.number)}</span>{' '}
+              {ofRange(item.from, item.to)}, por {money(item.amount)}
+            </div>
+            <button
+              type="button"
+              className="btn btn-primary"
+              disabled={mode === 'apagado'}
+              onClick={() => onReview(item.id)}
+            >
+              Revisar con ARCA
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/**
+ * El cartel de «Revisar con ARCA»: lo que se mandó al lado de lo que tiene ARCA, y lo único que corresponde hacer.
+ * Lo decide el servidor, para no facturar dos veces ni perder una factura.
+ */
+function ReviewDialog({ item, busy, onResolve, onClose }) {
+  const q = useQuery({
+    queryKey: ['invoice-review', item?.id],
+    queryFn: () => invoicesApi.review(item.id),
+    enabled: Boolean(item),
+    gcTime: 0,
+    staleTime: 0,
+  });
+  const r = q.data;
+  const ready = r?.status === 'ok' && !q.isFetching;
+  const link = r?.action === 'vincular';
+  const date = (iso) => (iso ? iso.split('-').reverse().join('/') : 'sin fecha');
+  const what = item?.kind === 'nota' ? 'nota de crédito' : 'factura';
+  return (
+    <ConfirmDialog
+      open={Boolean(item)}
+      title="Revisar con ARCA"
+      okLabel={!ready ? 'Consultando…' : link ? 'Sí, vincularla' : 'Sí, liberarla'}
+      busy={busy}
+      okDisabled={!ready}
+      onOk={() => onResolve(r.action)}
+      onClose={onClose}
+    >
+      {item && q.isFetching && <PageLoader />}
+      {item && !q.isFetching && (q.error || r?.status === 'error') && (
+        <p className="warn-text">No se pudo consultar a ARCA: {q.error?.message ?? r.motivo}</p>
+      )}
+      {item && ready && (
+        <div className="invoice-confirm">
+          <p>Con el número {numberLabel(r.pointOfSale, r.number)}:</p>
+          <ul>
+            <li>
+              <strong>Lo que mandaste:</strong> CUIT {r.ours.docNro}, {money(r.ours.total)}, del{' '}
+              {date(r.ours.fecha)}
+            </li>
+            <li>
+              <strong>Lo que tiene ARCA:</strong>{' '}
+              {r.arca
+                ? `CUIT ${r.arca.docNro}, ${money(r.arca.total)}, del ${date(r.arca.fecha)}`
+                : 'ningún comprobante con ese número'}
+            </li>
+          </ul>
+          <p>
+            {link
+              ? `Es la misma ${what}: sí salió. Al vincularla queda como emitida, con los datos de ARCA.`
+              : `No es esta ${what}: la tuya no salió con ese número. Al liberarla vas a poder hacerla de nuevo.`}
+          </p>
+        </div>
+      )}
+    </ConfirmDialog>
+  );
+}
+
+/** Lo que quedó de reservas canceladas: no entra en las facturas, así que se muestra aparte. */
+function KeptMoney({ list }) {
+  if (!list?.length) return null;
+  const total = list.reduce((sum, r) => sum + r.amount, 0);
+  const date = (iso) => iso.split('-').reverse().join('/');
+  return (
+    <div className="credit-notes">
+      <h2>Plata que quedó por cancelaciones</h2>
+      <p className="small muted">
+        {money(total)} de reservas canceladas entre estas fechas. No está en ninguna factura: preguntale a tu
+        contador si se factura y con qué concepto.
+      </p>
+      <details>
+        <summary>{list.length === 1 ? '1 reserva' : `${list.length} reservas`}</summary>
+        <ul>
+          {list.map((r) => (
+            <li key={r.id}>
+              <div>
+                <strong>{r.tenant.name}</strong> · {r.space}, turno del {date(r.date)}
+                <div className="small muted">Se canceló el {date(r.cancelledOn)}</div>
+              </div>
+              <span>{money(r.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      </details>
+    </div>
+  );
+}
+
 function creditNoteMessage(r) {
   if (r.status === 'emitida') return 'Listo: la factura quedó anulada con la nota de crédito.';
   if (r.status === 'incierta')
@@ -318,6 +448,7 @@ export function InvoicesPage() {
   // A quién se le está por facturar (el cartel de confirmación muestra su fila con los datos al día).
   const [confirmingId, setConfirmingId] = useState(null);
   const [voidingId, setVoidingId] = useState(null);
+  const [reviewingId, setReviewingId] = useState(null);
   const refresh = useRefreshAll();
   const q = useQuery({
     queryKey: ['invoices', from, to],
@@ -350,6 +481,24 @@ export function InvoicesPage() {
       refresh();
     },
   });
+  const resolve = useMutation({
+    mutationFn: ({ id, action }) => invoicesApi.resolveReview(id, action),
+    onSuccess: (r) =>
+      toast(
+        r.status !== 'ok'
+          ? `No se pudo resolver: ${r.motivo}`
+          : r.action === 'vincular'
+            ? 'Listo: quedó emitida, con los datos de ARCA.'
+            : 'Listo: quedó liberada. Ya la podés hacer de nuevo.',
+        { kind: r.status === 'ok' ? 'ok' : 'error' },
+      ),
+    onError: (err) => toast(err.message, { kind: 'error' }),
+    onSettled: () => {
+      setReviewingId(null);
+      // Con el cartel ya cerrado, para no volver a preguntarle a ARCA por lo que se acaba de resolver.
+      setTimeout(refresh);
+    },
+  });
   const test = useMutation({
     mutationFn: invoicesApi.test,
     onSuccess: (r) =>
@@ -368,6 +517,7 @@ export function InvoicesPage() {
   const mode = data?.mode;
   const [modeText, modeTone] = mode ? (MODE[mode] ?? MODE.apagado) : [];
   const rows = data?.rows ?? [];
+  const reviewing = data?.reviews?.find((item) => item.id === reviewingId) ?? null;
   const voiding = data?.creditNotesDue?.find((due) => due.id === voidingId) ?? null;
   const total = rows.reduce((s, r) => s + (r.allAmount ?? r.amount), 0);
   // Si al volver a cargar la fila ya no tiene nada para facturar, el cartel se cierra solo.
@@ -419,6 +569,7 @@ export function InvoicesPage() {
         </div>
       </section>
 
+      <ReviewsDue list={data?.reviews} mode={mode} onReview={setReviewingId} />
       <CreditNotesDue
         list={data?.creditNotesDue}
         mode={mode}
@@ -615,6 +766,7 @@ export function InvoicesPage() {
               .
             </p>
           ))}
+        <KeptMoney list={data?.kept} />
         {data?.voided?.length > 0 && (
           <div className="credit-notes">
             <h2>Facturas anuladas</h2>
@@ -661,6 +813,12 @@ export function InvoicesPage() {
         busy={run.isPending}
         onOk={confirmRun}
         onClose={() => setConfirmingId(null)}
+      />
+      <ReviewDialog
+        item={reviewing}
+        busy={resolve.isPending}
+        onResolve={(action) => resolve.mutate({ id: reviewing.id, action })}
+        onClose={() => setReviewingId(null)}
       />
       <CreditNoteConfirm
         due={voiding}

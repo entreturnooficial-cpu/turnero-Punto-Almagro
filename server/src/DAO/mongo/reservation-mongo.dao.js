@@ -42,6 +42,20 @@ class ReservationMongoDao {
     });
   }
 
+  /** Lo que retuvo desde ese momento y no pagó: vencidas, con el plazo pasado, o que soltó ella. */
+  findUnpaidHoldsSince(tenantId, since, instant) {
+    return Reservation.find({
+      tenant: tenantId,
+      heldFrom: { $gt: since },
+      paid: 0,
+      $or: [
+        { status: 'vencida' },
+        { status: 'pendiente_pago', holdUntil: { $lte: instant } },
+        { status: 'cancelada', 'cancel.by': 'tenant' },
+      ],
+    }).select('status heldFrom groupId cancel.at');
+  }
+
   existsForBox(boxId) {
     return Reservation.exists({ box: boxId });
   }
@@ -104,6 +118,18 @@ class ReservationMongoDao {
 
   findPendingRefunds() {
     return Reservation.find({ status: 'cancelada', 'cancel.refund': { $gt: 0 }, 'cancel.refunded': false })
+      .populate(BOX)
+      .populate(TENANT_SHORT)
+      .sort({ 'cancel.at': 1 });
+  }
+
+  /** Canceladas en ese lapso de las que el consultorio se quedó con algo (la seña o una parte). */
+  findKept(since, until) {
+    return Reservation.find({
+      status: 'cancelada',
+      'cancel.at': { $gte: since, $lt: until },
+      $expr: { $gt: ['$paid', { $ifNull: ['$cancel.refund', 0] }] },
+    })
       .populate(BOX)
       .populate(TENANT_SHORT)
       .sort({ 'cancel.at': 1 });

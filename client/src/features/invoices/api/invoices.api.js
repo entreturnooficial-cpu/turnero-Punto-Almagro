@@ -6,6 +6,8 @@ export const invoicesApi = {
   overview: (from, to) => api.get('/invoices', { query: { from, to } }),
   run: (body) => api.post('/invoices/run', body),
   creditNote: (id) => api.post(`/invoices/${id}/credit-note`),
+  review: (id) => api.get(`/invoices/${id}/review`),
+  resolveReview: (id, action) => api.post(`/invoices/${id}/review`, { action }),
   test: () => api.post('/invoices/test'),
 };
 

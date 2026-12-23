@@ -144,6 +144,27 @@ class InvoiceMongoDao {
       { returnDocument: 'after' },
     );
   }
+  /** Facturas, o notas de crédito, que ARCA no confirmó como nuestras: las resuelve la administradora. */
+  findToReview(env) {
+    return Invoice.find({
+      env,
+      $or: [{ status: 'revisar' }, { status: 'emitida', 'creditNote.status': 'revisar' }],
+    })
+      .sort({ number: 1 })
+      .populate('tenant', TENANT);
+  }
+  setReview(id, review) {
+    return Invoice.updateOne({ _id: id }, { $set: { review } });
+  }
+  /** De esas reservas, las que ya están en una factura vigente (o en duda). */
+  async takenAmong(ids, env) {
+    const list = await Invoice.distinct('reservations', {
+      env,
+      status: { $in: ['emitida', 'incierta', 'revisar'] },
+      reservations: { $in: ids },
+    });
+    return new Set(list.map(String));
+  }
   setCreditNoteStatus(id, status, notes) {
     return Invoice.updateOne(
       { _id: id },
@@ -154,7 +175,7 @@ class InvoiceMongoDao {
    * Salió la nota: la factura queda anulada, en un solo paso. Se le cambia la clave (period) para que esas
    * mismas fechas se puedan volver a facturar: hay una sola factura por profesional y clave.
    */
-  voidWithCreditNote(id, { period, from, to, number, cae, caeDue, notes }) {
+  voidWithCreditNote(id, { period, from, to, number, cae, caeDue, notes, comprobante }) {
     return Invoice.findByIdAndUpdate(
       id,
       {
@@ -168,6 +189,7 @@ class InvoiceMongoDao {
           'creditNote.cae': cae,
           'creditNote.caeDue': caeDue,
           'creditNote.notes': notes,
+          ...(comprobante && { 'creditNote.comprobante': comprobante }),
         },
       },
       { returnDocument: 'after' },

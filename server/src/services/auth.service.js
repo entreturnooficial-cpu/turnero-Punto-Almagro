@@ -15,7 +15,7 @@ const DUMMY_HASH = bcrypt.hashSync('relleno-para-igualar-tiempos', BCRYPT_ROUNDS
 export const hashPassword = (plain) => bcrypt.hash(plain, BCRYPT_ROUNDS);
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
-export function createAuthService({ env, notifier, settingsService, hooks = {} }) {
+export function createAuthService({ env, notifier, settingsService }) {
   /**
    * Pedir acceso: crea la cuenta (pendiente de aprobación) pero no entra hasta confirmar el mail.
    * Si el mail ya tiene cuenta responde lo mismo y no manda nada: así nadie averigua quién tiene cuenta.
@@ -66,8 +66,6 @@ export function createAuthService({ env, notifier, settingsService, hooks = {} }
     const updated = await userDao.markEmailVerified(user._id);
     await notifier.notify(updated, ...T.registroRecibido(updated));
     await notifier.notifyAdmins(...T.nuevaSolicitud(updated));
-    // El domicilio fiscal se busca en ARCA por detrás: la confirmación no espera (si falla, lo carga la dueña).
-    void hooks.emailConfirmed?.(updated);
     return updated;
   }
 

@@ -75,16 +75,16 @@ export function createServices({
     clock,
   });
   const invoicesService = createInvoicesService({ env, logger, notifier, clock, settingsService, arca });
-  // Cuando una profesional confirma el mail, su domicilio fiscal se trae de ARCA (sin hacerla esperar).
-  hooks.emailConfirmed = (user) => invoicesService.fillAddressFromArca(user);
+  // Cuando la administradora aprueba una cuenta, su domicilio fiscal se trae de ARCA (sin hacerla esperar).
+  hooks.tenantApproved = (user) => invoicesService.fillAddressFromArca(user);
 
   return {
     clock,
     hooks,
     mailer,
     notifier,
-    authService: createAuthService({ env, notifier, settingsService, hooks }),
-    usersService: createUsersService({ notifier, clock }),
+    authService: createAuthService({ env, notifier, settingsService }),
+    usersService: createUsersService({ notifier, clock, hooks }),
     settingsService,
     boxesService: createBoxesService(),
     availabilityService,

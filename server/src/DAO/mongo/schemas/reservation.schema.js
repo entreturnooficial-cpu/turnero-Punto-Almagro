@@ -49,6 +49,7 @@ export const reservationSchema = new mongoose.Schema(
       },
     ],
     status: { type: String, enum: RESERVATION_STATUS, required: true, index: true },
+    heldFrom: Date, // cuándo se retuvo para pagarla (queda aunque venza o se cancele)
     holdUntil: Date,
     groupId: { type: String, index: true }, // reservas fijas semanales hechas juntas
     byAdmin: { type: Boolean, default: false },
