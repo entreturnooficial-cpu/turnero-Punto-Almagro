@@ -20,12 +20,12 @@ import { arcaFetch } from '../adapters/arca-fetch.js';
 import { invoiceDao } from '../DAO/mongo/invoice-mongo.dao.js';
 import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
 import { userDao } from '../DAO/mongo/user-mongo.dao.js';
-import { AppError, badRequest, notFound } from '../handlers/errors/custom-error.js';
+import { AppError, badRequest, conflict, notFound } from '../handlers/errors/custom-error.js';
 import { localNow } from '../utils/time.util.js';
 import { monthRange, rangeKey, rangeLabel, rangeOf } from '../utils/invoice-range.util.js';
 import { isValidCuit, normalizeCuit } from '../utils/cuit.util.js';
 import * as T from '../utils/mail-templates.util.js';
-import { renderInvoicesPdf } from '../utils/invoice-pdf.util.js';
+import { creditNoteAsInvoice, renderInvoicesPdf } from '../utils/invoice-pdf.util.js';
 import mongoose from 'mongoose';
 
 const LOCK_SECONDS = 300;
@@ -81,10 +81,12 @@ export function normalizePem(value) {
  * Facturación con ARCA (ex AFIP): "Facturar todo el mes" emite una Factura C por profesional con
  * todas sus reservas confirmadas del mes, y "Probar la conexión con ARCA". Portado del sistema de
  * Entreturno (supabase/functions/_compartido/facturar.ts) a esta base:
- *  - solo meses terminados; a quien le falta la CUIT o la condición frente al IVA no se le factura;
+ *  - solo días terminados (hasta ayer): un turno de hoy todavía se puede cancelar;
+ *  - a quien le falta la CUIT o la condición frente al IVA no se le factura;
  *  - el número se anota antes de mandarlo y una factura "incierta" se concilia en la corrida siguiente;
  *  - si alguna sigue en duda, no se emite ninguna otra en esa corrida;
  *  - un candado por numeración y el ticket de acceso se pide de a uno y se reusa.
+ *  - si se cancela un turno ya facturado, la factura se anula entera con una nota de crédito (creditNote).
  * El modo (ARCA_MODE) se cambia solo desde las variables del servidor: apagado, prueba o real.
  *
  * deps.arca (tests): { fetchFn, firmar(ambiente, tra) }.
@@ -250,7 +252,10 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
       new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
     if (!valid(from) || !valid(to)) throw badRequest('Elegí fechas válidas.');
     if (from > to) throw badRequest('"Desde" tiene que ser anterior o igual a "hasta".');
-    if (to > localNow(clock()).date) throw badRequest('La fecha "hasta" no puede ser posterior a hoy.');
+    if (to >= localNow(clock()).date)
+      throw badRequest(
+        'La fecha "hasta" tiene que ser anterior a hoy: cada día se factura cuando ya terminó.',
+      );
     if ((Date.parse(to) - Date.parse(from)) / 86400000 + 1 > 366)
       throw badRequest('Elegí como mucho un año.');
   }
@@ -273,6 +278,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
           allReservations.map((r) => r._id),
         )
       : [];
+    const withCancelled = ambiente ? await invoiceDao.findWithCancelled(ambiente) : [];
     // Turnos que ya están en una factura (emitida, en duda o para revisar): no se vuelven a facturar.
     // Se guarda en qué estado está esa factura para mostrarlo al lado de cada turno.
     const takenBy = new Map();
@@ -382,7 +388,32 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
       to,
       rows,
       emitterMissing,
-      hasIssued: invoices.some((invoice) => invoice.status === 'emitida'),
+      hasIssued: invoices.some((invoice) => ['emitida', 'anulada'].includes(invoice.status)),
+      // Facturas con turnos que después se cancelaron, sean de las fechas que sean: falta la nota de crédito.
+      creditNotesDue: withCancelled.map(({ invoice, cancelled }) => ({
+        id: String(invoice._id),
+        tenant: { id: String(invoice.tenant?._id ?? ''), name: invoice.receptorName || invoice.tenant?.name },
+        ...rangeOf(invoice),
+        pointOfSale: invoice.pointOfSale,
+        number: invoice.number,
+        amount: invoice.amount,
+        count: invoice.reservations.length,
+        cancelled: cancelled.length,
+        cancelledAmount: cancelled.reduce((sum, r) => sum + r.total, 0),
+        status: invoice.creditNote?.status ?? null,
+        notes: notesText(invoice.creditNote?.notes ?? []) || null,
+      })),
+      voided: invoices
+        .filter((i) => i.status === 'anulada')
+        .map((i) => ({
+          id: String(i._id),
+          tenant: { id: String(i.tenant?._id ?? ''), name: i.tenant?.name },
+          ...rangeOf(i),
+          pointOfSale: i.pointOfSale,
+          number: i.number,
+          amount: i.amount,
+          creditNoteNumber: i.creditNote?.number,
+        })),
     };
   }
 
@@ -648,6 +679,144 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     return summary;
   }
 
+  /** Emite (o termina de confirmar) la nota de crédito de una factura. Se llama con el candado tomado. */
+  async function issueCreditNote(invoice, { ticket, by }) {
+    const cuit = invoice.emitterCuit;
+    const pv = invoice.pointOfSale;
+    let doc = invoice;
+    if (invoice.creditNote?.status !== 'incierta') {
+      const today = localNow(clock()).date;
+      const c = invoice.comprobante;
+      doc = await invoiceDao.prepareCreditNote(invoice._id, {
+        by,
+        comprobante: {
+          tipo: TIPO.notaCredito.C,
+          docTipo: c.docTipo,
+          docNro: c.docNro,
+          condicionIva: c.condicionIva,
+          total: c.total,
+          fecha: today,
+          servicioDesde: c.servicioDesde,
+          servicioHasta: c.servicioHasta,
+          vencePago: today,
+          asociado: { tipo: c.tipo, puntoVenta: pv, numero: invoice.number, cuit, fecha: c.fecha },
+        },
+      });
+      if (!doc) throw new ErrorArca('factura_cambio', 'La factura cambió mientras tanto: recargá la página');
+    }
+    const note = doc.creditNote;
+    let r;
+    try {
+      r = await emitirComprobante({
+        ambiente: doc.env,
+        cred: { token: ticket.token, sign: ticket.sign, cuit },
+        comprobante: { ...note.comprobante, puntoVenta: pv, concepto: CONCEPTO.servicios },
+        antesDeEnviar: async (number) => {
+          if (!(await invoiceDao.reserveCreditNoteNumber(doc._id, { number, at: clock() })))
+            throw new ErrorArca('factura_cambio', 'La factura cambió mientras tanto: recargá la página');
+        },
+        pendiente:
+          note.status === 'incierta' && note.number ? { numero: note.number, desde: note.numberAt } : null,
+        fetchFn,
+        ahora: clock(),
+      });
+    } catch (e) {
+      if (e instanceof ErrorArca && e.codigo === 'incierto') return { status: 'incierta', number: e.numero };
+      if (e instanceof ErrorArca && e.codigo === 'pendiente_no_coincide') {
+        await invoiceDao.setCreditNoteStatus(doc._id, 'revisar', [{ codigo: 0, mensaje: e.message }]);
+        return { status: 'revisar', motivo: e.message };
+      }
+      throw e;
+    }
+    const notes = [...r.errores, ...r.observaciones];
+    if (r.resultado !== 'A') {
+      await invoiceDao.setCreditNoteStatus(doc._id, 'rechazada', notes);
+      return { status: 'rechazada', motivo: notesText(notes) || 'ARCA la rechazó sin decir por qué' };
+    }
+    const range = rangeOf(doc);
+    await invoiceDao.voidWithCreditNote(doc._id, {
+      period: `${doc.period}#nc-${r.numero}`,
+      ...range,
+      number: r.numero,
+      cae: r.cae,
+      caeDue: r.caeVence,
+      notes,
+    });
+    if (doc.env === 'real' && doc.tenant)
+      await notifier.notify(
+        doc.tenant,
+        ...T.notaDeCreditoEmitida(doc.tenant, {
+          periodLabel: rangeLabel(range.from, range.to),
+          pointOfSale: pv,
+          number: r.numero,
+          invoiceNumber: doc.number,
+          amount: doc.amount,
+          cae: r.cae,
+          caeDue: r.caeVence,
+        }),
+      );
+    return { status: 'emitida', id: String(doc._id), number: r.numero, cae: r.cae };
+  }
+
+  /**
+   * Anula una factura con turnos cancelados: nota de crédito C por el total. Los turnos que no se cancelaron
+   * quedan libres para facturarlos de nuevo. Las notas tienen su propia numeración (y su candado); si hay otra
+   * en duda en esa numeración, primero se confirma esa.
+   */
+  async function creditNote(id, by) {
+    if (mode === 'apagado')
+      throw new AppError(
+        409,
+        'ARCA_APAGADO',
+        'La facturación con ARCA todavía no está prendida en el servidor.',
+      );
+    const invoice = mongoose.isValidObjectId(id) ? await invoiceDao.findById(id) : null;
+    if (!invoice || invoice.env !== mode) throw notFound('No encontramos esa factura.');
+    const assertCanVoid = (i) => {
+      if (i?.status === 'anulada') throw conflict('Esa factura ya está anulada con una nota de crédito.');
+      if (i?.status !== 'emitida') throw conflict('Solo se anula una factura emitida.');
+      if (i.creditNote?.status === 'revisar')
+        throw conflict('La nota de crédito de esa factura hay que revisarla a mano en ARCA.');
+    };
+    assertCanVoid(invoice);
+    if (!(await invoiceDao.findWithCancelled(mode)).some((x) => x.invoice.id === invoice.id))
+      throw conflict('Esa factura no tiene turnos cancelados: no hace falta una nota de crédito.');
+
+    const owner = crypto.randomUUID();
+    const key = `arca:${mode}:${invoice.emitterCuit}:${invoice.pointOfSale}:${TIPO.notaCredito.C}`;
+    const take = async () => {
+      if (!(await invoiceDao.lock(key, owner, LOCK_SECONDS, clock())))
+        throw new ErrorArca('ocupado', 'Ya se está haciendo una nota de crédito: probá en un par de minutos');
+    };
+    try {
+      await take();
+      const ticket = await ticketFor(mode, owner);
+      const uncertain = await invoiceDao.findUncertainCreditNotes(
+        mode,
+        invoice.emitterCuit,
+        invoice.pointOfSale,
+      );
+      for (const other of uncertain.filter((x) => x.id !== invoice.id)) {
+        await take();
+        if ((await issueCreditNote(other, { ticket, by })).status === 'incierta')
+          throw new ErrorArca(
+            'otra_en_duda',
+            `Primero hay que confirmar la nota de crédito de ${other.tenant?.name ?? 'otra profesional'}, que quedó en duda: probá en unos minutos`,
+          );
+      }
+      await take();
+      const fresh = await invoiceDao.findById(invoice._id); // con el candado: pudo cambiar mientras se esperaba
+      assertCanVoid(fresh);
+      return await issueCreditNote(fresh, { ticket, by });
+    } catch (e) {
+      if (e instanceof AppError) throw e;
+      logger.error({ code: e?.codigo, msg: messageOf(e) }, 'Falló la nota de crédito con ARCA');
+      return { status: 'error', codigo: e instanceof ErrorArca ? e.codigo : 'falla', motivo: messageOf(e) };
+    } finally {
+      await invoiceDao.unlock(key, owner).catch(() => {});
+    }
+  }
+
   /** "Probar la conexión con ARCA": servidores, ticket, puntos de venta y último número. No emite nada. */
   async function testConnection() {
     if (mode === 'apagado') return { mode };
@@ -678,6 +847,19 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     return { buffer: await renderInvoicesPdf([{ invoice, tenant: invoice.tenant, billing }]), name };
   }
 
+  async function pdfForCreditNote(id) {
+    const invoice = mongoose.isValidObjectId(id) ? await invoiceDao.findIssuedById(id) : null;
+    if (invoice?.status !== 'anulada') throw notFound('Esa factura no tiene una nota de crédito emitida.');
+    const billing = (await settingsService.get()).billing ?? {};
+    const { from, to } = rangeOf(invoice);
+    return {
+      buffer: await renderInvoicesPdf([
+        { invoice: creditNoteAsInvoice(invoice), tenant: invoice.tenant, billing },
+      ]),
+      name: `Nota de crédito - ${invoice.tenant?.name ?? 'Profesional'} - ${rangeLabel(from, to, true)}.pdf`,
+    };
+  }
+
   async function pdfForPeriod(from, to) {
     if (!to && /^\d{4}-\d{2}$/.test(from ?? '')) ({ from, to } = monthRange(from));
     assertRange(from, to);
@@ -692,12 +874,19 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
               mode,
               reservations.map((r) => r._id),
             )
-          ).filter((i) => i.status === 'emitida');
+          ).filter((i) => ['emitida', 'anulada'].includes(i.status));
     if (!invoices.length) throw notFound('No hay facturas emitidas para esas fechas.');
     const billing = (await settingsService.get()).billing ?? {};
     return {
       buffer: await renderInvoicesPdf(
-        invoices.map((invoice) => ({ invoice, tenant: invoice.tenant, billing })),
+        // Una anulada va con su nota de crédito atrás.
+        invoices.flatMap((invoice) =>
+          [invoice, ...(invoice.status === 'anulada' ? [creditNoteAsInvoice(invoice)] : [])].map((i) => ({
+            invoice: i,
+            tenant: invoice.tenant,
+            billing,
+          })),
+        ),
       ),
       name: `Facturas ${rangeLabel(from, to, true)}.pdf`,
     };
@@ -707,8 +896,10 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     overview,
     runMonth,
     runRange,
+    creditNote,
     testConnection,
     pdfForId,
+    pdfForCreditNote,
     pdfForPeriod,
     representativeCuit,
     padron,
