@@ -443,6 +443,62 @@ describe('cambiar un turno de día', () => {
     expect(res.body.reservation).toMatchObject({ date: '2026-12-04', paid: 40000, total: 40000 });
   });
 
+  describe('al pasarlo la administradora a un box de otro precio', () => {
+    const to = (boxId, extra = {}) => ({ boxId, date: '2026-12-04', start: H(8), end: H(12), ...extra });
+    const move = (who, body) => who.post(`/api/bookings/${r.id}/reschedule`).send(body);
+    const lastMail = () => t.ctx.mailer.to('laura@demo.com').at(-1).text;
+
+    it('ve cuánto sale en cada box; la profesional no', async () => {
+      await t.yanina.patch(`/api/boxes/${t.b3}`).send({ pricePerHour: 15000 });
+      const res = await t.yanina.get(`/api/bookings/${r.id}/box-prices`);
+      expect(res.body.prices).toEqual({ [t.b1]: 40000, [t.b2]: 40000, [t.b3]: 60000 });
+      expect((await t.laura.get(`/api/bookings/${r.id}/box-prices`)).status).toBe(403);
+    });
+
+    it('si no elige el precio nuevo, queda el que tenía', async () => {
+      await t.yanina.patch(`/api/boxes/${t.b3}`).send({ pricePerHour: 15000 });
+      const res = await move(t.yanina, to(t.b3));
+      expect(res.body.reservation).toMatchObject({ total: 40000, paid: 40000, balance: 0 });
+      expect(res.body.reservation.reschedules[0].price).toBeUndefined();
+      expect(lastMail()).not.toMatch(/precio del turno/);
+    });
+
+    it('si elige el del box nuevo, queda la diferencia como saldo y se le avisa', async () => {
+      await t.yanina.patch(`/api/boxes/${t.b3}`).send({ pricePerHour: 15000 });
+      const res = await move(t.yanina, to(t.b3, { newTotal: 60000 }));
+      expect(res.status).toBe(200);
+      expect(res.body.reservation).toMatchObject({
+        total: 60000,
+        pricePerHour: 15000,
+        paid: 40000,
+        balance: 20000,
+      });
+      expect(res.body.reservation.reschedules[0]).toMatchObject({
+        from: { box: t.b2 },
+        price: { from: 40000, to: 60000 },
+      });
+      expect(lastMail()).toMatch(/pasó de \$40\.000 a \$60\.000: quedan \$20\.000 por pagar/);
+      // Cancela con menos de 7 días sin pagar la diferencia: el 50 % es de lo que pagó.
+      t.ctx.setNow(new Date('2026-12-01T13:00:00Z'));
+      expect((await t.laura.get(`/api/bookings/${r.id}/refund-preview`)).body.amount).toBe(20000);
+    });
+
+    it('rechaza un precio que ya no es, uno menor que lo pagado y el que mande la profesional', async () => {
+      await t.yanina.patch(`/api/boxes/${t.b3}`).send({ pricePerHour: 15000 });
+      const old = await move(t.yanina, to(t.b3, { newTotal: 50000 }));
+      expect(old.status).toBe(409);
+      expect(old.body.error.message).toMatch(/cambió mientras elegías/);
+      await t.yanina.patch(`/api/boxes/${t.b3}`).send({ pricePerHour: 5000 });
+      const less = await move(t.yanina, to(t.b3, { newTotal: 20000 }));
+      expect(less.status).toBe(400);
+      expect(less.body.error.message).toMatch(/Ya hay \$40\.000 pagados/);
+      expect((await move(t.yanina, to(t.b2, { newTotal: 40000 }))).status).toBe(400);
+      expect((await move(t.laura, to(t.b2, { newTotal: 1 }))).status).toBe(403);
+      const same = (await t.laura.get(`/api/bookings/${r.id}`)).body.reservation;
+      expect(same).toMatchObject({ date: '2026-12-03', total: 40000, paid: 40000 });
+    });
+  });
+
   it('para la devolución cuenta la fecha más temprana que tuvo por cambios de ella', async () => {
     // Faltan 8 días: devolución total. Lo pasa a 3 semanas después y cancela: sigue contando desde el 3/12.
     await t.laura

@@ -12,6 +12,7 @@ export const adminReservationsApi = {
   list: (filters) => api.get('/bookings', { query: filters }).then((r) => r.reservations),
   registerBalance: (id, method) => api.post(`/bookings/${id}/balance`, { method }),
   markRefunded: (id) => api.post(`/bookings/${id}/refunded`),
+  boxPrices: (id) => api.get(`/bookings/${id}/box-prices`).then((r) => r.prices),
   reschedule: (id, to) => api.post(`/bookings/${id}/reschedule`, to).then((r) => r.reservation),
   termsText: (version) => api.get(`/settings/terms/${version}`),
   refunds: () => api.get('/refunds').then((r) => r.refunds),

@@ -39,7 +39,14 @@ export const adminBookBody = z
   .refine((b) => b.end > b.start, endAfterStart);
 
 export const rescheduleBody = z
-  .object({ boxId: objectId, date: isoDate, start: minute, end: minute })
+  .object({
+    boxId: objectId,
+    date: isoDate,
+    start: minute,
+    end: minute,
+    // Solo la administradora, al pasarlo a otro box: el precio nuevo que vio y eligió. Sin esto, queda el que tenía.
+    newTotal: z.number().min(0).optional(),
+  })
   .strict()
   .refine((b) => b.end > b.start, endAfterStart);
 

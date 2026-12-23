@@ -1,29 +1,39 @@
 import { useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Modal } from '../../../shared/ui/Modal.jsx';
+import { Seg } from '../../../shared/ui/Seg.jsx';
 import { ErrorState, FormError, Spinner } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { useRefreshAll } from '../../../shared/hooks/useRefreshAll.js';
-import { addDays, fmtDate, range, today } from '../../../shared/utils/format.js';
+import { addDays, fmtDate, money, range, today } from '../../../shared/utils/format.js';
 import { agendaApi } from '../../agenda/api/agenda.api.js';
 import { adminReservationsApi } from '../api/reservations.api.js';
 import { reservationText } from '../utils/reservations.js';
 
 const DAYS_AHEAD = 41; // lo que la API entrega de una vez
 
+const owedText = (owed) => (owed > 0 ? `Le quedan ${money(owed)} por pagar.` : 'No le queda nada por pagar.');
+
 /**
  * Cambiar un turno de día: muestra los horarios libres de la misma duración en su mismo box (la administradora
- * ve todos) y lo mueve. Lo pagado sigue valiendo. Las reglas (cuántas veces, hasta cuántos días antes, el box)
- * las aplica la API.
+ * ve todos) y lo mueve. Lo pagado sigue valiendo. Si ella lo pasa a un box que sale distinto, elige si el
+ * turno queda en el precio que tenía o pasa al del box nuevo. Las reglas (cuántas veces, hasta cuántos días
+ * antes, el box) las aplica la API.
  */
 export function RescheduleDialog({ reservation: r, onClose, isAdmin = false }) {
   const toast = useToast();
   const refresh = useRefreshAll();
   const [pick, setPick] = useState(null);
+  const [charge, setCharge] = useState(null); // 'igual' | 'nuevo', si el box elegido sale distinto
   const from = addDays(today(), 1);
   const agenda = useQuery({
     queryKey: ['reschedule-options', r.id, from],
     queryFn: () => agendaApi.range(from, addDays(from, DAYS_AHEAD)),
+  });
+  const prices = useQuery({
+    queryKey: ['box-prices', r.id],
+    queryFn: () => adminReservationsApi.boxPrices(r.id),
+    enabled: isAdmin,
   });
   const move = useMutation({
     mutationFn: (to) => adminReservationsApi.reschedule(r.id, to),
@@ -31,6 +41,12 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false }) {
       refresh();
       toast('Listo: el turno cambió de día. Te mandamos el detalle por mail.');
       onClose();
+    },
+    // Si no se pudo porque cambió el precio del box, se vuelve a buscar y se elige de nuevo.
+    onError: () => {
+      if (!isAdmin) return;
+      setCharge(null);
+      prices.refetch();
     },
   });
 
@@ -49,6 +65,12 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false }) {
     }
   }
   const byDate = options.reduce((m, o) => m.set(o.date, [...(m.get(o.date) ?? []), o]), new Map());
+  // Precio del box elegido, si no es el suyo y sale distinto. Si ya pagó más que eso, el turno queda como está.
+  const otherBox = isAdmin && pick && pick.box.id !== fromBox;
+  const price = otherBox ? prices.data?.[pick.box.id] : undefined;
+  const differs = price !== undefined && price !== r.total;
+  const canCharge = differs && price >= r.paid;
+  const ready = pick && (!otherBox || prices.data) && (!canCharge || charge);
   const key = (o) => `${o.date}-${o.box.id}-${o.start}`;
 
   return (
@@ -65,9 +87,15 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false }) {
           <button
             type="button"
             className="btn btn-primary"
-            disabled={!pick || move.isPending}
+            disabled={!ready || move.isPending}
             onClick={() =>
-              move.mutate({ boxId: pick.box.id, date: pick.date, start: pick.start, end: pick.end })
+              move.mutate({
+                boxId: pick.box.id,
+                date: pick.date,
+                start: pick.start,
+                end: pick.end,
+                ...(canCharge && charge === 'nuevo' && { newTotal: price }),
+              })
             }
           >
             {move.isPending && <span className="spinner" aria-hidden="true" />}
@@ -102,7 +130,10 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false }) {
                     type="radio"
                     name="move"
                     checked={pick ? key(pick) === key(o) : false}
-                    onChange={() => setPick(o)}
+                    onChange={() => {
+                      setPick(o);
+                      if (o.box.id !== pick?.box.id) setCharge(null);
+                    }}
                   />
                   {o.box.name} · {range(o.start, o.end)}
                 </label>
@@ -111,6 +142,36 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false }) {
           </div>
         ))}
       </div>
+      {otherBox && prices.isPending && <Spinner label="Buscando el precio…" />}
+      {otherBox && prices.error && <ErrorState error={prices.error} onRetry={prices.refetch} />}
+      {canCharge && (
+        <div className="move-price">
+          <p className="small">
+            En el {pick.box.name} este turno sale <strong>{money(price)}</strong> y hoy está en{' '}
+            <strong>{money(r.total)}</strong>.
+          </p>
+          <Seg
+            label="¿Qué precio le dejás?"
+            name="move-price"
+            value={charge}
+            onChange={setCharge}
+            options={[
+              ['igual', `El que tenía · ${money(r.total)}`],
+              ['nuevo', `El del ${pick.box.name} · ${money(price)}`],
+            ]}
+          />
+          {charge && (
+            <p className="small muted">{owedText((charge === 'nuevo' ? price : r.total) - r.paid)}</p>
+          )}
+        </div>
+      )}
+      {differs && !canCharge && (
+        <p className="small move-price">
+          En el {pick.box.name} este turno sale <strong>{money(price)}</strong>, pero ya hay {money(r.paid)}{' '}
+          pagados: queda en <strong>{money(r.total)}</strong>. Si le querés devolver la diferencia, arreglalo
+          aparte.
+        </p>
+      )}
       <FormError>{move.error?.message}</FormError>
     </Modal>
   );

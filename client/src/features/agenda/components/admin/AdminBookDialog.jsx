@@ -1,27 +1,11 @@
 import { useId, useState } from 'react';
 import { Modal } from '../../../../shared/ui/Modal.jsx';
+import { Seg } from '../../../../shared/ui/Seg.jsx';
 import { FormError, Spinner } from '../../../../shared/ui/feedback.jsx';
 import { fmtDate, money, range } from '../../../../shared/utils/format.js';
 import { priceForBox, quote } from '../../../settings/index.js';
 import { useTenants } from '../../../tenants/index.js';
 import { useAdminBook } from '../../hooks/useAdminAgenda.js';
-
-function Seg({ label, name, options, value, onChange }) {
-  const labelId = useId();
-  return (
-    <div className="field">
-      <span id={labelId}>{label}</span>
-      <div className="seg wide" role="radiogroup" aria-labelledby={labelId}>
-        {options.map(([v, text]) => (
-          <label key={v}>
-            <input type="radio" name={name} value={v} checked={value === v} onChange={() => onChange(v)} />
-            <span>{text}</span>
-          </label>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 /** Reservar un horario libre para un profesional (por ejemplo, alguien que pagó en efectivo). */
 export function AdminBookDialog({ slot, settings, onClose, onDone }) {
