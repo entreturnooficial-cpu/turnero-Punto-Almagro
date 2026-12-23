@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
 import { availabilityDao } from '../DAO/mongo/availability-mongo.dao.js';
 import { userDao } from '../DAO/mongo/user-mongo.dao.js';
-import { boxDao } from '../DAO/mongo/box-mongo.dao.js';
 import { catalogDao, legalDao } from '../DAO/mongo/catalog-mongo.dao.js';
 import { ReservationDto } from '../DTOs/reservation.dto.js';
 import { isSlotFree, priceForBox, quote } from '../utils/agenda.util.js';
@@ -338,18 +337,14 @@ export function createBookingsService({ settingsService, availabilityService, no
       }
       assertWithinHorizon(settings, [date]);
     }
-    const toBox = await availabilityService.activeBox(boxId);
-    // La profesional no se puede pasar a un box que sale más caro: lo que pagó es por el box que
-    // reservó. La administradora sí lo puede mover (lo decide ella).
+    // La profesional cambia el día o el horario, no el box: cada uno vale distinto según cómo está equipado.
+    // La administradora sí lo puede mover a otro (lo decide ella).
     if (!isAdmin && String(fromBox) !== String(boxId)) {
-      const base = (await priceFor(viewer, settings)).pricePerHour;
-      const oldBox = await boxDao.findById(fromBox);
-      if (priceForBox(toBox, base) > priceForBox(oldBox, base)) {
-        throw badRequest(
-          'Ese box sale más caro que el que reservaste. Elegí otro, o pedile el cambio a la administración.',
-        );
-      }
+      throw badRequest(
+        'El cambio es dentro del mismo box que reservaste. Si necesitás otro, pedíselo a la administración.',
+      );
     }
+    await availabilityService.activeBox(boxId);
     const machines = (r.machines ?? []).map((m) => ({
       machine: m.machine,
       name: m.name,
