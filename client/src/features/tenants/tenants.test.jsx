@@ -65,6 +65,17 @@ describe('profesionales', () => {
     expect(await within(card).findByText('Yatay 100, CABA', {}, { timeout: 4000 })).toBeInTheDocument();
   });
 
+  it('la columna Categoría muestra la de cada una, y una rayita si no tiene', async () => {
+    const category = { id: 'c1', name: 'Médicos', pricePerHour: 10000 };
+    const users = tenants.map((u) => (u.id === 'u1' ? { ...u, category } : u));
+    mockApi(adminApi({ 'GET /users': () => [200, { users }] }));
+    renderApp('/admin/profesionales');
+    const laura = (await screen.findByRole('button', { name: 'Laura Gómez' })).closest('tr');
+    expect(within(laura).getByRole('cell', { name: 'Médicos' })).toBeInTheDocument();
+    const martin = screen.getByRole('button', { name: 'Martín Ruiz' }).closest('tr');
+    expect(martin.cells[2]).toHaveTextContent('—');
+  });
+
   it('muestra la tabla con reservas activas, suspende y vuelve a habilitar', async () => {
     const fetch = mockApi(
       adminApi({
