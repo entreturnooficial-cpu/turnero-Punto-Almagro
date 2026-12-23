@@ -14,7 +14,7 @@ import { RescheduleDialog } from '../components/RescheduleDialog.jsx';
 import { PayDialog } from '../components/PayDialog.jsx';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
 
-/** Mis reservas: las próximas con sus acciones y, abajo, el historial. */
+/** Mis reservas: lo que quedó sin pagar, las próximas con sus acciones y, abajo, el historial. */
 export function MyReservationsPage() {
   useTitle('Mis reservas');
   const query = useMyReservations();
@@ -26,7 +26,7 @@ export function MyReservationsPage() {
   const [paying, setPaying] = useState(null); // { reservation, kind, amount }
 
   const list = query.data ?? [];
-  const { upcoming, rest } = splitReservations(list, now);
+  const { upcoming, owing, rest } = splitReservations(list, now);
 
   /**
    * Las que se reservaron juntas: "Semanal" si caen todas el mismo día de la semana (fijo todas las
@@ -93,6 +93,14 @@ export function MyReservationsPage() {
 
       {query.isPending && <PageLoader />}
       {query.error && <ErrorState error={query.error} onRetry={query.refetch} />}
+
+      {owing.length > 0 && (
+        <>
+          <h2 className="section-title">Saldos de turnos que ya pasaron</h2>
+          <div className="res-list">{owing.map(card)}</div>
+          <h2 className="section-title">Próximos turnos</h2>
+        </>
+      )}
 
       {query.data &&
         (upcoming.length ? (

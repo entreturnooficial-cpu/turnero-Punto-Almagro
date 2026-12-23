@@ -200,11 +200,12 @@ describe('resumen de la administradora', () => {
     expect(s.income).toBe(160000);
     expect(s.byBox.map((x) => x.income)).toEqual([40000, 60000, 60000]);
     expect(s.count).toBe(5);
-    // 1.200 min reservados sobre 12.600 ofrecidos esta semana
-    expect(s.occupancy).toBe(10);
+    // 1.200 min reservados sobre 10.440 ofrecidos esta semana (el lunes 23/11 es feriado)
+    expect(s.occupancy).toBe(11);
     expect(s.toVerify).toBeUndefined();
     expect(s.pendingUsers.map((u) => u.name)).toEqual(['Carolina Díaz']);
-    expect(s.balances.map((r) => r.date)).toEqual(['2026-11-28', '2026-12-01', '2026-12-04']);
+    // También el de un turno que ya pasó (24/11): la deuda sigue.
+    expect(s.balances.map((r) => r.date)).toEqual(['2026-11-24', '2026-11-28', '2026-12-01', '2026-12-04']);
     expect(s.refunds.map((r) => r.cancel.refund)).toEqual([20000]);
     expect(s.next.map((r) => r.date)).toEqual(['2026-11-25', '2026-11-27', '2026-11-28', '2026-12-01']);
     expect(s.next[0].tenant.name).toBe('Sofía Benítez');

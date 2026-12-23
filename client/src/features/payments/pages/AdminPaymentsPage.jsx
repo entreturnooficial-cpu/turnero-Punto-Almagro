@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Icon } from '../../../shared/ui/Icon.jsx';
-import { ErrorState, PageLoader } from '../../../shared/ui/feedback.jsx';
-import { money } from '../../../shared/utils/format.js';
+import { ErrorState, PageLoader, StatusBadge } from '../../../shared/ui/feedback.jsx';
+import { isPast, money } from '../../../shared/utils/format.js';
 import { useStats } from '../../stats/index.js';
 import { RefundsSection } from '../components/RefundsSection.jsx';
 import { ReservationDetailDialog, payLabel, reservationText } from '../../reservations/index.js';
@@ -11,7 +11,7 @@ function Row({ r, children }) {
   return (
     <article className="list-row">
       <div>
-        <strong>{r.tenant?.name}</strong>
+        <strong>{r.tenant?.name}</strong> {isPast(r.date, r.end) && <StatusBadge status="cumplida" />}
         <p className="muted small">{reservationText(r)}</p>
         <p className="small">{payLabel(r)}</p>
       </div>
@@ -38,7 +38,7 @@ function Section({ title, count, empty, children }) {
   );
 }
 
-/** Pagos: saldos pendientes y devoluciones. Todos los cobros entran por Mercado Pago. */
+/** Pagos: saldos pendientes (también los de turnos que ya pasaron) y devoluciones. Todos los cobros entran por Mercado Pago. */
 export function AdminPaymentsPage() {
   useTitle('Pagos');
   const stats = useStats();

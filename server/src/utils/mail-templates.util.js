@@ -98,6 +98,12 @@ export const pagoSinTurno = (t, amount) => [
   `Hola ${t.name}:\n\nRecibimos tu pago de ${money(amount)} por Mercado Pago, pero llegó después de que venciera el tiempo para pagar y el turno ya lo reservó otra persona.\n\nTe vamos a devolver el total. Disculpá las molestias.`,
 ];
 
+/** Pagó por Mercado Pago un saldo que ya no debía: la plata vuelve sola. */
+export const saldoDeMasParaAdmin = (t, r, amount, cancelled) => [
+  `Saldo pagado de más: ${t.name}`,
+  `${t.name} pagó ${money(amount)} por Mercado Pago, pero ${cancelled ? 'esa reserva ya estaba cancelada' : 'el saldo de ese turno ya estaba pagado'}:\n${reservationText(r)}\n\nEl sistema le devuelve ese pago entero por Mercado Pago (lo ves en Pagos → Devoluciones).`,
+];
+
 export const pagoSinTurnoParaAdmin = (t, amount, paymentId) => [
   `Devolver pago sin turno: ${t.name}`,
   `${t.name} pagó ${money(amount)} por Mercado Pago (pago N.º ${paymentId}), pero el turno ya lo había tomado otra persona.\n\nEl sistema le devuelve el total por Mercado Pago (lo ves en Pagos → Devoluciones).`,
@@ -195,10 +201,10 @@ export const notaDeCreditoEmitida = (t, n) => [
   `Se anuló la factura del alquiler ${n.periodLabel.startsWith('del ') ? '' : 'de '}${n.periodLabel}`,
   `Hola ${t.name}:
 
-Se canceló un turno que ya estaba facturado, así que se anuló la factura C N.º ${String(n.pointOfSale).padStart(5, '0')}-${String(n.invoiceNumber).padStart(8, '0')} con la nota de crédito C N.º ${String(n.pointOfSale).padStart(5, '0')}-${String(n.number).padStart(8, '0')} por ${money(n.amount)}.
+${n.cancelled ? 'Se canceló un turno que ya estaba facturado, así que se' : 'Hubo que corregir tu factura: se'} anuló la factura C N.º ${String(n.pointOfSale).padStart(5, '0')}-${String(n.invoiceNumber).padStart(8, '0')} con la nota de crédito C N.º ${String(n.pointOfSale).padStart(5, '0')}-${String(n.number).padStart(8, '0')} por ${money(n.amount)}.
 CAE: ${n.cae} (vence el ${n.caeDue}).
 
-Si en esa factura había otros turnos, te va a llegar una factura nueva por esos.`,
+${n.cancelled ? 'Si en esa factura había otros turnos, te va a llegar una factura nueva por esos.' : 'Te va a llegar una factura nueva por esos turnos.'}`,
 ];
 
 export const facturaEmitida = (t, inv) => [

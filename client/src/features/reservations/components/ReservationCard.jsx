@@ -45,7 +45,8 @@ export function ReservationCard({
         Pagar
       </button>,
     );
-  if (future && r.status === 'confirmada' && r.balance > 0)
+  // El saldo se puede pagar siempre, también el de un turno que ya pasó.
+  if (r.status === 'confirmada' && r.balance > 0)
     actions.push(
       <button key="balance" type="button" className="btn btn-primary btn-sm" onClick={() => onPayBalance(r)}>
         Pagar saldo {money(r.balance)}

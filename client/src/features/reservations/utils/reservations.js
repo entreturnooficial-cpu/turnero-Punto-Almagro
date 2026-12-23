@@ -28,15 +28,21 @@ export function statusKey(r, now = Date.now()) {
   return r.status;
 }
 
-/** Próximas (activas y por venir) e historial (el resto, lo más nuevo primero). */
+/**
+ * Próximas (activas y por venir), owing (las que ya pasaron y todavía deben el saldo, la más vieja
+ * primero) e historial (el resto, lo más nuevo primero).
+ */
 export function splitReservations(list, now = Date.now()) {
   const upcoming = list
     .filter((r) => isActive(r, now) && !isPast(r.date, r.start))
     .sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start);
+  const owing = list
+    .filter((r) => r.status === 'confirmada' && r.balance > 0 && !upcoming.includes(r))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start);
   const rest = list
-    .filter((r) => !upcoming.includes(r))
+    .filter((r) => !upcoming.includes(r) && !owing.includes(r))
     .sort((a, b) => b.date.localeCompare(a.date) || b.start - a.start);
-  return { upcoming, rest };
+  return { upcoming, owing, rest };
 }
 
 const METHOD = { mp: 'Mercado Pago', efectivo: 'Efectivo' };
