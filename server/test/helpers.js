@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import request from 'supertest';
+import mongoose from 'mongoose';
 import { loadEnv } from '../src/configs/app.config.js';
 import { createLogger } from '../src/utils/logger.util.js';
 import { createApp } from '../src/app.js';
@@ -11,12 +12,25 @@ import { createStorage } from '../src/adapters/storage.adapter.js';
 
 export const SEED_PASSWORD = 'demo1234';
 
+/**
+ * El consultorio en el que corren las pruebas (setup.js lo crea antes de cada una). Las que prueban que dos
+ * consultorios no se mezclan crean otro y le hablan con la cabecera X-Site-Host.
+ */
+export const DEFAULT_SITE = {
+  _id: new mongoose.Types.ObjectId('64b000000000000000000001'),
+  slug: 'demo',
+  name: 'Consultorio de ejemplo',
+  tagline: '',
+  active: true,
+};
+
 export function testEnv(overrides = {}) {
   return loadEnv({
     NODE_ENV: 'test',
     MONGODB_URI: 'mongodb://ignorada-en-tests',
     JWT_SECRET: 'secreto-de-prueba-con-mas-de-treinta-y-dos-caracteres',
     CLIENT_URL: 'http://localhost:5173',
+    DEFAULT_SITE: DEFAULT_SITE.slug,
     ...overrides,
   });
 }

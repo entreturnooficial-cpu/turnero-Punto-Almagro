@@ -1,6 +1,7 @@
 import { unauthorized, forbidden } from '../handlers/errors/custom-error.js';
 import { SESSION_COOKIE, verifySession } from '../utils/session.util.js';
 import { userDao } from '../DAO/mongo/user-mongo.dao.js';
+import { currentSite } from '../utils/site-context.util.js';
 
 /**
  * Exige una sesión válida. Lee el usuario de la base en cada petición, así un cambio de estado
@@ -10,6 +11,9 @@ async function sessionUser(req) {
   const token = req.cookies?.[SESSION_COOKIE];
   const payload = token && verifySession(req.app.locals.env, token);
   if (!payload) return { user: null, expired: false };
+  // Una sesión de otro consultorio (o de antes de que hubiera consultorios) acá no es nadie.
+  const site = req.site ?? currentSite();
+  if (!site || String(payload.site) !== String(site._id)) return { user: null, expired: false };
   const user = await userDao.findByIdForSession(payload.sub);
   if (!user || user.tokenVersion !== payload.v) return { user: null, expired: true };
   return { user, expired: false };

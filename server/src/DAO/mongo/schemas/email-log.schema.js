@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { siteScope } from '../plugins/site-scope.plugin.js';
 
 /** Registro de cada mail enviado (o simulado en desarrollo). */
 export const emailLogSchema = new mongoose.Schema(
@@ -13,3 +14,4 @@ export const emailLogSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+emailLogSchema.plugin(siteScope);

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { siteScope } from '../plugins/site-scope.plugin.js';
 import { jsonOptions } from '../../../utils/to-json.util.js';
 
 /** Aviso dentro de la app (la campanita). */
@@ -10,4 +11,5 @@ export const notificationSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+notificationSchema.plugin(siteScope);
 notificationSchema.set('toJSON', jsonOptions());

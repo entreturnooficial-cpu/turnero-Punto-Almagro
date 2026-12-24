@@ -528,7 +528,7 @@ export function createBookingsService({
     await notifier.notify(
       tenant,
       ...(isAdmin && awaitsAnswer(moved)
-        ? cambioDeBoxParaConfirmar(tenant, before, moved, answerLink)
+        ? cambioDeBoxParaConfirmar(tenant, before, moved, answerLink())
         : reservaCambiadaDeDia(tenant, before, moved, isAdmin)),
     );
     if (!isAdmin) await notifier.notifyAdmins(...reservaCambiadaParaAdmin(tenant, before, moved, answering));

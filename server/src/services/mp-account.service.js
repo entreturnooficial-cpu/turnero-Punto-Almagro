@@ -2,6 +2,7 @@ import { mpAccountDao } from '../DAO/mongo/mp-account-mongo.dao.js';
 import { decrypt, encrypt, parseKey, randomToken, sha256Base64Url } from '../utils/crypto.util.js';
 import { AppError, badRequest, conflict } from '../handlers/errors/custom-error.js';
 import * as T from '../utils/mail-templates.util.js';
+import { runUnscoped } from '../utils/site-context.util.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** El trabajo diario renueva el pase cuando le quedan menos de 30 días (dura 180). */
@@ -25,14 +26,23 @@ export const mpUnavailable = () =>
  * fixed: en los tests, un adaptador fijo (o null = simulado) que reemplaza todo esto.
  * oauth: adaptador de OAuth (adapters/mp-oauth.adapter.js). factory(pase) → cliente de cobros.
  */
-export function createMpAccountService({ env, logger, clock, notifier, oauth, factory, fixed }) {
+export function createMpAccountService({
+  env,
+  logger,
+  clock,
+  notifier,
+  oauth,
+  factory,
+  fixed,
+  sitesService,
+}) {
   const key = parseKey(env.MP_TOKEN_KEY);
   const oauthReady = env.features.mpOAuth && Boolean(key);
   const canSimulate = !env.isProd && !oauthReady;
   const redirectUri = () =>
-    env.MP_REDIRECT_URI ?? `${env.PUBLIC_API_URL ?? env.CLIENT_URL}/api/payments/mp/oauth/callback`;
+    env.MP_REDIRECT_URI ?? `${env.PUBLIC_API_URL ?? env.CLIENT_URL}/api/payments/mp/oauth/return`;
   let envClient;
-  let cached = { token: null, client: null }; // un cliente por pase, no uno por pedido
+  const cached = new Map(); // por consultorio: un cliente por pase, no uno por pedido
 
   const view = (acc) => ({
     mode: oauthReady ? 'oauth' : env.MP_ACCESS_TOKEN ? 'token_servidor' : 'simulado',
@@ -177,10 +187,11 @@ export function createMpAccountService({ env, logger, clock, notifier, oauth, fa
       const fresh =
         acc.expiresAt && acc.expiresAt.getTime() - clock().getTime() < URGENT_MS ? await refresh(acc) : acc;
       const token = decrypt(fresh.accessToken, key);
-      if (cached.token !== token) {
-        cached = { token, client: Object.assign(factory(token), { accountId: fresh.mpUserId }) };
+      const siteKey = String(fresh.site);
+      if (cached.get(siteKey)?.token !== token) {
+        cached.set(siteKey, { token, client: Object.assign(factory(token), { accountId: fresh.mpUserId }) });
       }
-      return cached.client;
+      return cached.get(siteKey).client;
     }
     if (env.MP_ACCESS_TOKEN) {
       envClient ??= Object.assign(factory(env.MP_ACCESS_TOKEN), { accountId: 'env' });
@@ -200,5 +211,30 @@ export function createMpAccountService({ env, logger, clock, notifier, oauth, fa
     return true;
   }
 
-  return { status, startConnect, finishConnect, disconnect, client, refreshIfNeeded };
+  /** De qué consultorio es un pedido de conexión (la vuelta de Mercado Pago no trae dirección de consultorio). */
+  async function siteOfState(state) {
+    if (typeof state !== 'string' || !state) return null;
+    const saved = await runUnscoped(() => mpAccountDao.peekState(state, clock()));
+    const site = saved ? await sitesService.findById(saved.site) : null;
+    return site?.active ? site : null;
+  }
+
+  /** De qué consultorio es una cuenta de Mercado Pago conectada (para los avisos de pago). */
+  async function siteOfMpUser(mpUserId) {
+    const accounts = await runUnscoped(() => mpAccountDao.findByMpUser(mpUserId));
+    if (accounts.length !== 1) return null; // ninguna, o la misma cuenta en dos consultorios: no se adivina
+    const site = await sitesService.findById(accounts[0].site);
+    return site?.active ? site : null;
+  }
+
+  return {
+    status,
+    startConnect,
+    finishConnect,
+    disconnect,
+    client,
+    refreshIfNeeded,
+    siteOfState,
+    siteOfMpUser,
+  };
 }

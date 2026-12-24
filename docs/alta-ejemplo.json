@@ -1,0 +1,37 @@
+{
+  "site": {
+    "slug": "villacrespo",
+    "oldSlugs": [],
+    "name": "Espacio Villa Crespo",
+    "subtitle": "Consultorios por turno",
+    "tagline": "Tu consultorio en Villa Crespo, por turnos.",
+    "accreditation": "Consultorios habilitados por el Gobierno de la Ciudad.",
+    "brand": ""
+  },
+  "admins": [{ "name": "Ana Pérez", "email": "ana@ejemplo.com" }],
+  "settings": {
+    "pricePerHour": 25000,
+    "slotHours": 4,
+    "openMin": 480,
+    "closeMin": 1200,
+    "openDays": [1, 2, 3, 4, 5, 6],
+    "depositPct": 50,
+    "payWindowMin": 15,
+    "maxBalances": 0,
+    "cancelDays": 7,
+    "lateRefundPct": 0,
+    "depositNonRefundable": true,
+    "rescheduleMax": 1,
+    "rescheduleDaysBefore": 3,
+    "bookingWeeksAhead": 4,
+    "terms": "La seña no es reembolsable.\nHasta terminar de pagar un turno señado, no se puede reservar otro.",
+    "billing": { "cuit": "", "businessName": "", "address": "", "pointOfSale": null }
+  },
+  "privacy": { "responsible": "Ana Pérez", "address": "Calle 123, CABA", "email": "ana@ejemplo.com" },
+  "categories": [
+    { "name": "Médicos", "pricePerHour": 25000 },
+    { "name": "Esteticistas", "note": "Sin práctica médica.", "pricePerHour": 15000 }
+  ],
+  "boxes": [{ "name": "Consultorio 1", "desc": "Con escritorio." }, { "name": "Gabinete" }],
+  "machines": [{ "name": "Radiofrecuencia", "pricePerHour": 3000 }]
+}

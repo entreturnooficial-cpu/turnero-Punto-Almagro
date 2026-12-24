@@ -1,4 +1,5 @@
 /* Registra todos los modelos (db/index.js los inicializa antes de usar transacciones). */
+export { Site } from './site.model.js';
 export { User } from './user.model.js';
 export { Settings } from './settings.model.js';
 export { Box } from './box.model.js';

@@ -15,7 +15,7 @@ const DUMMY_HASH = bcrypt.hashSync('relleno-para-igualar-tiempos', BCRYPT_ROUNDS
 export const hashPassword = (plain) => bcrypt.hash(plain, BCRYPT_ROUNDS);
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
-export function createAuthService({ env, notifier, settingsService }) {
+export function createAuthService({ notifier, settingsService, sitesService }) {
   /**
    * Pedir acceso: crea la cuenta (pendiente de aprobación) pero no entra hasta confirmar el mail.
    * Si el mail ya tiene cuenta responde lo mismo y no manda nada: así nadie averigua quién tiene cuenta.
@@ -54,7 +54,10 @@ export function createAuthService({ env, notifier, settingsService }) {
       throw err;
     }
     await legalDao.addConsent({ user: user._id, version: privacy.version, textHash: privacy.hash, ...meta });
-    await notifier.notify(user, ...T.confirmarMail(user, `${env.CLIENT_URL}/confirmar?token=${token}`));
+    await notifier.notify(
+      user,
+      ...T.confirmarMail(user, `${sitesService.currentUrl()}/confirmar?token=${token}`),
+    );
     return { pending: true, email: data.email };
   }
 
@@ -75,7 +78,10 @@ export function createAuthService({ env, notifier, settingsService }) {
     if (!user || user.emailVerified !== false) return;
     const token = crypto.randomBytes(32).toString('base64url');
     await userDao.setEmailToken(user._id, sha256(token), new Date(Date.now() + EMAIL_TTL_MS));
-    await notifier.notify(user, ...T.confirmarMail(user, `${env.CLIENT_URL}/confirmar?token=${token}`));
+    await notifier.notify(
+      user,
+      ...T.confirmarMail(user, `${sitesService.currentUrl()}/confirmar?token=${token}`),
+    );
   }
 
   /** Aceptar la versión vigente del aviso de datos personales (queda la constancia). */
@@ -107,7 +113,7 @@ export function createAuthService({ env, notifier, settingsService }) {
     if (!user) return;
     const token = crypto.randomBytes(32).toString('base64url');
     await userDao.setResetToken(user._id, sha256(token), new Date(Date.now() + RESET_TTL_MS));
-    const link = `${env.CLIENT_URL}/restablecer?token=${token}`;
+    const link = `${sitesService.currentUrl()}/restablecer?token=${token}`;
     await notifier.notify(user, ...T.restablecerClave(user, link));
   }
 

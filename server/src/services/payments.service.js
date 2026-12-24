@@ -8,6 +8,19 @@ import { isActive } from '../utils/reservation.util.js';
 import { fmtDateShort, range } from '../utils/time.util.js';
 import { badRequest, conflict, forbidden, notFound } from '../handlers/errors/custom-error.js';
 import * as T from '../utils/mail-templates.util.js';
+import { requireSite } from '../utils/site-context.util.js';
+
+/** Lo que se lee en el resumen de la tarjeta: el nombre del consultorio, en mayúsculas y sin signos (hasta 22). */
+export const statementDescriptor = (name) =>
+  String(name ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^A-Za-z0-9 ]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toUpperCase()
+    .slice(0, 22)
+    .trim() || 'ALQUILER DE BOXES';
 
 /** Cuánto hacia atrás se revisan los cobros abiertos cuando el aviso de MP no llegó. */
 const SYNC_WINDOW_MS = 2 * 60 * 60 * 1000;
@@ -15,6 +28,7 @@ const SYNC_WINDOW_MS = 2 * 60 * 60 * 1000;
 export function createPaymentsService({
   env,
   logger,
+  sitesService,
   settingsService,
   availabilityService,
   bookingsService,
@@ -63,9 +77,10 @@ export function createPaymentsService({
     });
     let link;
     if (!mp) {
-      link = { url: `${env.CLIENT_URL}/pago/simulado?checkout=${checkout._id}` };
+      link = { url: `${sitesService.currentUrl()}/pago/simulado?checkout=${checkout._id}` };
     } else {
-      const backUrl = `${env.CLIENT_URL}/pago/resultado?checkout=${checkout._id}`;
+      const site = requireSite('Cobrar');
+      const backUrl = `${sitesService.urlOf(site)}/pago/resultado?checkout=${checkout._id}`;
       const holdUntil = kind === 'reserva' ? rs[0].holdUntil : null;
       const pref = await mp.createPreference({
         items: [
@@ -83,9 +98,12 @@ export function createPaymentsService({
         // MP no acepta la vuelta automática a una dirección local (http://localhost): ahí el inquilino
         // vuelve con el botón "Volver al sitio" de Mercado Pago.
         ...(backUrl.startsWith('https://') && { auto_return: 'approved' }),
-        ...(env.PUBLIC_API_URL && { notification_url: `${env.PUBLIC_API_URL}/api/payments/mp/webhook` }),
+        // El aviso del pago vuelve a la API diciendo de qué consultorio es.
+        ...(env.PUBLIC_API_URL && {
+          notification_url: `${env.PUBLIC_API_URL}/api/payments/mp/webhook?site=${encodeURIComponent(site.slug)}`,
+        }),
         ...(holdUntil && { expires: true, expiration_date_to: new Date(holdUntil).toISOString() }),
-        statement_descriptor: 'CONSULTORIO ONZARI',
+        statement_descriptor: statementDescriptor(site.name),
       });
       link = { url: pref.init_point, mpPreferenceId: pref.id };
     }

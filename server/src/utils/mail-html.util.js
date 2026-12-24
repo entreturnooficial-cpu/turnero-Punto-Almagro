@@ -114,9 +114,15 @@ function bodyHtml(text, button, url) {
 
 /* ---------- El mail entero ---------- */
 
-/** look: { tag, tone, button: { label, path | url } }. Ver mail-templates.util.js. */
-export function mailHtml({ subject, text, look = {}, clientUrl }) {
-  const url = buttonUrl(look.button, clientUrl);
+/**
+ * look: { tag, tone, button: { label, path | url } }. Ver mail-templates.util.js.
+ * place: de quién es el mail: { url, name, subtitle, brand }. Con brand (la carpeta de su logo) va el logo; si no, el nombre.
+ */
+export function mailHtml({ subject, text, look = {}, place }) {
+  const url = buttonUrl(look.button, place.url);
+  const logo = place.brand
+    ? `<img src="${esc(place.url + place.brand)}/logo.png" width="112" height="112" alt="${esc(place.name)}" style="display:block;border:0;width:112px;height:112px;">`
+    : esc(place.name);
   const { html, placed } = bodyHtml(text, look.button, url);
   const [toneInk, toneSoft] = TONES[look.tone] ?? TONES.info;
   // El asunto puede traer la fecha ("... · Lun 28/12"); abajo ya está en la tarjeta.
@@ -143,22 +149,22 @@ ${table(
   `<tr><td align="center" style="padding:24px 12px;">
 ${table(
   `max-width:560px;background:${C.surface};border:1px solid ${C.line};border-radius:16px;border-collapse:separate;overflow:hidden;`,
-  `<tr><td align="center" bgcolor="${C.mint}" style="background:${C.mint};padding:24px;border-radius:15px 15px 0 0;"><a href="${esc(clientUrl)}" target="_blank" style="text-decoration:none;${FONT}font-size:20px;font-weight:700;color:${C.ink};"><img src="${esc(clientUrl)}/logo-punto-almagro.png" width="112" height="112" alt="Punto Almagro" style="display:block;border:0;width:112px;height:112px;"></a></td></tr>
+  `<tr><td align="center" bgcolor="${C.mint}" style="background:${C.mint};padding:24px;border-radius:15px 15px 0 0;"><a href="${esc(place.url)}" target="_blank" style="text-decoration:none;${FONT}font-size:20px;font-weight:700;color:${C.ink};">${logo}</a></td></tr>
 <tr><td style="padding:28px 28px 24px;">
 ${tag}<h1 style="margin:0 0 22px;${FONT}font-size:25px;line-height:1.25;font-weight:700;text-align:center;color:${C.ink};">${esc(title)}</h1>
 ${html}
 ${fallback}
 </td></tr>`,
 )}
-<p style="margin:18px 0 0;${FONT}font-size:13px;line-height:1.6;color:${C.muted};text-align:center;"><strong>Punto Almagro</strong> · Consultorios y gabinetes<br>Este aviso se manda solo desde el sistema de turnos.</p>
+<p style="margin:18px 0 0;${FONT}font-size:13px;line-height:1.6;color:${C.muted};text-align:center;"><strong>${esc(place.name)}</strong>${place.subtitle ? ` · ${esc(place.subtitle)}` : ''}<br>Este aviso se manda solo desde el sistema de turnos.</p>
 </td></tr>`,
 )}
 </body></html>`;
 }
 
 /** La versión sin diseño. Si el texto no traía el link del botón, se agrega al final. */
-export function mailText({ text, look = {}, clientUrl }) {
-  const url = buttonUrl(look.button, clientUrl);
+export function mailText({ text, look = {}, place }) {
+  const url = buttonUrl(look.button, place.url);
   return !url || text.split('\n').some((l) => l.trim() === url)
     ? text
     : `${text}\n\n${look.button.label}: ${url}`;

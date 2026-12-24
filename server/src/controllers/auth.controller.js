@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { rateLimit } from 'express-rate-limit';
+import { rateLimit, ipKeyGenerator } from 'express-rate-limit';
 import { validate } from '../middlewares/validate.middleware.js';
 import { requireAuth, optionalAuth } from '../middlewares/auth.middleware.js';
 import {
@@ -17,10 +17,15 @@ import { setSessionCookie, clearSessionCookie } from '../utils/session.util.js';
 export function authController({ env, authService }) {
   const router = Router();
   // Para la constancia del aviso de datos personales.
-  const meta = (req) => ({ ip: req.ip, userAgent: String(req.get('user-agent') ?? '').slice(0, 200) });
+  const meta = (req) => ({
+    ip: req.clientIp ?? req.ip,
+    userAgent: String(req.get('user-agent') ?? '').slice(0, 200),
+  });
   const limiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: env.isTest ? 1000 : 20,
+    // Por consultorio y por persona (detrás del proxy de la página, la IP es la que él informa).
+    keyGenerator: (req) => `${req.site?.slug ?? ''}|${ipKeyGenerator(req.clientIp ?? req.ip ?? '')}`,
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     message: {

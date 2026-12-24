@@ -19,6 +19,7 @@ import { createPaymentsService } from '../services/payments.service.js';
 import { createWaitlistService } from '../services/waitlist.service.js';
 import { createStatsService } from '../services/stats.service.js';
 import { createJobsService } from '../services/jobs.service.js';
+import { createSitesService } from '../services/sites.service.js';
 
 /**
  * Arma los services y sus dependencias. Los tests pueden reemplazar piezas: el mailer, el reloj
@@ -38,7 +39,8 @@ export function createServices({
   mpFactory = (accessToken) => createMercadoPagoClient({ accessToken }),
   arca = {},
 }) {
-  const notifier = createNotificationsService({ mailer, logger });
+  const sitesService = createSitesService({ env, logger });
+  const notifier = createNotificationsService({ mailer, logger, sitesService });
   const mpAccountService = createMpAccountService({
     env,
     logger,
@@ -47,12 +49,13 @@ export function createServices({
     oauth: mpOAuth,
     factory: mpFactory,
     fixed: mp,
+    sitesService,
   });
   const hooks = {}; // reacciones a cambios: hooks.slotFreed avisa a la lista de espera
   const settingsService = createSettingsService();
   const availabilityService = createAvailabilityService({ settingsService, clock, hooks });
   const refundsService = createRefundsService({ logger, notifier, clock, mpGateway: mpAccountService });
-  const answerLink = `${env.CLIENT_URL}/mis-reservas`; // donde la profesional responde un cambio de box
+  const answerLink = () => `${sitesService.currentUrl()}/mis-reservas`; // donde la profesional responde un cambio de box
   const bookingsService = createBookingsService({
     answerLink,
     settingsService,
@@ -69,6 +72,7 @@ export function createServices({
   const paymentsService = createPaymentsService({
     env,
     logger,
+    sitesService,
     settingsService,
     availabilityService,
     bookingsService,
@@ -82,11 +86,12 @@ export function createServices({
   hooks.tenantApproved = (user) => invoicesService.fillAddressFromArca(user);
 
   return {
+    sitesService,
     clock,
     hooks,
     mailer,
     notifier,
-    authService: createAuthService({ env, notifier, settingsService }),
+    authService: createAuthService({ env, notifier, settingsService, sitesService }),
     usersService: createUsersService({ notifier, clock, hooks }),
     settingsService,
     boxesService: createBoxesService(),
@@ -101,6 +106,7 @@ export function createServices({
     backupService,
     jobsService: createJobsService({
       answerLink,
+      sitesService,
       availabilityService,
       mpAccountService,
       refundsService,

@@ -29,7 +29,7 @@
 .auth-hero .brand-mark {
   background: color-mix(in srgb, var(--accent-ink) 14%, transparent);
 }
-/* El logo de Punto Almagro, entero, arriba del slogan. */
+/* El logo entero del consultorio (marcas/<dirección>/logo.png), arriba del lema. */
 .auth-logo {
   width: 136px;
   height: 136px;

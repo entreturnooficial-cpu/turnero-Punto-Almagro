@@ -280,7 +280,7 @@ function signedWebhook(app, dataId, { secret = SECRET, requestId = 'req-1', ts =
   const manifest = `id:${dataId};request-id:${requestId};ts:${ts};`;
   const v1 = crypto.createHmac('sha256', secret).update(manifest).digest('hex');
   return request(app)
-    .post(`/api/payments/mp/webhook?data.id=${dataId}&type=payment`)
+    .post(`/api/payments/mp/webhook?data.id=${dataId}&type=payment&site=demo`)
     .set('x-signature', `ts=${ts},v1=${v1}`)
     .set('x-request-id', requestId)
     .send({ type: 'payment', action: 'payment.created', data: { id: dataId } });
@@ -311,7 +311,7 @@ describe('Mercado Pago (Checkout Pro)', () => {
     expect(pref.items[0]).toMatchObject({ unit_price: 40000, currency_id: 'ARS', quantity: 1 });
     expect(pref.items[0].title).toBe('Alquiler · Box 2 · Jue 26/11 · 08:00 a 12:00');
     expect(pref.external_reference).toBe(booked.body.checkout.id);
-    expect(pref.notification_url).toBe('https://api.onzari.test/api/payments/mp/webhook');
+    expect(pref.notification_url).toBe('https://api.onzari.test/api/payments/mp/webhook?site=demo');
     expect(pref.back_urls.success).toBe(
       `http://localhost:5173/pago/resultado?checkout=${booked.body.checkout.id}`,
     );

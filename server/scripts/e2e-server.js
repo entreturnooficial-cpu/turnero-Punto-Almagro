@@ -4,14 +4,17 @@
  *
  * - MongoDB en memoria (replica set de un nodo, como en server/test): nunca toca Atlas.
  * - No lee server/.env: arma la configuración acá, sin Mercado Pago (pagos simulados en
- *   /pago/simulado), sin Resend (los mails solo quedan registrados) y sin R2 (los comprobantes
+ *   /pago/simulado), sin Resend (los mails solo quedan registrados) y sin R2 (los archivos
  *   van a una carpeta temporal que se vacía en cada corrida).
  * - Carga los datos de ejemplo (seed) relativos a hoy.
  * - Suma /__e2e/day: reparte días futuros sin datos, uno distinto por pedido, para que cada test
  *   tenga una agenda propia aunque corran en paralelo o se repitan (--repeat-each).
  *   /__e2e/day?week=1 reparte una semana entera (devuelve el lunes).
  *
- * Variables opcionales: E2E_API_PORT (4100), E2E_CLIENT_URL (http://localhost:5180).
+ * Variables opcionales: E2E_API_PORT (4100), E2E_CLIENT_URL (http://localhost:5180), E2E_SITE_URL (cómo se
+ * escribe la dirección de cada consultorio, con {slug}) y E2E_SITE_FILES (archivos de alta de consultorios,
+ * separados por punto y coma: quedan en <dirección>.localhost con la misma contraseña de prueba). Las dos
+ * últimas las usa "npm run demo" para mostrar la página en la compu.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -28,6 +31,9 @@ import { seedDatabase } from '../src/seed/seed-database.js';
 import { DEFAULT_SETTINGS } from '../src/utils/constants/settings.constants.js';
 import { isOpenDay } from '../src/utils/holidays.util.js';
 import { addDays, localNow, weekday } from '../src/utils/time.util.js';
+import { createSitesService } from '../src/services/sites.service.js';
+import { setDefaultSite } from '../src/utils/site-context.util.js';
+import { createSiteImportService } from '../src/services/site-import.service.js';
 
 // Cada advertencia de Node/Mongoose se muestra una sola vez (si no, inunda la salida de Playwright).
 const seenWarnings = new Set();
@@ -58,12 +64,22 @@ const env = loadEnv({
   MONGODB_URI: replSet.getUri('turnero-e2e'),
   JWT_SECRET: 'secreto-de-prueba-e2e-con-mas-de-treinta-y-dos-caracteres',
   CLIENT_URL,
+  DEFAULT_SITE: 'demo', // el consultorio de las direcciones que no nombran a ninguno (localhost)
+  ...(process.env.E2E_SITE_URL && { SITE_URL: process.env.E2E_SITE_URL }),
 });
 // Con NODE_ENV=test el logger de la app es mudo: acá se ven los avisos y errores.
 const logger = pino({ level: process.env.E2E_LOG_LEVEL ?? 'warn' });
 
 await connectDb(env.MONGODB_URI);
 await initModels();
+// Todo corre en un consultorio de ejemplo.
+setDefaultSite(
+  await createSitesService({ env, logger }).create({
+    slug: 'demo',
+    name: 'Consultorio de ejemplo',
+    subtitle: 'Alquiler de boxes',
+  }),
+);
 const { week } = await seedDatabase({ password: SEED_PASSWORD });
 
 const services = createServices({
@@ -75,6 +91,12 @@ const services = createServices({
 const app = createApp({ env, logger, services });
 // Los días de prueba se reparten varias semanas adelante: que se puedan reservar todos.
 await services.settingsService.update({ bookingWeeksAhead: 52 });
+// Consultorios de más, desde sus archivos de alta: para verlos andando en la compu.
+for (const file of (process.env.E2E_SITE_FILES ?? '').split(';').filter(Boolean)) {
+  const data = JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, ''));
+  const done = await createSiteImportService(services).run(data, { send: false, password: SEED_PASSWORD });
+  console.log(`[e2e] ${done.site.name}: ${done.url} · entra ${done.admins.join(', ')} con ${SEED_PASSWORD}`);
+}
 
 /*
  * Días libres para los tests: desde 3 semanas después del lunes de esta semana (el seed llega

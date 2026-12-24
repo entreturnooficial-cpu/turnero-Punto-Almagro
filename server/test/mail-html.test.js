@@ -4,6 +4,12 @@ import { mailHtml, mailText } from '../src/utils/mail-html.util.js';
 import { createMailer } from '../src/adapters/mail.adapter.js';
 
 const clientUrl = 'https://turnos.example.com';
+const place = {
+  url: clientUrl,
+  name: 'Punto Almagro',
+  subtitle: 'Consultorios y gabinetes',
+  brand: '/marcas/puntoalmagro',
+};
 const u = { name: 'Laura Gómez', profession: 'Kinesióloga', phone: '11 5555-1111', email: 'laura@demo.com' };
 const box = { _id: 'b1', name: 'Box 1' };
 const r = {
@@ -65,7 +71,7 @@ const MAILS = {
   facturaEmitida: T.facturaEmitida(u, factura),
   copiaFallo: T.copiaFallo('Access Denied'),
 };
-const htmlOf = ([subject, text, look]) => mailHtml({ subject, text, look, clientUrl });
+const htmlOf = ([subject, text, look]) => mailHtml({ subject, text, look, place });
 const SIN_BOTON = [
   'registroRecibido',
   'rechazado',
@@ -85,7 +91,7 @@ describe('Mails con diseño', () => {
 
   it.each(Object.entries(MAILS))('%s: lleva el logo, la etiqueta y su botón', (name, mail) => {
     const html = htmlOf(mail);
-    expect(html).toContain(`${clientUrl}/logo-punto-almagro.png`);
+    expect(html).toContain(`${clientUrl}/marcas/puntoalmagro/logo.png`);
     expect(html).toContain(`>${mail[2].tag}</span>`);
     expect(html).not.toMatch(/undefined|\[object|NaN/);
     const button = mail[2].button;
@@ -93,6 +99,13 @@ describe('Mails con diseño', () => {
     // El encabezado siempre linkea al sitio; lo demás, solo al botón.
     const url = button && (button.url ?? clientUrl + button.path);
     expect(new Set(hrefs(html))).toEqual(new Set([clientUrl, ...(url ? [url] : [])]));
+  });
+
+  it('el de un consultorio sin logo lleva su nombre, y nada de otro', () => {
+    const [subject, text, look] = MAILS.aprobado;
+    const html = mailHtml({ subject, text, look, place: { url: 'https://sur.example.com', name: 'Espacio <Sur>' } });
+    expect(html).toContain('>Espacio &lt;Sur&gt;</a>');
+    expect(html).not.toMatch(/<img|Almagro/);
   });
 
   it('los turnos salen como tarjeta, y en un cambio se ve cuál era y cuál es', () => {
@@ -111,7 +124,7 @@ describe('Mails con diseño', () => {
   });
 
   it('la versión de solo texto también trae el link, una sola vez', () => {
-    const textOf = ([, text, look]) => mailText({ text, look, clientUrl });
+    const textOf = ([, text, look]) => mailText({ text, look, place });
     expect(textOf(MAILS.aprobado)).toMatch(/Reservar un box: https:\/\/turnos\.example\.com\/agenda$/);
     expect(textOf(MAILS.confirmarMail).split(link)).toHaveLength(2);
     expect(textOf(MAILS.claveCambiada)).toBe(MAILS.claveCambiada[1]);

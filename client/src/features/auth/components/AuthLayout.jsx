@@ -1,7 +1,12 @@
 import { Outlet } from 'react-router';
+import { Brand } from '../../../shared/ui/Brand.jsx';
+import { useSite } from '../../../shared/site/useSite.js';
 import '../styles/auth.css';
 
-/** Vista previa de la agenda: tres columnas con turnos, como se ve adentro. */
+/**
+ * Vista previa de la agenda: tres columnas con turnos, como se ve adentro. Sin precios: cada consultorio cobra
+ * distinto, y uno de ejemplo se leería como el de este.
+ */
 function HeroPreview() {
   const col = (blocks) => (
     <div className="hp-col">
@@ -26,16 +31,16 @@ function HeroPreview() {
       <div className="hp-grid">
         {col([
           ['busy', 1, 31, 'Ocupado'],
-          ['free', 34, 31, '$40.000'],
-          ['free', 67, 31, '$40.000'],
+          ['free', 34, 31, 'Libre'],
+          ['free', 67, 31, 'Libre'],
         ])}
         {col([
-          ['free', 1, 31, '$40.000'],
+          ['free', 1, 31, 'Libre'],
           ['mine', 34, 31, 'Tu turno'],
           ['busy', 67, 31, 'Ocupado'],
         ])}
         {col([
-          ['free', 1, 31, '$40.000'],
+          ['free', 1, 31, 'Libre'],
           ['free', 34, 15, 'Extra'],
           ['busy', 67, 31, 'Ocupado'],
         ])}
@@ -44,23 +49,35 @@ function HeroPreview() {
   );
 }
 
-/** Pantallas de acceso: presentación a la izquierda (arriba en el celular) y el formulario. */
+const DEFAULT_TITLE = 'Tu box en el consultorio, reservado en tres toques.';
+const DEFAULT_SUB =
+  'Espacios equipados. Ves solo los horarios libres, pagás online y te llega la confirmación por mail.';
+
+/**
+ * Pantallas de acceso: presentación a la izquierda (arriba en el celular) y el formulario. Todo lo de la
+ * presentación es del consultorio de esta dirección: su logo (o su marca), su lema y sus habilitaciones, que es
+ * lo primero que mira una profesional que no lo conoce. Mientras no se sabe de cuál es, ocupa su lugar sin verse.
+ */
 export function AuthLayout() {
+  const { site, loading } = useSite();
   return (
     <div className="auth">
       <section className="auth-hero">
-        <div className="auth-hero-inner">
-          <img
-            className="auth-logo"
-            src="/logo-punto-almagro.png"
-            alt="Punto Almagro · Consultorios y gabinetes"
-            width="112"
-            height="112"
-          />
-          <h1>Tu lugar para atender, cómodo y habilitado.</h1>
+        <div className="auth-hero-inner" style={loading ? { visibility: 'hidden' } : undefined}>
+          {site.brand ? (
+            <img
+              className="auth-logo"
+              src={`${site.brand}/logo.png`}
+              alt={[site.name, site.subtitle].filter(Boolean).join(' · ')}
+              width="112"
+              height="112"
+            />
+          ) : (
+            <Brand />
+          )}
+          <h1>{site.tagline || DEFAULT_TITLE}</h1>
           <p className="hero-sub">
-            Consultorios y gabinetes habilitados por el Gobierno de la Ciudad y el Ministerio de Salud.
-            Reservás por turnos y pagás online.
+            {site.accreditation ? `${site.accreditation} Reservás por turnos y pagás online.` : DEFAULT_SUB}
           </p>
           <HeroPreview />
         </div>

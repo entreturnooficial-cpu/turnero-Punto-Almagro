@@ -1,9 +1,10 @@
 import { fmtDate, fmtDateShort, range } from './time.util.js';
 import { money } from './money.util.js';
+import { currentSite } from './site-context.util.js';
 
 /*
  * Textos de los avisos y mails. Salen de notify(...) en demo/js/store.js para que el sistema real
- * diga exactamente lo mismo que la demo que vio Yanina.
+ * diga exactamente lo mismo que la demo que vio Yanina. Donde hace falta, nombran al consultorio en curso.
  *
  * Cada uno devuelve [asunto, texto, look]. look dice cómo se ve en el mail con diseño (mail-html.util.js):
  * la etiqueta de arriba (tag), su color (tone) y el botón. Si el texto trae el link del botón en un renglón
@@ -16,9 +17,11 @@ const MIS_RESERVAS = ['Ver mis reservas', '/mis-reservas'];
 const DEVOLUCIONES = ['Ver devoluciones', '/admin/pagos'];
 const enAgenda = (r) => ['Ver en la agenda', `/admin/agenda?dia=${r.date}`];
 
+const place = () => currentSite()?.name ?? 'el consultorio';
+
 export const registroRecibido = (u) => [
   'Recibimos tu solicitud',
-  `Hola ${u.name}:\n\nRecibimos tu solicitud para alquilar boxes en Punto Almagro. Desde la administración se van a comunicar con vos para coordinar una entrevista.\n\nCuando tu cuenta esté aprobada, te avisamos por este medio.`,
+  `Hola ${u.name}:\n\nRecibimos tu solicitud para alquilar boxes en ${place()}. Desde la administración se van a comunicar con vos para coordinar una entrevista.\n\nCuando tu cuenta esté aprobada, te avisamos por este medio.`,
   look('Solicitud recibida', 'info'),
 ];
 
@@ -148,7 +151,7 @@ const METHOD = { mp: 'Mercado Pago', efectivo: 'efectivo' };
 
 export const teReservaronUnTurno = (t, r) => [
   `Te reservaron un turno · ${fmtDateShort(r.date)}`,
-  `Hola ${t.name}:\n\nDesde Punto Almagro te reservaron este turno:\n${reservationText(r)}\n\n${
+  `Hola ${t.name}:\n\nDesde ${place()} te reservaron este turno:\n${reservationText(r)}\n\n${
     r.paid ? `Abonado: ${money(r.paid)} en ${METHOD[r.method]}.` : 'Todavía no está abonado.'
   }${r.total - r.paid > 0 ? `\nSaldo: ${money(r.total - r.paid)}.` : ''}\n\nLo vas a ver en "Mis reservas".`,
   look('Turno nuevo', 'ok', ...MIS_RESERVAS),
@@ -275,7 +278,7 @@ export const confirmarMail = (u, link) => [
   'Confirmá tu mail',
   `Hola ${u.name}:
 
-Para terminar de pedir acceso al consultorio, confirmá tu mail acá (vence en 24 horas):
+Para terminar de pedir acceso a ${place()}, confirmá tu mail con este link (vence en 24 horas):
 ${link}
 
 Si no fuiste vos, ignorá este mensaje.`,

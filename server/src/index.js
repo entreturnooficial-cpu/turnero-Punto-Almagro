@@ -1,4 +1,4 @@
-import { loadEnv } from './configs/app.config.js';
+import { loadEnv, productionWarnings } from './configs/app.config.js';
 import { createLogger } from './utils/logger.util.js';
 import { connectDb, disconnectDb, initModels } from './db/index.js';
 import { createApp } from './app.js';
@@ -34,8 +34,13 @@ try {
 logger.info(`Base de datos conectada: ${db.name}`);
 const modo = (on, real, local) => (on ? real : local);
 logger.info(
-  `Pagos: ${env.features.mpOAuth ? 'Mercado Pago (la cuenta que conecte la administradora)' : modo(env.features.mercadoPago, 'Mercado Pago (cuenta fija del servidor)', 'simulados')} · Comprobantes: ${modo(env.features.r2, 'R2', 'disco local')} · Mails: ${modo(env.features.resend, 'Resend', 'consola')}`,
+  `Pagos: ${env.features.mpOAuth ? 'Mercado Pago (la cuenta que conecte la administradora)' : modo(env.features.mercadoPago, 'Mercado Pago (cuenta fija del servidor)', 'simulados')} · Archivos: ${modo(env.features.r2, 'R2', 'disco local')} · Mails: ${modo(env.features.resend, 'Resend', 'consola')}`,
 );
+if (env.isProd) {
+  const faltan = productionWarnings(env);
+  if (faltan.length) logger.warn(`Para trabajar de verdad falta configurar:\n  - ${faltan.join('\n  - ')}`);
+  else logger.info('Producción: está todo configurado.');
+}
 
 const services = createServices({ env, logger });
 const app = createApp({ env, logger, services });

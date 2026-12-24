@@ -10,6 +10,7 @@ import { formValues, looksLikeEmail, markInvalid, MIN_PASSWORD } from '../utils/
 import { isValidCuit, IVA_OPTIONS } from '../utils/cuit.js';
 import { authApi } from '../api/auth.api.js';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
+import { useSite } from '../../../shared/site/useSite.js';
 
 /** Después de pedir acceso: falta confirmar el mail. */
 function CheckYourMail({ email }) {
@@ -43,9 +44,10 @@ function CheckYourMail({ email }) {
   );
 }
 
-/** Pedir acceso: la cuenta queda pendiente hasta que la administración de Punto Almagro la aprueba (RF01, RN01). */
+/** Pedir acceso: la cuenta queda pendiente hasta que la administración del consultorio la aprueba (RF01, RN01). */
 export function RegisterPage() {
   useTitle('Pedir acceso');
+  const { site } = useSite();
   const register = useRegister();
   const info = useQuery({ queryKey: ['signup-info'], queryFn: authApi.signupInfo, staleTime: 5 * 60_000 });
   const [error, setError] = useState('');
@@ -99,7 +101,7 @@ export function RegisterPage() {
     <>
       <h2>Pedir acceso</h2>
       <p className="muted small">
-        Desde Punto Almagro te van a contactar para una entrevista. Cuando aprueben tu cuenta, vas a poder
+        Desde {site.name} te van a contactar para una entrevista. Cuando aprueben tu cuenta, vas a poder
         reservar.
       </p>
       <form className="stack" onSubmit={onSubmit} noValidate>

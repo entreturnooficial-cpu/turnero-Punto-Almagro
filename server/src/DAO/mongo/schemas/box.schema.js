@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { siteScope } from '../plugins/site-scope.plugin.js';
 import { jsonOptions } from '../../../utils/to-json.util.js';
 
 export const boxSchema = new mongoose.Schema(
@@ -15,6 +16,7 @@ export const boxSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+boxSchema.plugin(siteScope);
 boxSchema.set(
   'toJSON',
   jsonOptions((b) => {

@@ -1,4 +1,5 @@
 import { fmtDate, isPast, minToStr, range } from '../../../shared/utils/format.js';
+import { siteName } from '../../../shared/site/useSite.js';
 
 /** Una reserva que todavía ocupa el turno (la que espera el pago, solo mientras dura la retención). */
 export function isActive(r, now = Date.now()) {
@@ -65,7 +66,7 @@ export function gcalUrl(r) {
   const box = r.box?.name ?? 'Box';
   const params = new URLSearchParams({
     action: 'TEMPLATE',
-    text: `Turno ${box} · Punto Almagro`,
+    text: `Turno ${box} · ${siteName()}`,
     dates: `${stamp(r.start)}/${stamp(r.end)}`,
     ctz: 'America/Argentina/Buenos_Aires',
     details: `Reserva de ${box}. Recordá dejar el box limpio y ordenado al terminar.`,
