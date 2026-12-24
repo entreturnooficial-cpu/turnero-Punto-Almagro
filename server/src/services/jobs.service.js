@@ -9,6 +9,7 @@ import * as T from '../utils/mail-templates.util.js';
  */
 export function createJobsService({
   sitesService,
+  signupService,
   availabilityService,
   mpAccountService,
   refundsService,
@@ -75,6 +76,7 @@ export function createJobsService({
     processRefunds: perSite('devoluciones de Mercado Pago', processRefunds),
     refreshMpToken: async () =>
       (await sitesService.forEachSite('renovar el pase de Mercado Pago', refreshMpToken)).some(Boolean),
+    warnPlans: perSite('avisos de la prueba', () => signupService?.warn() ?? 0),
     expireHolds: perSite('vencer reservas impagas', expireHolds),
     sendReminders: perSite('recordatorios de mañana', sendReminders),
   };

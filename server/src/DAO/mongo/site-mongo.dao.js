@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { Site } from './models/site.model.js';
 
 /** Los consultorios. Es lo único que se consulta sin estar adentro de uno. */
@@ -33,6 +34,23 @@ class SiteMongoDao {
       { $set: patch },
       { returnDocument: 'after', runValidators: true },
     ).lean();
+  }
+
+  /** Anota que ese aviso del plan ya salió. Devuelve si todavía no había salido. */
+  async takePlanNotice(id, key) {
+    const r = await Site.updateOne(
+      { _id: id, 'plan.until': { $exists: true }, 'plan.notices': { $ne: key } },
+      { $push: { 'plan.notices': key } },
+    );
+    return r.modifiedCount === 1;
+  }
+
+  /** Borra un consultorio recién creado y todo lo suyo. Solo para un alta que quedó a medio hacer. */
+  async discard(id) {
+    for (const model of Object.values(mongoose.models)) {
+      if (model.schema.path('site')) await model.collection.deleteMany({ site: id });
+    }
+    await Site.deleteOne({ _id: id });
   }
 
   /** Cambia la dirección y deja la anterior entre las viejas, en un solo paso. */

@@ -20,7 +20,10 @@ export function AdminBookDialog({ slot, settings, onClose, onDone }) {
   // El precio es el del box, si tiene uno propio; si no, el de la categoría de quien reserva (o el
   // general). El servidor cobra lo mismo.
   const q = quote(settings, slot.start, slot.end, {
-    pricePerHour: priceForBox(slot.box, who?.category?.pricePerHour ?? settings.pricePerHour),
+    pricePerHour: priceForBox(
+      slot.box,
+      (settings.priceByCategory ? who?.category?.pricePerHour : null) ?? settings.pricePerHour,
+    ),
   });
 
   const submit = (e) => {

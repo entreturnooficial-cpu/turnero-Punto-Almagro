@@ -28,6 +28,7 @@ export function createApp({ env, logger, services = createServices({ env, logger
   };
   app.use(cors({ origin: (origin, done) => done(null, allowed(origin)), credentials: true }));
   app.use(requestLogger({ env, logger }));
+  app.use('/api/signup/trials', express.json({ limit: '1mb' })); // trae la foto de la entrada
   app.use(express.json({ limit: '100kb' }));
   app.use(cookieParser());
 

@@ -72,7 +72,7 @@ export function createAvailabilityService({ settingsService, clock = () => new D
     const current = now();
     // Precio de la categoría de quien mira y hasta cuándo puede reservar.
     let pricePerHour = settings.pricePerHour;
-    if (!isAdmin && viewer.category) {
+    if (!isAdmin && settings.priceByCategory && viewer.category) {
       const category = await catalogDao.findCategory(viewer.category);
       if (category) pricePerHour = category.pricePerHour;
     }

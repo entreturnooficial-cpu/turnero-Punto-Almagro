@@ -85,6 +85,14 @@ export function createSitesService({ env, logger }) {
     tagline: site.tagline ?? '',
     accreditation: site.accreditation ?? '',
     brand: site.brand ?? '',
+    theme: { color: site.theme?.color ?? '', letter: site.theme?.letter ?? 'moderna' },
+    // Cambia con cada foto, para que el navegador no muestre la anterior. Vacío: no tiene.
+    cover: site.cover?.key?.match(/-([0-9a-f]{8})\.\w+$/)?.[1] ?? '',
+    contact: {
+      address: site.contact?.address ?? '',
+      phone: site.contact?.phone ?? '',
+      instagram: site.contact?.instagram ?? '',
+    },
     url: urlOf(site),
   });
 
@@ -145,6 +153,9 @@ export function createSitesService({ env, logger }) {
     accreditation = '',
     brand = '',
     oldSlugs = [],
+    theme,
+    contact,
+    plan = null,
   }) {
     const clean = cleanSlug(slug);
     const old = [...new Set(oldSlugs.map(cleanSlug))].filter((s) => s !== clean);
@@ -155,14 +166,19 @@ export function createSitesService({ env, logger }) {
       oldSlugs: old,
       name: String(name).trim(),
       ...brandPatch({ subtitle, tagline, accreditation, brand }),
+      theme,
+      contact,
+      plan,
     });
     cache.clear();
     return site;
   }
 
-  /** Nombre, descripción corta, lema, habilitaciones y carpeta del logo. */
-  async function update(site, { name, ...rest }) {
+  /** Nombre, descripción corta, lema, habilitaciones, carpeta del logo, color, letra y contacto. */
+  async function update(site, { name, theme = {}, contact = {}, ...rest }) {
     const patch = brandPatch(rest);
+    for (const [k, v] of Object.entries(theme)) patch[`theme.${k}`] = v;
+    for (const [k, v] of Object.entries(contact)) patch[`contact.${k}`] = v;
     if (name !== undefined) {
       if (!String(name).trim()) throw badRequest('El consultorio tiene que tener un nombre.');
       patch.name = String(name).trim();
@@ -170,6 +186,25 @@ export function createSitesService({ env, logger }) {
     const updated = Object.keys(patch).length ? await siteDao.update(site._id, patch) : site;
     cache.clear();
     return updated;
+  }
+
+  /** Le pone hasta cuándo tiene cubierta la página, o null para no cobrarle (scripts/site-plan.js). */
+  async function setPlan(site, plan) {
+    const updated = await siteDao.update(site._id, { plan });
+    cache.clear();
+    return updated;
+  }
+
+  async function setCover(site, cover) {
+    const updated = await siteDao.update(site._id, { cover });
+    cache.clear();
+    return updated;
+  }
+
+  /** Deshace un alta que quedó a medio hacer. */
+  async function discard(site) {
+    await siteDao.discard(site._id);
+    cache.clear();
   }
 
   /** Cambia la dirección. La anterior sigue entrando y la página lleva a la nueva. */
@@ -197,6 +232,10 @@ export function createSitesService({ env, logger }) {
     create,
     update,
     rename,
+    setPlan,
+    setCover,
+    discard,
+    assertFreeSlug,
     findBySlug: (slug) => siteDao.findBySlug(slug),
     findById: (id) => siteDao.findById(id),
     list: () => siteDao.findAll(),

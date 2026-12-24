@@ -113,6 +113,12 @@ const SIGNATURES = [
   { mime: 'application/pdf', ext: 'pdf', test: (b) => b.toString('latin1', 0, 5) === '%PDF-' },
 ];
 
+/** Lo mismo, pero solo si es una foto que se puede mostrar. */
+export function detectImage(buffer) {
+  const type = detectFileType(buffer);
+  return type?.mime.startsWith('image/') ? type : null;
+}
+
 export function detectFileType(buffer) {
   if (!buffer || buffer.length < 12) return null;
   return SIGNATURES.find((s) => s.test(buffer)) ?? null;

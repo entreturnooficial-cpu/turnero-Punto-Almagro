@@ -20,6 +20,7 @@ import {
 import { arcaFetch } from '../adapters/arca-fetch.js';
 import { invoiceDao } from '../DAO/mongo/invoice-mongo.dao.js';
 import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
+import { settingsDao } from '../DAO/mongo/settings-mongo.dao.js';
 import { userDao } from '../DAO/mongo/user-mongo.dao.js';
 import { AppError, badRequest, conflict, notFound } from '../handlers/errors/custom-error.js';
 import { netIncome } from '../utils/reservation.util.js';
@@ -91,7 +92,7 @@ export function normalizePem(value) {
  *  - si se cancela un turno ya facturado, la factura se anula entera con una nota de crédito (creditNote).
  * El modo (ARCA_MODE) se cambia solo desde las variables del servidor: apagado, prueba o real.
  *
- * deps.arca (tests): { fetchFn, firmar(ambiente, tra) }.
+ * deps.arca (tests y npm run local): { fetchFn, firmar(ambiente, tra), representative }.
  */
 export function createInvoicesService({ env, logger, notifier, clock, settingsService, arca = {} }) {
   const mode = env.ARCA_MODE ?? 'apagado';
@@ -109,7 +110,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
   }
 
   /** La CUIT de Entreturno: la del certificado real, la que los consultorios autorizan en ARCA. */
-  const representativeCuit = () => certCuit(env.ARCA_CERT);
+  const representativeCuit = () => arca.representative ?? certCuit(env.ARCA_CERT);
 
   /** Quién consulta el padrón: el titular del certificado de ese ambiente. */
   const padronCuit = (ambiente) =>
@@ -579,6 +580,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
           tenantAddress: row.tenant.address,
           businessName: billing.businessName,
           businessAddress: billing.address,
+          businessCondition: billing.condition,
         },
         comprobante,
         fingerprint: fingerprintOf({ comprobante, reservations: row.reservations.map(String) }),
@@ -1010,7 +1012,14 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
       out.ticketExpires = ticket.vence;
       const cred = { token: ticket.token, sign: ticket.sign, cuit: from.cuit };
       out.pointsOfSale = (await puntosVenta(ambiente, cred, fetchFn)).map((p) => p.numero);
+      if (mode === 'real' && out.pointsOfSale.length && !out.pointsOfSale.includes(from.pointOfSale)) {
+        throw new ErrorArca(
+          'punto_de_venta',
+          `ARCA no tiene habilitado el punto de venta ${from.pointOfSale}. Los tuyos para facturar así: ${out.pointsOfSale.join(', ')}.`,
+        );
+      }
       out.lastNumber = await ultimoAutorizado(ambiente, cred, from.pointOfSale, TIPO.factura.C, fetchFn);
+      await settingsDao.update({ 'billing.testedAt': clock() });
       out.ok = true;
     } catch (e) {
       out.ok = false;

@@ -30,6 +30,12 @@ export function useLogin() {
   return useMutation({ mutationFn: authApi.login, onSuccess: setSession });
 }
 
+/** Entrar con el pase que da el alta o «Iniciar sesión» de Entreturno. */
+export function useEnterWithPass() {
+  const setSession = useSetSession();
+  return useMutation({ mutationFn: authApi.enter, onSuccess: setSession });
+}
+
 /** Pedir acceso: crea la cuenta pero no entra hasta confirmar el mail. */
 export function useRegister() {
   return useMutation({ mutationFn: authApi.register });

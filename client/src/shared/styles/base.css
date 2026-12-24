@@ -466,6 +466,10 @@ code {
   .topbar .brand strong {
     font-size: 1rem;
   }
+  /* Un nombre largo baja a otro renglón: si no, empuja «Tu cuenta» afuera de la pantalla. */
+  .topbar .brand {
+    flex: 0 1 auto;
+  }
   .topbar .brand small {
     font-size: 0.72rem;
   }
@@ -1696,4 +1700,35 @@ textarea[aria-invalid='true'] {
   .tabbar:has(> :nth-child(6)) .tab-ico {
     width: 44px;
   }
+}
+
+/* La franja de «Verla como profesional» (app/layouts/PreviewBar.jsx) */
+.preview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 18px;
+  padding: 10px var(--gutter-r) 10px var(--gutter-l);
+  background: #ffd23f;
+  color: #14201f;
+  font-size: 0.92rem;
+}
+.preview-bar p {
+  margin: 0;
+}
+.preview-bar select,
+.preview-bar button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1.5px solid #14201f;
+  border-radius: 999px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.preview-bar option {
+  background: #fff;
 }

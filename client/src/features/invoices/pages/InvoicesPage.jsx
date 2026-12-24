@@ -636,13 +636,13 @@ export function InvoicesPage() {
           <p className="small muted">
             Para prenderla hace falta el certificado de ARCA en el servidor. Mientras tanto podés ver qué se
             facturaría. Los datos del consultorio se cargan en{' '}
-            <Link to="/admin/ajustes">Ajustes → Facturación</Link>.
+            <Link to="/admin/ajustes">Ajustes → Tus datos para facturar</Link>.
           </p>
         )}
         {data?.emitterMissing && (
           <p className="small warn-text">
             Todavía no se puede facturar: faltan datos del consultorio ({data.emitterMissing}). Cargalos en{' '}
-            <Link to="/admin/ajustes">Ajustes → Facturación</Link>.
+            <Link to="/admin/ajustes">Ajustes → Tus datos para facturar</Link>.
           </p>
         )}
         {valid && q.isPending && <PageLoader />}

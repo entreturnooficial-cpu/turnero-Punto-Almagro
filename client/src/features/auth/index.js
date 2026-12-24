@@ -2,6 +2,7 @@
 export {
   useSession,
   useLogin,
+  useEnterWithPass,
   useRegister,
   useLogout,
   useForgotPassword,

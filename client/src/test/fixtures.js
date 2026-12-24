@@ -17,6 +17,7 @@ export const laura = {
 
 export const settings = {
   pricePerHour: 10000,
+  priceByCategory: true,
   slotHours: 4,
   openMin: 480,
   closeMin: 1200,

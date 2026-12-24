@@ -55,6 +55,11 @@ const schema = z.object({
   SITE_URL: optional,
   // El consultorio de las direcciones que no nombran a ninguno (localhost, la de prueba del hosting).
   DEFAULT_SITE: optional,
+  // --- Alta y prueba gratis (/alta) ---
+  // A qué mail se le avisa cuando alguien se anota o se le termina la prueba. Sin esto, no se puede anotar nadie.
+  SIGNUP_OWNER: optional,
+  // Dónde está la Agenda (https://agenda.entreturno.com.ar): comparte el dominio, así que se le pregunta si una dirección está libre.
+  AGENDA_URL: optional,
   // Con esto, la API solo atiende lo que le pasa el proxy de la página, que manda este mismo secreto.
   PROXY_SECRET: optional,
 });
@@ -120,6 +125,7 @@ export function loadEnv(source = process.env) {
   return {
     ...env,
     PUBLIC_API_URL: publicApiUrl,
+    AGENDA_URL: env.AGENDA_URL?.replace(/\/+$/, ''),
     SITE_DOMAIN: siteDomain,
     DEFAULT_SITE: defaultSite,
     SITE_URL: (env.SITE_URL ?? (siteDomain ? `https://{slug}.${siteDomain}` : env.CLIENT_URL)).replace(

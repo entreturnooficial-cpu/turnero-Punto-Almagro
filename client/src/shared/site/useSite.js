@@ -9,6 +9,7 @@ export const NO_SITE = {
   tagline: '',
   accreditation: '',
   brand: '',
+  cover: '',
   url: '',
 };
 
@@ -37,6 +38,9 @@ export function useSite() {
   });
   return { site: data?.name ? data : NO_SITE, loading: isPending, missing: error?.code === 'SITE_NOT_FOUND' };
 }
+
+/** La foto de la entrada, o '' si no subió ninguna. */
+export const coverUrl = (site) => (site.cover ? api.url(`/public/cover?v=${site.cover}`) : '');
 
 /** El nombre del consultorio para lo que no es un componente (por ejemplo, armar un enlace). */
 export const siteName = () => last.name;

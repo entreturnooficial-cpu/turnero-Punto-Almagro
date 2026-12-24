@@ -67,7 +67,13 @@ export const invoiceSchema = new mongoose.Schema(
     receptorName: String,
     // Lo demás que se imprime, como estaba al facturar: si alguien se muda, la factura vieja no cambia.
     printed: {
-      type: { tenantName: String, tenantAddress: String, businessName: String, businessAddress: String },
+      type: {
+        tenantName: String,
+        tenantAddress: String,
+        businessName: String,
+        businessAddress: String,
+        businessCondition: String,
+      },
       default: undefined,
       _id: false,
     },

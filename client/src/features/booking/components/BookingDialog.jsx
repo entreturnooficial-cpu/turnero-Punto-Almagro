@@ -154,6 +154,7 @@ export function BookingDialog({ slot, settings, onClose }) {
   // ajustes; si pasa, se paga completa (el servidor controla lo mismo).
   const cap = settings.depositCap;
   const owed = owedTotal(mine.data ?? []);
+  const { payChoice = 'elige' } = settings;
   const senaCapped = cap !== null && cap !== undefined && n > 0 && owed + q.total * n > cap;
   const each = payType === 'sena' ? q.deposit : q.total;
   const amountNow = each * n;
@@ -363,35 +364,39 @@ export function BookingDialog({ slot, settings, onClose }) {
             )}
             <h3 className="q">¿Cuánto pagás ahora?</h3>
             <div className="opts">
-              <Option
-                selected={payType === 'total'}
-                onClick={() => {
-                  setPayType('total');
-                  setStep(2);
-                }}
-                disabled={!n || tooMany}
-                title="Todo ahora"
-                amount={money(q.total * n)}
-                sub={many ? `${n} turnos abonados` : 'Ya queda todo abonado'}
-                flag="Recomendado"
-              />
-              <Option
-                selected={payType === 'sena' && !senaCapped}
-                onClick={() => {
-                  setPayType('sena');
-                  setStep(2);
-                }}
-                disabled={!n || tooMany || senaCapped}
-                title={`Seña del ${settings.depositPct}%`}
-                amount={senaCapped ? null : money(q.deposit * n)}
-                sub={
-                  !senaCapped
-                    ? `El resto (${money((q.total - q.deposit) * n)}) ${many ? 'antes de cada turno' : 'antes del turno'}`
-                    : owed
-                      ? `Con seña, lo que tenés sin terminar de pagar puede sumar hasta ${money(cap)} (ya tenés ${money(owed)}): esta reserva se paga completa`
-                      : `Las reservas de más de ${money(cap)} se pagan completas`
-                }
-              />
+              {payChoice !== 'sena' && (
+                <Option
+                  selected={payType === 'total'}
+                  onClick={() => {
+                    setPayType('total');
+                    setStep(2);
+                  }}
+                  disabled={!n || tooMany}
+                  title="Todo ahora"
+                  amount={money(q.total * n)}
+                  sub={many ? `${n} turnos abonados` : 'Ya queda todo abonado'}
+                  flag="Recomendado"
+                />
+              )}
+              {payChoice !== 'total' && (
+                <Option
+                  selected={payType === 'sena' && !senaCapped}
+                  onClick={() => {
+                    setPayType('sena');
+                    setStep(2);
+                  }}
+                  disabled={!n || tooMany || senaCapped}
+                  title={`Seña del ${settings.depositPct}%`}
+                  amount={senaCapped ? null : money(q.deposit * n)}
+                  sub={
+                    !senaCapped
+                      ? `El resto (${money((q.total - q.deposit) * n)}) ${many ? 'antes de cada turno' : 'antes del turno'}`
+                      : owed
+                        ? `Con seña, lo que tenés sin terminar de pagar puede sumar hasta ${money(cap)} (ya tenés ${money(owed)}): esta reserva se paga completa`
+                        : `Las reservas de más de ${money(cap)} se pagan completas`
+                  }
+                />
+              )}
             </div>
           </>
         )}

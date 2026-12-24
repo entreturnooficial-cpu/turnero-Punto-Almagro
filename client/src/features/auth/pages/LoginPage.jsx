@@ -4,11 +4,13 @@ import { useLogin, useResendConfirmation } from '../hooks/useSession.js';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { Field, PasswordField, FormError, SubmitButton } from '../components/fields.jsx';
 import { formValues, looksLikeEmail, markInvalid } from '../utils/forms.js';
+import { useSite } from '../../../shared/site/useSite.js';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
 
 /** Ingresar con mail y contraseña. Al entrar, los guards llevan a cada uno a su inicio. */
 export function LoginPage() {
   useTitle('Ingresar');
+  const { site } = useSite();
   const login = useLogin();
   const resend = useResendConfirmation();
   const toast = useToast();
@@ -62,7 +64,7 @@ export function LoginPage() {
         )}
         <SubmitButton busy={login.isPending}>Ingresar</SubmitButton>
       </form>
-      {import.meta.env.DEV && (
+      {import.meta.env.DEV && site.slug === 'demo' && (
         <p className="small muted center">
           Usuarios de prueba: yanina@demo.com, laura@demo.com… · contraseña <code>demo1234</code>
         </p>

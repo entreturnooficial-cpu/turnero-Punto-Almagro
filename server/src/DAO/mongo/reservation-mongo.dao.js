@@ -60,6 +60,11 @@ class ReservationMongoDao {
     return Reservation.exists({ box: boxId });
   }
 
+  /** ¿Tiene reservas en pie de esa fecha en adelante? */
+  existsUpcomingForBox(boxId, from, instant) {
+    return Reservation.exists({ box: boxId, date: { $gte: from }, ...active(instant) });
+  }
+
   /* ---------- Altas ---------- */
 
   createMany(list, session = null) {

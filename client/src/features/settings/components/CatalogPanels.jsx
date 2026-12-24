@@ -1,10 +1,13 @@
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ErrorState, FormError, Spinner } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { useRefreshAll } from '../../../shared/hooks/useRefreshAll.js';
+import { shrinkPhoto } from '../../../shared/utils/shrinkPhoto.js';
+import { PhotoPicker } from './PhotoPicker.jsx';
 import { catalogApi } from '../api/catalog.api.js';
 
+const MAX_BYTES = 5 * 1024 * 1024;
 const toInt = (v) => (v === '' ? NaN : Number(v));
 
 /**
@@ -78,7 +81,10 @@ function CatalogPanel({
   textLabel,
   renderExtra,
   noun,
+  nested = false, // adentro de otra parte de Ajustes
 }) {
+  const Wrap = nested ? 'div' : 'section';
+  const Title = nested ? 'h3' : 'h2';
   const qc = useQueryClient();
   const toast = useToast();
   const refresh = useRefreshAll();
@@ -103,9 +109,9 @@ function CatalogPanel({
   });
 
   return (
-    <section className="panel stack">
+    <Wrap className={nested ? 'stack' : 'panel stack'}>
       <div className="panel-head">
-        <h2 className="card-title">{title}</h2>
+        <Title className="card-title">{title}</Title>
         {!adding && (
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAdding(true)}>
             Agregar {noun}
@@ -151,13 +157,12 @@ function CatalogPanel({
           <FormError>{add.error?.message}</FormError>
         </div>
       )}
-    </section>
+    </Wrap>
   );
 }
 
 /** Subir, ver o quitar la foto de un box o una máquina. */
 export function PhotoControl({ kind, item, label }) {
-  const id = useId();
   const qc = useQueryClient();
   const toast = useToast();
   const refresh = useRefreshAll();
@@ -172,7 +177,9 @@ export function PhotoControl({ kind, item, label }) {
     toast(msg);
   };
   const upload = useMutation({
-    mutationFn: (file) => catalogApi.uploadPhoto(kind, item.id, file),
+    // Las del celular pesan más de lo que se deja subir: se achican.
+    mutationFn: async (file) =>
+      catalogApi.uploadPhoto(kind, item.id, file.size > MAX_BYTES ? await shrinkPhoto(file) : file),
     onSuccess: () => done('Foto guardada.', true),
     onError: fail,
   });
@@ -184,48 +191,23 @@ export function PhotoControl({ kind, item, label }) {
   const busy = upload.isPending || remove.isPending;
 
   return (
-    <div className="photo-control">
-      {has ? (
-        <img
-          src={catalogApi.photoUrl(kind, item.id, version)}
-          alt={`Foto de ${label}`}
-          className="photo-thumb"
-        />
-      ) : (
-        <span className="photo-thumb empty-photo" aria-hidden="true" />
-      )}
-      <label htmlFor={id} className={`btn btn-ghost btn-sm${busy ? ' disabled' : ''}`}>
-        {busy && <span className="spinner" aria-hidden="true" />}
-        {has ? 'Cambiar foto' : 'Subir foto'}
-      </label>
-      <input
-        id={id}
-        type="file"
-        accept="image/jpeg,image/png,image/webp"
-        className="sr-only"
-        disabled={busy}
-        onChange={(e) => {
-          const file = e.target.files?.[0];
-          e.target.value = '';
-          if (!file) return;
-          if (file.size > 5 * 1024 * 1024) return fail(new Error('La foto pesa más de 5 MB.'));
-          upload.mutate(file);
-        }}
-      />
-      {has && (
-        <button type="button" className="inline-link" disabled={busy} onClick={() => remove.mutate()}>
-          Quitar
-        </button>
-      )}
-    </div>
+    <PhotoPicker
+      src={has ? catalogApi.photoUrl(kind, item.id, version) : ''}
+      alt={`Foto de ${label}`}
+      busy={busy}
+      onPick={(file) => upload.mutate(file)}
+      onRemove={() => remove.mutate()}
+    />
   );
 }
 
+/** Va adentro de «Boxes», cuando se cobra según el tipo de profesional. */
 export function CategoriesPanel() {
   return (
     <CatalogPanel
+      nested
       title="Categorías de profesionales"
-      intro="Cada profesional elige su categoría al registrarse y paga el precio por hora de esa categoría, salvo en los boxes que tengan su propio precio (se pone más abajo, en «Boxes»). Podés cambiarle la categoría desde Profesionales."
+      intro="Cada profesional elige la suya al registrarse y paga ese precio. Se la podés cambiar desde Profesionales; quien no tenga ninguna paga el precio general."
       queryKey={['categories']}
       list={catalogApi.categories}
       create={catalogApi.createCategory}
@@ -251,22 +233,5 @@ export function MachinesPanel() {
       noun="máquina"
       renderExtra={(m) => <PhotoControl kind="machines" item={m} label={m.name} />}
     />
-  );
-}
-
-export function BoxPhotosPanel({ boxes }) {
-  return (
-    <section className="panel stack">
-      <h2 className="card-title">Fotos de los boxes</h2>
-      <p className="muted small">
-        Las profesionales las ven en el reglamento y al reservar. JPG, PNG o WEBP, hasta 5 MB.
-      </p>
-      {boxes.map((b) => (
-        <div key={b.id} className="box-photo-row">
-          <strong>{b.name}</strong>
-          <PhotoControl kind="boxes" item={b} label={b.name} />
-        </div>
-      ))}
-    </section>
   );
 }

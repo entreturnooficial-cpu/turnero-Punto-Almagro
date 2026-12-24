@@ -59,6 +59,9 @@ const paidOctober = (tenant, box, date = '2026-10-05') =>
     payments: [],
   });
 
+/** Lo que ARCA pide que diga la factura, además de la CUIT. */
+const FISCAL = { businessName: 'Consultorio', address: 'Calle 123, CABA' };
+
 describe('varios consultorios en un solo sistema', () => {
   let demo;
   let other;
@@ -72,7 +75,7 @@ describe('varios consultorios en un solo sistema', () => {
     const arcaSim = crearArcaSimulado({ puntosDeVenta: [3] });
     const ctx = makeApp(
       { ARCA_MODE: 'prueba', ARCA_TEST_CUIT: '20123456786', ARCA_TEST_POINT_OF_SALE: '3' },
-      { arca: { fetchFn: arcaSim.fetchFn, firmar: () => Buffer.from('CMS-DE-PRUEBA').toString('base64') } },
+      { arca: { fetchFn: arcaSim.fetchFn, firmar: (_, tra) => Buffer.from(tra).toString('base64') } },
     );
     await paidOctober(demo.users.laura._id, demo.boxes[0]._id);
     await inOther(() => paidOctober(other.users.laura._id, other.boxes[0]._id));
@@ -87,6 +90,8 @@ describe('varios consultorios en un solo sistema', () => {
     expect(ids(otherView)).toEqual([String(other.users.laura._id), String(other.users.martin._id)].sort());
 
     // En el de ejemplo se factura; en el otro no aparece nada de eso.
+    await yaninaDemo.patch('/api/settings').send({ billing: FISCAL });
+    await yaninaOther.patch('/api/settings').send({ billing: FISCAL });
     const run = (await yaninaDemo.post('/api/invoices/run').send({ period: '2026-10' })).body;
     expect(run.emitidas).toHaveLength(1);
     const inv = await Invoice.findOne();
@@ -122,7 +127,8 @@ describe('varios consultorios en un solo sistema', () => {
     const yaninaDemo = await loginAs(ctx.app, 'yanina');
     const yaninaOther = await loginAlmagro(ctx.app, 'yanina');
     // Cada uno con su CUIT y, a propósito, el mismo número de punto de venta.
-    const billing = (who, cuit) => who.patch('/api/settings').send({ billing: { cuit, pointOfSale: 3 } });
+    const billing = (who, cuit) =>
+      who.patch('/api/settings').send({ billing: { cuit, pointOfSale: 3, ...FISCAL } });
     expect((await billing(yaninaDemo, '20123456786')).status).toBe(200);
     expect((await billing(yaninaOther, '27123456780')).status).toBe(200);
     await paidOctober(demo.users.laura._id, demo.boxes[0]._id);
@@ -156,7 +162,7 @@ describe('varios consultorios en un solo sistema', () => {
     const yanina = await loginAlmagro(ctx.app, 'yanina');
     const settings = await yanina
       .patch('/api/settings')
-      .send({ billing: { cuit: '27123456780', pointOfSale: 3 } });
+      .send({ billing: { cuit: '27123456780', pointOfSale: 3, ...FISCAL } });
     expect(settings.status).toBe(200);
     await inOther(() => paidOctober(other.users.laura._id, other.boxes[0]._id));
     await inOther(() => paidOctober(other.users.martin._id, other.boxes[1]._id, '2026-10-06'));

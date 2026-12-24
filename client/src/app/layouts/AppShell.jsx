@@ -5,7 +5,9 @@ import { ThemeSwitch } from '../../shared/ui/ThemeSwitch.jsx';
 import { AccountMenu, useSession } from '../../features/auth/index.js';
 import { useStats } from '../../features/stats/index.js';
 import { NotificationBell } from '../../features/notifications/index.js';
+import { PlanNotice } from '../../features/plan/index.js';
 import { NAV } from '../navigation.js';
+import { PreviewBar } from './PreviewBar.jsx';
 
 /**
  * Marco de la app logueada: barra superior con las secciones (en la compu), barra de pestañas
@@ -27,6 +29,7 @@ export function AppShell() {
 
   return (
     <>
+      {user.preview && <PreviewBar />}
       <header className="topbar">
         <div className="topbar-inner">
           <Brand />
@@ -54,6 +57,7 @@ export function AppShell() {
       </header>
 
       <main className="container enter" key={pathname}>
+        {user.role === 'admin' && <PlanNotice />}
         <Outlet />
       </main>
 

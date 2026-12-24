@@ -2,8 +2,9 @@ import { boxDao } from '../DAO/mongo/box-mongo.dao.js';
 import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
 import { availabilityDao } from '../DAO/mongo/availability-mongo.dao.js';
 import { conflict, notFound } from '../handlers/errors/custom-error.js';
+import { localNow } from '../utils/time.util.js';
 
-export function createBoxesService() {
+export function createBoxesService({ clock }) {
   const list = ({ includeInactive = false } = {}) => boxDao.findAll({ includeInactive });
 
   async function get(id) {
@@ -16,8 +17,18 @@ export function createBoxesService() {
     return boxDao.create({ order: await boxDao.nextOrder(), ...data });
   }
 
+  /** Un box desactivado no está en la agenda: que no se lleve reservas que todavía no pasaron. */
+  async function assertCanTurnOff(box) {
+    const instant = clock();
+    if (await reservationDao.existsUpcomingForBox(box._id, localNow(instant).date, instant)) {
+      throw conflict('Ese box tiene reservas por delante: cambialas o cancelalas antes de desactivarlo.');
+    }
+    if ((await boxDao.findAll()).length < 2) throw conflict('Es el único box activo: tiene que quedar uno.');
+  }
+
   async function update(id, patch) {
-    await get(id);
+    const box = await get(id);
+    if (patch.active === false && box.active) await assertCanTurnOff(box);
     return boxDao.update(id, patch);
   }
 

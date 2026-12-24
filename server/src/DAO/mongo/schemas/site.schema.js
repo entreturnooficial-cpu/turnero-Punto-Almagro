@@ -21,6 +21,13 @@ export const RESERVED_SLUGS = new Set([
   'soporte',
   'ayuda',
   'demo-api',
+  'agenda',
+  'alta',
+  'consultorio',
+  'consultorios',
+  'panel',
+  'pagos',
+  'yanina',
 ]);
 
 /**
@@ -45,6 +52,34 @@ export const siteSchema = new mongoose.Schema(
     // La carpeta pública con el logo del consultorio (por ejemplo /marcas/puntoalmagro), que tiene logo.png,
     // isotipo.png, favicon.png y apple-touch-icon.png. Vacío: la página usa la marca genérica.
     brand: { type: String, trim: true, default: '', maxlength: 80, match: BRAND_RE },
+    // El color (vacío: el de fábrica) y la letra de los títulos.
+    theme: {
+      color: { type: String, default: '', match: /^(?:|#[0-9a-fA-F]{6})$/ },
+      letter: { type: String, enum: ['moderna', 'clasica'], default: 'moderna' },
+    },
+    // La foto de la pantalla de entrada (services/cover.service.js). Vacío: el color.
+    cover: {
+      type: new mongoose.Schema({ key: String, mime: String }, { _id: false }),
+      default: null,
+    },
+    // Dónde queda y cómo contactarlo: se ve en la pantalla de entrada.
+    contact: {
+      address: { type: String, trim: true, default: '', maxlength: 120 },
+      phone: { type: String, trim: true, default: '', maxlength: 40 },
+      instagram: { type: String, trim: true, default: '', maxlength: 60 },
+    },
+    // Hasta cuándo tiene cubierta la página, por la prueba o por lo que pagó (utils/plan.util.js). Sin plan, no se le cobra.
+    plan: {
+      type: new mongoose.Schema(
+        {
+          until: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
+          paid: { type: Boolean, default: false },
+          notices: { type: [String], default: [] }, // los avisos que ya salieron
+        },
+        { _id: false },
+      ),
+      default: null,
+    },
     active: { type: Boolean, default: true },
   },
   { timestamps: true },

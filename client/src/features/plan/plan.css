@@ -1,0 +1,38 @@
+/* La prueba y el plan del consultorio. */
+.plan-aviso {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin: 0 0 18px;
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  line-height: 1.45;
+}
+.plan-aviso.terminado {
+  background: var(--warn-soft);
+}
+.plan-aviso svg {
+  flex: none;
+  margin-top: 2px;
+}
+.plan-aviso a {
+  font-weight: 700;
+  color: inherit;
+}
+.plan-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 14px;
+}
+.plan-card {
+  display: grid;
+  gap: 10px;
+  padding: 18px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+}
+.plan-precio strong {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+}

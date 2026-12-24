@@ -27,8 +27,8 @@ export function RulesPage() {
   const categories = useQuery({ queryKey: ['categories'], queryFn: catalogApi.categories });
   const machines = useQuery({ queryKey: ['machines'], queryFn: catalogApi.machines });
   const myCategoryId = typeof user?.category === 'object' ? user?.category?.id : user?.category;
-  const myCategory = categories.data?.find((c) => c.id === myCategoryId);
-  const hourPrice = myCategory?.pricePerHour ?? s?.pricePerHour;
+  const myCategory = s?.priceByCategory && categories.data?.find((c) => c.id === myCategoryId);
+  const hourPrice = (myCategory || s)?.pricePerHour;
   const activeMachines = (machines.data ?? []).filter((m) => m.active !== false);
   // Los boxes con precio propio se cobran a ese precio, sin importar la categoría.
   const ownPrice = (b) => Number.isFinite(b.pricePerHour);

@@ -2,10 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { catalogDao } from '../DAO/mongo/catalog-mongo.dao.js';
 import { userDao } from '../DAO/mongo/user-mongo.dao.js';
 import { boxDao } from '../DAO/mongo/box-mongo.dao.js';
-import { detectFileType } from '../adapters/storage.adapter.js';
+import { detectImage } from '../adapters/storage.adapter.js';
 import { badRequest, conflict, notFound } from '../handlers/errors/custom-error.js';
-
-const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 /** Categorías de profesional, máquinas y fotos de boxes y máquinas. */
 export function createCatalogService({ storage }) {
@@ -41,8 +39,8 @@ export function createCatalogService({ storage }) {
   /** Foto de un box o una máquina: solo imágenes (reconocidas por su contenido), hasta 5 MB. */
   async function savePhoto(kind, id, file) {
     if (!file) throw badRequest('Elegí una foto.');
-    const type = detectFileType(file.buffer);
-    if (!type || !IMAGE_TYPES.includes(type.mime)) throw badRequest('La foto tiene que ser JPG, PNG o WEBP.');
+    const type = detectImage(file.buffer);
+    if (!type) throw badRequest('La foto tiene que ser JPG, PNG o WEBP.');
     const key = `fotos/${kind}/${id}-${randomUUID().slice(0, 8)}.${type.ext}`;
     const target = kind === 'boxes' ? await boxDao.findById(id) : await catalogDao.findMachine(id);
     if (!target) throw notFound(kind === 'boxes' ? 'Ese box ya no existe.' : 'Esa máquina ya no existe.');

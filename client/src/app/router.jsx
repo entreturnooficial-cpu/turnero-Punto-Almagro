@@ -21,11 +21,13 @@ import { PaymentResultPage, SimulatedPaymentPage, AdminPaymentsPage } from '../f
 import { TenantsPage } from '../features/tenants/index.js';
 import { SummaryPage } from '../features/stats/index.js';
 import { SettingsPage } from '../features/settings/index.js';
+import { AccessPage, EnterPage, SignupLayout, SignupPage } from '../features/signup/index.js';
 import { InvoicesPage } from '../features/invoices/index.js';
 
 /*
  * Rutas.
  * /pago/resultado y /pago/simulado son las que usa la API en los links de Mercado Pago;
+ * /alta es de Entreturno (crear la página de un consultorio) y /entrar, a donde se llega desde ahí;
  * /restablecer es la del mail para cambiar la contraseña.
  */
 export const routes = [
@@ -33,6 +35,15 @@ export const routes = [
     errorElement: <RouteError />,
     children: [
       { path: '/', element: <HomeRedirect /> },
+      {
+        path: '/alta',
+        element: <SignupLayout />,
+        children: [
+          { index: true, element: <SignupPage /> },
+          { path: 'entrar', element: <AccessPage /> },
+        ],
+      },
+      { path: '/entrar', element: <EnterPage homeFor={homeFor} /> },
       {
         element: <AuthLayout />,
         children: [

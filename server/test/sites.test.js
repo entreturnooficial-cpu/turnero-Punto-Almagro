@@ -27,6 +27,8 @@ const OTHER = {
   tagline: 'Tu espacio para atender',
   accreditation: 'Habilitado por el Gobierno de la Ciudad de Buenos Aires y el Ministerio de Salud',
   brand: '/marcas/puntoalmagro',
+  theme: { color: '', letter: 'moderna' },
+  contact: { address: '', phone: '', instagram: '' },
   active: true,
 };
 const ALMAGRO = 'almagro.localhost:5173';
@@ -68,6 +70,9 @@ describe('consultorios', () => {
         tagline: 'Tu espacio para atender',
         accreditation: 'Habilitado por el Gobierno de la Ciudad de Buenos Aires y el Ministerio de Salud',
         brand: '/marcas/puntoalmagro',
+        theme: { color: '', letter: 'moderna' },
+        cover: '',
+        contact: { address: '', phone: '', instagram: '' },
         url: 'http://localhost:5173',
       });
 

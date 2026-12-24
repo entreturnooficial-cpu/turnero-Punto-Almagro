@@ -5,6 +5,7 @@ import { fmtDateShort, fmtStamp, money, shortRange } from '../../../shared/utils
 import { formatCuit, IVA_OPTIONS } from '../../auth/index.js';
 import { TenantProfileDialog } from './TenantProfileDialog.jsx';
 import { statusKey } from '../../reservations/index.js';
+import { useSettings } from '../../settings/index.js';
 import { useTenantSummary } from '../hooks/useTenants.js';
 
 const accountStatus = (s) => (s === 'pendiente' ? 'pendiente_cuenta' : s);
@@ -14,6 +15,7 @@ export function TenantCard({ user, onClose, onOpenReservation }) {
   const summary = useTenantSummary(user.id);
   const [editing, setEditing] = useState(false);
   const sm = summary.data;
+  const byCategory = useSettings().data?.priceByCategory;
   return (
     <Modal
       open
@@ -67,12 +69,16 @@ export function TenantCard({ user, onClose, onOpenReservation }) {
             </div>
           </div>
           <dl className="details tenant-facts">
-            <dt>Categoría</dt>
-            <dd>
-              {sm.category
-                ? `${sm.category.name} · ${money(sm.category.pricePerHour)} la hora`
-                : 'Sin categoría (precio general)'}
-            </dd>
+            {byCategory && (
+              <>
+                <dt>Categoría</dt>
+                <dd>
+                  {sm.category
+                    ? `${sm.category.name} · ${money(sm.category.pricePerHour)} la hora`
+                    : 'Sin categoría (precio general)'}
+                </dd>
+              </>
+            )}
             <dt>CUIT</dt>
             <dd>{user.cuit ? formatCuit(user.cuit) : 'Sin cargar'}</dd>
             <dt>IVA</dt>

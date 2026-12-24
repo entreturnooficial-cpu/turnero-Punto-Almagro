@@ -37,6 +37,11 @@ class UserMongoDao {
     return User.find({ role: 'admin' });
   }
 
+  /** Las cuentas de administración con ese mail, con lo que hace falta para entrar. Mira la de todos los consultorios (runUnscoped). */
+  findAdminsByEmail(email) {
+    return User.find({ email, role: 'admin' }).select('+passwordHash +tokenVersion').limit(20);
+  }
+
   existsAdmin() {
     return User.exists({ role: 'admin' });
   }

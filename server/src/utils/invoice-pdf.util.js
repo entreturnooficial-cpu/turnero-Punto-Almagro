@@ -115,7 +115,9 @@ export async function renderInvoicesPdf(items, { compress = true } = {}) {
       .font('Helvetica')
       .fontSize(9)
       .text(`Domicilio comercial: ${p.businessAddress || ''}`, 47, top + 100, { width: 205 });
-    doc.text('Condición frente al IVA: Responsable Monotributo', 47, top + 138, { width: 205 });
+    // Las facturas de antes no guardaban la condición: eran todas de monotributo.
+    const condition = p.businessCondition === 'exento' ? 'IVA Sujeto Exento' : 'Responsable Monotributo';
+    doc.text(`Condición frente al IVA: ${condition}`, 47, top + 138, { width: 205 });
     doc
       .font('Helvetica-Bold')
       .fontSize(16)

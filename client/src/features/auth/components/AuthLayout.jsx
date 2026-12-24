@@ -1,6 +1,7 @@
 import { Outlet } from 'react-router';
 import { Brand } from '../../../shared/ui/Brand.jsx';
-import { useSite } from '../../../shared/site/useSite.js';
+import { coverUrl, useSite } from '../../../shared/site/useSite.js';
+import { Hero } from './Hero.jsx';
 import '../styles/auth.css';
 
 /**
@@ -49,6 +50,26 @@ function HeroPreview() {
   );
 }
 
+/** Dónde queda y cómo contactarlo, si lo cargó. */
+function Contact({ address, phone, instagram }) {
+  if (!address && !phone && !instagram) return null;
+  return (
+    <p className="hero-contact">
+      {address && <span>{address}</span>}
+      {phone && <a href={`tel:${phone.replace(/[^\d+]/g, '')}`}>{phone}</a>}
+      {instagram && (
+        <a
+          href={`https://www.instagram.com/${encodeURIComponent(instagram)}`}
+          target="_blank"
+          rel="noreferrer"
+        >
+          @{instagram}
+        </a>
+      )}
+    </p>
+  );
+}
+
 const DEFAULT_TITLE = 'Tu box en el consultorio, reservado en tres toques.';
 const DEFAULT_SUB =
   'Espacios equipados. Ves solo los horarios libres, pagás online y te llega la confirmación por mail.';
@@ -62,26 +83,25 @@ export function AuthLayout() {
   const { site, loading } = useSite();
   return (
     <div className="auth">
-      <section className="auth-hero">
-        <div className="auth-hero-inner" style={loading ? { visibility: 'hidden' } : undefined}>
-          {site.brand ? (
-            <img
-              className="auth-logo"
-              src={`${site.brand}/logo.png`}
-              alt={[site.name, site.subtitle].filter(Boolean).join(' · ')}
-              width="112"
-              height="112"
-            />
-          ) : (
-            <Brand />
-          )}
-          <h1>{site.tagline || DEFAULT_TITLE}</h1>
-          <p className="hero-sub">
-            {site.accreditation ? `${site.accreditation} Reservás por turnos y pagás online.` : DEFAULT_SUB}
-          </p>
-          <HeroPreview />
-        </div>
-      </section>
+      <Hero photo={coverUrl(site)} name={site.name} hidden={loading}>
+        {site.brand ? (
+          <img
+            className="auth-logo"
+            src={`${site.brand}/logo.png`}
+            alt={[site.name, site.subtitle].filter(Boolean).join(' · ')}
+            width="112"
+            height="112"
+          />
+        ) : (
+          <Brand />
+        )}
+        <h1>{site.tagline || DEFAULT_TITLE}</h1>
+        <p className="hero-sub">
+          {site.accreditation ? `${site.accreditation} Reservás por turnos y pagás online.` : DEFAULT_SUB}
+        </p>
+        <Contact {...site.contact} />
+        <HeroPreview />
+      </Hero>
       <main className="auth-panel">
         <div className="auth-card">
           <Outlet />

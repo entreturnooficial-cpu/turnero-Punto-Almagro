@@ -51,6 +51,8 @@ export const loginSchema = z.object({
   password: z.string({ error: 'Ingresá tu contraseña.' }).min(1, 'Ingresá tu contraseña.').max(200),
 });
 
+export const passSchema = z.object({ pass: z.string().min(20, 'El link no es válido.').max(1000) });
+
 export const forgotSchema = z.object({ email });
 
 export const resetSchema = z.object({

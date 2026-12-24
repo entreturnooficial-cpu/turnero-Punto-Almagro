@@ -1,0 +1,82 @@
+/* Ajustes → Conexión con ARCA: el video, los cuatro pasos numerados y el cartel de conectada. */
+.arca-video {
+  max-width: 720px;
+  margin: 0;
+}
+.arca-video video {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9; /* guarda su lugar aunque todavía no haya cargado */
+  border-radius: 14px;
+  background: #0b3a3b;
+}
+.arca-video figcaption {
+  margin-top: 8px;
+}
+.arca-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: paso;
+}
+.arca-steps > li {
+  position: relative;
+  padding: 0 0 20px 46px;
+  counter-increment: paso;
+}
+.arca-steps > li:last-child {
+  padding-bottom: 0;
+}
+.arca-steps > li::before {
+  content: counter(paso);
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  box-sizing: border-box;
+  border: 2px solid var(--line-strong);
+  border-radius: 50%;
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+.arca-steps > li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 15px;
+  top: 36px;
+  bottom: 4px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--line);
+}
+.arca-steps b {
+  display: block;
+  line-height: 32px;
+}
+.arca-steps p {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.arca-ok {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--ok-soft);
+  color: var(--ok);
+}
+.arca-ok svg {
+  flex: none;
+}
+.arca-ok b {
+  display: block;
+}
+.arca-ok p {
+  margin: 2px 0 0;
+}

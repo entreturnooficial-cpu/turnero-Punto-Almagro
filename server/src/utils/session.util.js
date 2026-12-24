@@ -20,6 +20,23 @@ export function verifySession(env, token) {
   }
 }
 
+/** Un pase para entrar a una página desde otra dirección (la cookie es de cada dirección). Dura poco y no sirve como sesión. */
+const ENTRY = { audience: 'entrada', algorithm: 'HS256', expiresIn: '10m' };
+export const signEntry = (env, user) =>
+  jwt.sign(
+    { sub: String(user._id), site: String(user.site), version: user.tokenVersion ?? 0 },
+    env.JWT_SECRET,
+    ENTRY,
+  );
+
+export function readEntry(env, pass) {
+  try {
+    return jwt.verify(pass, env.JWT_SECRET, { algorithms: ['HS256'], audience: ENTRY.audience });
+  } catch {
+    return null;
+  }
+}
+
 function cookieOptions(env) {
   return {
     httpOnly: true,

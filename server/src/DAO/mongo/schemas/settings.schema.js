@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { BILLING_CONDITIONS } from '../../../utils/constants/settings.constants.js';
 import { siteScope } from '../plugins/site-scope.plugin.js';
 
 export const settingsSchema = new mongoose.Schema(
@@ -11,7 +12,9 @@ export const settingsSchema = new mongoose.Schema(
     openDays: [Number],
     openHolidays: [String], // feriados en los que igual se atiende ('AAAA-MM-DD')
     closedDates: [String], // otros días cerrados: puentes, vacaciones ('AAAA-MM-DD')
+    payChoice: { type: String, enum: ['elige', 'sena', 'total'] }, // qué paga al reservar: lo que elija, la seña o todo
     depositPct: Number,
+    priceByCategory: Boolean, // ¿las categorías de profesional cambian el precio? Si no, todas pagan lo mismo
     cancelDays: Number,
     lateRefundPct: Number,
     terms: String,
@@ -30,10 +33,12 @@ export const settingsSchema = new mongoose.Schema(
     // Facturación con ARCA (los datos del consultorio)
     // (Ingresos Brutos e inicio de actividades se sacaron: no hacen falta para facturar.)
     billing: {
+      condition: { type: String, enum: BILLING_CONDITIONS, default: 'monotributo' },
       cuit: String,
       businessName: String,
       address: String,
       pointOfSale: Number,
+      testedAt: Date, // la última vez que «Probar la conexión» anduvo con estos datos
     },
   },
   { timestamps: true },

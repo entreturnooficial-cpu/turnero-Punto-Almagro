@@ -51,6 +51,20 @@ describe('PDF de facturas', () => {
       codAut: 12345678901234,
     });
   });
+  it('imprime la condición con la que se facturó; las de antes, monotributo', async () => {
+    const textOf = async (printed) =>
+      [
+        ...(await renderInvoicesPdf([{ ...item, invoice: { ...invoice, printed } }], { compress: false }))
+          .toString('latin1')
+          .matchAll(/<([0-9a-f]+)>/gi),
+      ]
+        .map((m) => Buffer.from(m[1], 'hex').toString('latin1'))
+        .join('');
+    expect(await textOf({ businessName: 'Consultorio', businessCondition: 'exento' })).toContain(
+      'IVA Sujeto Exento',
+    );
+    expect(await textOf({ businessName: 'Consultorio' })).toContain('Responsable Monotributo');
+  });
   it('imprime y comunica el rango elegido', async () => {
     const ranged = { ...invoice, period: '2026-11-01..2026-11-15', from: '2026-11-01', to: '2026-11-15' };
     const pdf = await renderInvoicesPdf([{ ...item, invoice: ranged }], { compress: false });

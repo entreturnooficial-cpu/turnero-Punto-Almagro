@@ -41,7 +41,8 @@ userSchema.index({ site: 1, email: 1 }, { unique: true });
 
 userSchema.set('toJSON', {
   versionKey: false,
-  transform: (_doc, ret) => {
+  transform: (doc, ret) => {
+    if (doc.$locals?.preview) ret.preview = true; // «Verla como profesional» (auth.middleware.js)
     ret.id = String(ret._id);
     delete ret._id;
     delete ret.site;

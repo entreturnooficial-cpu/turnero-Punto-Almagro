@@ -20,6 +20,9 @@ export function startJobs({ jobsService, logger }) {
     cron.schedule('0 10 * * *', run('recordatorios de mañana', jobsService.sendReminders), {
       timezone: TIME_ZONE,
     }),
+    cron.schedule('0 11 * * *', run('avisos de la prueba', jobsService.warnPlans), {
+      timezone: TIME_ZONE,
+    }),
     cron.schedule('*/2 * * * *', run('devoluciones de Mercado Pago', jobsService.processRefunds), {
       timezone: TIME_ZONE,
     }),

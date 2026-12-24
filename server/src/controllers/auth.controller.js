@@ -10,6 +10,7 @@ import {
   confirmSchema,
   resendSchema,
   privacyAcceptSchema,
+  passSchema,
 } from '../validations/auth.validation.js';
 import { setSessionCookie, clearSessionCookie } from '../utils/session.util.js';
 
@@ -57,6 +58,13 @@ export function authController({ env, authService }) {
 
   router.post('/login', limiter, validate({ body: loginSchema }), async (req, res) => {
     const user = await authService.login(req.valid.body);
+    setSessionCookie(res, env, user);
+    res.json({ user });
+  });
+
+  /** Llegar con un pase desde el alta o desde «Iniciar sesión» de Entreturno (signup.controller.js). */
+  router.post('/pass', limiter, validate({ body: passSchema }), async (req, res) => {
+    const user = await authService.enterWithPass(req.valid.body);
     setSessionCookie(res, env, user);
     res.json({ user });
   });

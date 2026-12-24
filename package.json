@@ -15,6 +15,7 @@
     "dev:api": "npm run dev -w server",
     "dev:web": "npm run dev -w client",
     "share": "npx --yes cloudflared tunnel --url http://localhost:5173",
+    "local": "npm run local -w server",
     "seed": "npm run seed -w server",
     "test": "npm test -w server && npm test -w client",
     "test:e2e": "playwright test",

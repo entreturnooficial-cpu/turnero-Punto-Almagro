@@ -1,0 +1,135 @@
+/* Crear la página de un consultorio e iniciar sesión (consultorios.entreturno.com.ar/alta). */
+.alta-marca {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--accent-ink);
+  text-decoration: none;
+}
+.alta-antes {
+  font-weight: 700;
+  font-size: 0.95rem;
+  opacity: 0.85;
+}
+.auth-hero h1 {
+  overflow-wrap: anywhere;
+}
+.alta-resumen {
+  transform: none;
+  padding: 18px;
+  display: grid;
+  gap: 12px;
+}
+.alta-resumen p {
+  margin: 0;
+  font-size: 0.92rem;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.alta-resumen ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.alta-resumen li {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.95rem;
+}
+.alta-resumen li span:first-child {
+  font-weight: 700;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.alta-resumen li span:last-child {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.alta-url {
+  overflow-wrap: anywhere;
+  color: var(--accent);
+}
+/* Crear cuenta o iniciar sesión: siempre las dos a la vista. */
+.alta-solapas {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  margin-bottom: 6px;
+  border-radius: 14px;
+  background: var(--line);
+}
+.alta-solapas a {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  border-radius: 11px;
+  font-weight: 700;
+  color: var(--muted);
+  text-decoration: none;
+}
+.alta-solapas a.active {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+}
+.alta-dir {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.alta-dir input {
+  flex: 1;
+  min-width: 0;
+}
+.alta-dir > span {
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+.alta-libre {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ok);
+  font-weight: 700;
+}
+.alta-ocupada {
+  color: var(--danger);
+}
+.alta-aviso {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+/* Afuera de la vista, pero no «escondido»: los robots saltean lo escondido. */
+.alta-no {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+@container app (max-width: 960px) {
+  .hero-preview.alta-resumen {
+    display: grid;
+  }
+}
+@container app (max-width: 720px) {
+  /* En el celular, primero la contraseña: del resumen alcanza con el nombre y la dirección. */
+  .auth-hero-inner {
+    gap: 10px;
+  }
+  .alta-resumen {
+    padding: 12px 14px;
+  }
+  .alta-resumen ul,
+  .alta-resumen p {
+    display: none;
+  }
+}

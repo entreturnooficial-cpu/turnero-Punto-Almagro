@@ -5,6 +5,7 @@ import { useToast } from '../../../shared/ui/useToast.js';
 import { useNow } from '../../../shared/hooks/useNow.js';
 import { isPast, money, today } from '../../../shared/utils/format.js';
 import { ReservationDetailDialog, isActive, useBookings } from '../../reservations/index.js';
+import { useSettings } from '../../settings/index.js';
 import { useSetUserStatus, useTenants } from '../hooks/useTenants.js';
 import { TenantCard } from '../components/TenantCard.jsx';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
@@ -24,6 +25,7 @@ export function TenantsPage() {
   const setStatus = useSetUserStatus();
   const toast = useToast();
   const now = useNow();
+  const byCategory = useSettings().data?.priceByCategory;
   const [cardId, setCardId] = useState(null);
   const [detail, setDetail] = useState(null);
 
@@ -105,7 +107,7 @@ export function TenantsPage() {
                   <tr>
                     <th>Profesional</th>
                     <th>Contacto</th>
-                    <th>Categoría</th>
+                    {byCategory && <th>Categoría</th>}
                     <th>Reservas activas</th>
                     <th>Debe</th>
                     <th>Estado</th>
@@ -137,7 +139,7 @@ export function TenantsPage() {
                           </>
                         )}
                       </td>
-                      <td className="small">{u.category?.name ?? '—'}</td>
+                      {byCategory && <td className="small">{u.category?.name ?? '—'}</td>}
                       <td>{upcoming.data ? active(u) : '…'}</td>
                       <td>
                         {u.debt > 0 ? (

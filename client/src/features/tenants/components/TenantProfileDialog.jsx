@@ -6,16 +6,19 @@ import { useToast } from '../../../shared/ui/useToast.js';
 import { useRefreshAll } from '../../../shared/hooks/useRefreshAll.js';
 import { money } from '../../../shared/utils/format.js';
 import { IVA_OPTIONS, formatCuit, isValidCuit } from '../../auth/index.js';
+import { useSettings } from '../../settings/index.js';
 import { tenantsApi } from '../api/tenants.api.js';
 
 /** La administradora cambia la categoría (el precio) o los datos para facturar de una profesional. */
 export function TenantProfileDialog({ user, category, onClose, billingOnly = false }) {
   const toast = useToast();
+  const settings = useSettings();
+  const byCategory = !billingOnly && Boolean(settings.data?.priceByCategory);
   const refresh = useRefreshAll();
   const categories = useQuery({
     queryKey: ['categories'],
     queryFn: tenantsApi.categories,
-    enabled: !billingOnly,
+    enabled: byCategory,
   });
   const [v, setV] = useState({
     category: category?.id ?? category?._id ?? user.category?.id ?? '',
@@ -74,7 +77,7 @@ export function TenantProfileDialog({ user, category, onClose, billingOnly = fal
     if (v.cuit && !isValidCuit(v.cuit)) return setProblem('Revisá la CUIT: el último número no coincide.');
     setProblem(null);
     const patch = {};
-    if (!billingOnly && v.category) patch.category = v.category;
+    if (byCategory && v.category) patch.category = v.category;
     if (v.cuit) patch.cuit = v.cuit;
     if (v.ivaCondition) patch.ivaCondition = v.ivaCondition;
     if (v.address.trim()) patch.address = v.address.trim();
@@ -100,7 +103,7 @@ export function TenantProfileDialog({ user, category, onClose, billingOnly = fal
       }
     >
       <form id="tenant-profile" className="stack" noValidate onSubmit={submit}>
-        {!billingOnly && (
+        {byCategory && (
           <label className="field">
             <span>Categoría (define el precio por hora)</span>
             <select value={v.category} onChange={set('category')}>

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import request from 'supertest';
 import { makeApp, seed, loginAs } from './helpers.js';
-import { Window, Block } from '../src/DAO/mongo/models/index.js';
+import { Window, Block, Reservation } from '../src/DAO/mongo/models/index.js';
 
 const H = (h) => h * 60;
 const cell = (agenda, date, boxId) => agenda.days.find((d) => d.date === date).boxes[boxId];
@@ -221,7 +221,7 @@ describe('ajustes y boxes', () => {
 
   it('valida los ajustes', async () => {
     const yanina = await loginAs(ctx.app, 'yanina');
-    expect((await yanina.patch('/api/settings').send({ slotHours: 5 })).status).toBe(400);
+    expect((await yanina.patch('/api/settings').send({ slotHours: 7 })).status).toBe(400);
     expect(
       (await yanina.patch('/api/settings').send({ openMin: H(18), closeMin: H(20) })).body.error.message,
     ).toBe('El horario de atención es más corto que un turno.');
@@ -268,6 +268,24 @@ describe('ajustes y boxes', () => {
     expect(created.body.box.pricePerHour).toBe(12000);
     const laura = await loginAs(ctx.app, 'laura');
     expect((await laura.patch(url).send({ pricePerHour: 1 })).status).toBe(403);
+  });
+
+  it('no desactiva un box con reservas por delante, ni el único que queda', async () => {
+    const yanina = await loginAs(ctx.app, 'yanina');
+    const off = (i) => yanina.patch(`/api/boxes/${data.boxes[i]._id}`).send({ active: false });
+    const booked = await off(0);
+    expect(booked.status).toBe(409);
+    expect(booked.body.error.message).toMatch(/tiene reservas por delante/);
+    // Los demás datos se pueden cambiar igual
+    const url = `/api/boxes/${data.boxes[0]._id}`;
+    expect((await yanina.patch(url).send({ desc: 'Otra', active: true })).status).toBe(200);
+
+    await Reservation.deleteMany({});
+    expect((await off(0)).status).toBe(200);
+    expect((await off(1)).status).toBe(200);
+    const last = await off(2);
+    expect(last.status).toBe(409);
+    expect(last.body.error.message).toMatch(/único box activo/);
   });
 
   it('no borra un box con reservas, sí uno sin historia', async () => {

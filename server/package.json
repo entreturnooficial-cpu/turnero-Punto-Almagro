@@ -15,6 +15,8 @@
     "admin:add": "node --env-file-if-exists=.env scripts/add-admin.js",
     "site:import": "node --env-file-if-exists=.env scripts/import-site.js",
     "site:migrate": "node --env-file-if-exists=.env scripts/migrate-to-sites.js",
+    "site:plan": "node --env-file-if-exists=.env scripts/site-plan.js",
+    "local": "node scripts/local.js",
     "backup:keygen": "node scripts/backup-keygen.js",
     "backup:open": "node --env-file-if-exists=.env scripts/backup-open.js"
   },

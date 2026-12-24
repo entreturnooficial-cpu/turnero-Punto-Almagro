@@ -1,0 +1,24 @@
+/* El color y la letra de cada consultorio (shared/site/theme.js). */
+html.letra-clasica {
+  --font-display: Georgia, 'Times New Roman', serif;
+}
+html.con-marca {
+  --accent: var(--marca);
+  --accent-ink: #ffffff;
+  --accent-strong: color-mix(in srgb, var(--marca) 78%, #000);
+  --accent-soft: color-mix(in srgb, var(--marca) 13%, #fff);
+}
+@media (prefers-color-scheme: dark) {
+  html.con-marca:not([data-theme='light']) {
+    --accent: color-mix(in srgb, var(--marca) 45%, #fff);
+    --accent-ink: #08201c;
+    --accent-strong: color-mix(in srgb, var(--marca) 25%, #fff);
+    --accent-soft: color-mix(in srgb, var(--marca) 45%, #142120);
+  }
+}
+html.con-marca[data-theme='dark'] {
+  --accent: color-mix(in srgb, var(--marca) 45%, #fff);
+  --accent-ink: #08201c;
+  --accent-strong: color-mix(in srgb, var(--marca) 25%, #fff);
+  --accent-soft: color-mix(in srgb, var(--marca) 45%, #142120);
+}

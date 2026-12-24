@@ -9,33 +9,53 @@ import {
   rescheduleBody,
   confirmBoxChangeBody,
 } from '../validations/bookings.validation.js';
+import { assertTakesBookings } from '../utils/plan.util.js';
+import { localNow } from '../utils/time.util.js';
 import { balanceBody } from '../validations/payments.validation.js';
 
 /** /api/bookings: reservas, cancelaciones y los pagos de cada reserva. */
-export function bookingsController({ bookingsService, cancellationsService, paymentsService }) {
+export function bookingsController({ clock, bookingsService, cancellationsService, paymentsService }) {
   const router = Router();
   router.use(requireAuth);
+  /** Reservas nuevas: solo mientras la prueba o el plan del consultorio estén vigentes. */
+  const whileOpen = (req, _res, next) => {
+    assertTakesBookings(req.site, localNow(clock()).date, req.user.role === 'admin');
+    next();
+  };
 
   /* ---------- Reservas ---------- */
 
   /** Reservar (inquilinos aprobados): retiene el turno y devuelve el link de pago de Mercado Pago. */
-  router.post('/', requireRole('tenant'), requireApproved, validate({ body: bookBody }), async (req, res) => {
-    await paymentsService.assertCanCharge();
-    const result = await bookingsService.book(req.user, req.valid.body);
-    try {
-      result.checkout = await paymentsService.checkoutForBooking(req.user, result.reservations[0].id);
-    } catch (err) {
-      // La reserva queda retenida igual: el front puede reintentar con POST /:id/checkout.
-      req.log.error({ err }, 'No se pudo crear el link de Mercado Pago');
-      result.checkout = null;
-    }
-    res.status(201).json(result);
-  });
+  router.post(
+    '/',
+    requireRole('tenant'),
+    requireApproved,
+    whileOpen,
+    validate({ body: bookBody }),
+    async (req, res) => {
+      await paymentsService.assertCanCharge();
+      const result = await bookingsService.book(req.user, req.valid.body);
+      try {
+        result.checkout = await paymentsService.checkoutForBooking(req.user, result.reservations[0].id);
+      } catch (err) {
+        // La reserva queda retenida igual: el front puede reintentar con POST /:id/checkout.
+        req.log.error({ err }, 'No se pudo crear el link de Mercado Pago');
+        result.checkout = null;
+      }
+      res.status(201).json(result);
+    },
+  );
 
   /** Reserva cargada por la administradora para un inquilino. */
-  router.post('/admin', requireRole('admin'), validate({ body: adminBookBody }), async (req, res) => {
-    res.status(201).json({ reservation: await bookingsService.adminBook(req.valid.body) });
-  });
+  router.post(
+    '/admin',
+    requireRole('admin'),
+    whileOpen,
+    validate({ body: adminBookBody }),
+    async (req, res) => {
+      res.status(201).json({ reservation: await bookingsService.adminBook(req.valid.body) });
+    },
+  );
 
   router.get('/mine', async (req, res) => {
     res.json({ reservations: await bookingsService.mine(req.user) });

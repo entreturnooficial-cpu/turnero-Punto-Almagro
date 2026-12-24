@@ -3,6 +3,7 @@ import { api } from '../../../shared/api/client.js';
 export const authApi = {
   session: () => api.get('/auth/session').then((r) => r.user),
   login: (data) => api.post('/auth/login', data).then((r) => r.user),
+  enter: (pass) => api.post('/auth/pass', { pass }).then((r) => r.user),
   register: (data) => api.post('/auth/register', data),
   confirm: (token) => api.post('/auth/confirm', { token }).then((r) => r.user),
   resend: (email) => api.post('/auth/resend-confirmation', { email }),

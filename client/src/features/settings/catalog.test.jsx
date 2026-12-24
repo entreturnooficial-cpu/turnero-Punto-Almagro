@@ -52,7 +52,7 @@ describe('ajustes: categorías, máquinas y reglas', () => {
     expect(sent(fetch, 'PATCH', '/catalog/machines/m1')).toEqual({ active: false });
   });
 
-  it('guarda las reglas de reserva y los datos de facturación', async () => {
+  it('guarda las reglas de reserva, sin tocar los datos de facturación', async () => {
     const fetch = mockApi(adminApi({ 'PATCH /settings': (b) => [200, { settings: { ...settings, ...b } }] }));
     renderApp('/admin/ajustes');
     const user = userEvent.setup();
@@ -61,8 +61,6 @@ describe('ajustes: categorías, máquinas y reglas', () => {
     // Con puntos de miles, como se escribe acá: se guarda 300000 (no 300 ni "sin límite").
     await user.type(screen.getByLabelText('Seña solo hasta ($)'), '300.000');
     await user.click(screen.getByRole('checkbox', { name: /La seña no se devuelve nunca/ }));
-    await user.type(screen.getByLabelText('CUIT del consultorio'), '20-12345678-6');
-    await user.type(screen.getByLabelText('Punto de venta (web services)'), '3');
     await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
     expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
     const body = sent(fetch, 'PATCH', '/settings');
@@ -71,12 +69,10 @@ describe('ajustes: categorías, máquinas y reglas', () => {
       maxBalances: 0,
       depositCap: 300000,
       depositNonRefundable: true,
-      billing: { cuit: '20123456786', pointOfSale: 3 },
     });
     // Ingresos Brutos e inicio de actividades ya no existen: ni se piden ni se mandan.
     expect(screen.queryByLabelText(/Ingresos Brutos/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Inicio de actividades/)).not.toBeInTheDocument();
-    expect(body.billing).not.toHaveProperty('grossIncome');
-    expect(body.billing).not.toHaveProperty('activityStart');
+    expect(body).not.toHaveProperty('billing'); // se guardan solos, en su parte
   });
 });

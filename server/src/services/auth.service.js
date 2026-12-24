@@ -4,18 +4,20 @@ import { userDao } from '../DAO/mongo/user-mongo.dao.js';
 import { AppError, badRequest, conflict, unauthorized } from '../handlers/errors/custom-error.js';
 import { catalogDao, legalDao } from '../DAO/mongo/catalog-mongo.dao.js';
 import { normalizeCuit } from '../utils/cuit.util.js';
+import { readEntry } from '../utils/session.util.js';
+import { currentSiteId } from '../utils/site-context.util.js';
 import * as T from '../utils/mail-templates.util.js';
 
 const BCRYPT_ROUNDS = 12;
 const RESET_TTL_MS = 60 * 60 * 1000;
 const EMAIL_TTL_MS = 24 * 60 * 60 * 1000;
 // Hash de relleno: si el mail no existe se compara igual, así la respuesta tarda lo mismo.
-const DUMMY_HASH = bcrypt.hashSync('relleno-para-igualar-tiempos', BCRYPT_ROUNDS);
+export const DUMMY_HASH = bcrypt.hashSync('relleno-para-igualar-tiempos', BCRYPT_ROUNDS);
 
 export const hashPassword = (plain) => bcrypt.hash(plain, BCRYPT_ROUNDS);
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
-export function createAuthService({ notifier, settingsService, sitesService }) {
+export function createAuthService({ env, notifier, settingsService, sitesService }) {
   /**
    * Pedir acceso: crea la cuenta (pendiente de aprobación) pero no entra hasta confirmar el mail.
    * Si el mail ya tiene cuenta responde lo mismo y no manda nada: así nadie averigua quién tiene cuenta.
@@ -26,7 +28,8 @@ export function createAuthService({ notifier, settingsService, sitesService }) {
     if (data.privacyVersion !== privacy.version) {
       throw conflict('El aviso de datos personales cambió recién. Leelo de nuevo y aceptalo.');
     }
-    const categories = await catalogDao.listCategories();
+    const { priceByCategory } = await settingsService.get();
+    const categories = priceByCategory ? await catalogDao.listCategories() : [];
     if (categories.length && !categories.some((c) => String(c._id) === String(data.category))) {
       throw badRequest('Elegí en qué categoría entrás.');
     }
@@ -107,6 +110,18 @@ export function createAuthService({ notifier, settingsService, sitesService }) {
     return user;
   }
 
+  /** El pase con el que se llega recién anotado, o desde «Iniciar sesión» de Entreturno: entra sin escribir la contraseña otra vez. */
+  async function enterWithPass({ pass }) {
+    const found = readEntry(env, pass);
+    const user =
+      found &&
+      String(found.site) === String(currentSiteId()) &&
+      (await userDao.findByIdForSession(found.sub));
+    if (!user || user.tokenVersion !== found.version)
+      throw unauthorized('Este link venció. Entrá con tu mail y tu contraseña.');
+    return user;
+  }
+
   /** Siempre responde igual, exista o no el mail, para no revelar quién tiene cuenta. */
   async function forgotPassword({ email }) {
     const user = await userDao.findByEmail(email);
@@ -127,5 +142,14 @@ export function createAuthService({ notifier, settingsService, sitesService }) {
     return user;
   }
 
-  return { register, confirmEmail, resendConfirmation, acceptPrivacy, login, forgotPassword, resetPassword };
+  return {
+    register,
+    confirmEmail,
+    resendConfirmation,
+    acceptPrivacy,
+    login,
+    enterWithPass,
+    forgotPassword,
+    resetPassword,
+  };
 }

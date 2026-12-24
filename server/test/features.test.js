@@ -102,6 +102,33 @@ describe('categorías y máquinas', () => {
     t = await prepare();
   });
 
+  it('si no se cobra por categoría, todas pagan el precio general y al registrarse no se pregunta', async () => {
+    const cat = (
+      await t.yanina.post('/api/catalog/categories').send({ name: 'Esteticistas', pricePerHour: 6000 })
+    ).body.category;
+    const profile = `/api/users/${t.data.users.laura._id}/profile`;
+    await t.yanina.patch(profile).send({ category: cat.id });
+    const price = async () =>
+      (await t.laura.get('/api/agenda?from=2026-11-23&to=2026-11-29')).body.pricePerHour;
+    const asked = async () => (await request(t.ctx.app).get('/api/public/signup')).body;
+    const turn = (priceByCategory) => t.yanina.patch('/api/settings').send({ priceByCategory });
+    const general = (await t.yanina.get('/api/settings')).body.settings.pricePerHour;
+    expect(general).not.toBe(6000);
+
+    expect((await turn(false)).status).toBe(200);
+    expect(await price()).toBe(general);
+    const { categories } = await asked();
+    expect(categories).toEqual([]);
+    const booked = await t.book(t.laura);
+    expect(booked.body.reservations[0]).toMatchObject({ total: general * 4, categoryName: '' });
+
+    // Al prenderlo vuelve cada una a su categoría: no se perdió nada
+    await turn(true);
+    expect(await price()).toBe(6000);
+    expect((await asked()).categories.map((c) => c.name)).toContain('Esteticistas');
+    expect((await t.laura.patch('/api/settings').send({ priceByCategory: false })).status).toBe(403);
+  });
+
   it('cada profesional paga el precio de su categoría (en la agenda y al reservar)', async () => {
     const cat = (
       await t.yanina.post('/api/catalog/categories').send({ name: 'Esteticistas', pricePerHour: 6000 })
@@ -180,6 +207,37 @@ describe('categorías y máquinas', () => {
     expect((await t.yanina.patch(url).send({ address: ' Calle 123 ' })).status).toBe(200);
     expect((await User.findById(t.data.users.laura._id)).address).toBe('Calle 123');
     expect((await t.yanina.patch(url).send({ address: '  ' })).status).toBe(400);
+  });
+
+  it('la administradora puede ver la página como un profesional, sin tocar nada', async () => {
+    const cat = (
+      await t.yanina.post('/api/catalog/categories').send({ name: 'Esteticistas', pricePerHour: 6000 })
+    ).body.category;
+    const users = await User.countDocuments();
+    const like = (agent, method, path, view = 'profesional') => agent[method](path).set('X-Vista', view);
+    const DAY = '/api/agenda?from=2026-11-26&to=2026-11-26';
+    expect((await t.book(t.laura)).status).toBe(201);
+
+    const { user } = (await like(t.yanina, 'get', '/api/auth/session')).body;
+    expect(user).toMatchObject({ role: 'tenant', status: 'aprobado', preview: true });
+    const seen = await like(t.yanina, 'get', DAY, cat.id);
+    expect(seen.body.pricePerHour).toBe(6000); // con la categoría que elige
+    expect(JSON.stringify(seen.body)).not.toMatch(/Laura/); // no ve quién reservó, igual que un profesional
+    expect((await like(t.yanina, 'get', '/api/bookings/mine')).body.reservations).toEqual([]);
+
+    // Lo de la administración no se ve, y no se puede reservar ni cambiar nada
+    expect((await like(t.yanina, 'get', '/api/users')).status).toBe(403);
+    expect((await like(t.yanina, 'patch', '/api/settings').send({ cancelDays: 1 })).status).toBe(403);
+    const tried = await like(t.yanina, 'post', '/api/bookings').send({});
+    expect(tried.status).toBe(403);
+    expect(tried.body.error.message).toMatch(/no se reserva ni se cambia nada/);
+    expect(await User.countDocuments()).toBe(users);
+
+    // A un profesional ese pedido no le cambia nada
+    const laura = (await like(t.laura, 'get', '/api/auth/session')).body.user;
+    expect(laura.email).toBe('laura@demo.com');
+    expect(laura).not.toHaveProperty('preview');
+    expect((await t.yanina.get('/api/auth/session')).body.user.role).toBe('admin');
   });
 
   it('no se puede quitar una categoría que usan profesionales', async () => {
@@ -1158,6 +1216,35 @@ describe('facturación con ARCA (simulado)', () => {
     expect(billing.businessName).toBe('Consultorio');
     expect(billing).not.toHaveProperty('grossIncome');
     expect(billing).not.toHaveProperty('activityStart');
+  });
+
+  it('«Probar la conexión» queda anotada, y con otra CUIT u otro punto de venta se prueba de nuevo', async () => {
+    const arcaSim = crearArcaSimulado({ puntosDeVenta: [3] });
+    const t = await prepare({
+      env: { ARCA_MODE: 'prueba', ARCA_TEST_CUIT: '20123456786', ARCA_TEST_POINT_OF_SALE: '3' },
+      arca: { fetchFn: arcaSim.fetchFn, firmar: (_, tra) => Buffer.from(tra).toString('base64') },
+    });
+    const save = async (billing) =>
+      (await t.yanina.patch('/api/settings').send({ billing })).body.settings.billing;
+    expect(await save({ cuit: '20123456786' })).toMatchObject({ condition: 'monotributo' });
+    await save({ pointOfSale: 3 });
+    const tested = async () => {
+      expect((await t.yanina.post('/api/invoices/test')).body.ok).toBe(true);
+      return (await t.yanina.get('/api/settings')).body.settings.billing;
+    };
+    // Cada dato se guardó sin pisar a los otros.
+    expect(await tested()).toMatchObject({
+      cuit: '20123456786',
+      pointOfSale: 3,
+      testedAt: expect.any(String),
+    });
+    expect((await save({ condition: 'exento', cuit: '20123456786' })).testedAt).toBeTruthy();
+    expect((await save({ pointOfSale: 4 })).testedAt).toBeNull();
+    await tested();
+    expect((await save({ cuit: '27123456780' })).testedAt).toBeNull();
+    // No se puede dar por probada desde afuera.
+    const cheat = await t.yanina.patch('/api/settings').send({ billing: { testedAt: '2026-12-01' } });
+    expect(cheat.status).toBe(400);
   });
 
   it('bloquea al consultorio sin razón social', async () => {

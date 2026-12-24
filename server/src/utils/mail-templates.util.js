@@ -316,3 +316,41 @@ export const copiaFallo = (detail) => [
 El sistema la vuelve a intentar mañana. Si se repite, revisá el almacenamiento (R2) y la llave de las copias.`,
   look('Aviso del sistema', 'danger'),
 ];
+
+/* ---------- La prueba gratis ---------- */
+
+const MI_PLAN = ['Ver mi plan', '/admin/ajustes#plan'];
+
+export const bienvenida = (u, site, url) => [
+  'Tu página ya está lista',
+  `Hola ${u.name}:\n\n${site.name} ya tiene su página. Esta es la dirección, para vos y para tus profesionales:\n${url}\n\nEntrás con este mail y la contraseña que elegiste. Para cobrar las reservas te falta un paso: conectar tu Mercado Pago, en Ajustes.\n\nLa prueba es gratis hasta el ${fmtDate(site.plan.until)} y no hace falta tarjeta.\n\nSi no creaste esta página, respondé este mail y la damos de baja.`,
+  lookLink('Prueba gratis', 'ok', 'Entrar a mi página', url),
+];
+
+/** key: 'por_terminar' o 'terminado'. */
+export const avisoDelPlan = (key, { until, paid }) => {
+  const que = paid ? 'plan' : 'prueba gratis';
+  return key === 'terminado'
+    ? [
+        `Se terminó tu ${que}`,
+        `Tu ${que} terminó el ${fmtDate(until)}, así que tu página dejó de tomar reservas nuevas. No se borró nada: las reservas hechas siguen en pie y tus datos te esperan.\n\nPara seguir, elegí un plan desde Ajustes.`,
+        look('Tu plan', 'warn', ...MI_PLAN),
+      ]
+    : [
+        `Tu ${que} termina el ${fmtDateShort(until)}`,
+        `Tu ${que} termina el ${fmtDate(until)}. Después tu página deja de tomar reservas nuevas, y no se borra nada.\n\nPara seguir sin cortes, elegí un plan desde Ajustes.`,
+        look('Tu plan', 'info', ...MI_PLAN),
+      ];
+};
+
+/** A Entreturno. */
+export const pruebaNueva = ({ business, name, email, phone, url, until }) => [
+  `Consultorio nuevo en prueba: ${business}`,
+  `${name} creó la página de ${business}.\n\nTeléfono: ${phone}\nMail: ${email}\nPrueba hasta: ${fmtDate(until)}\n\n${url}`,
+  lookLink('Prueba nueva', 'ok', 'Ver la página', url),
+];
+export const pruebaTerminada = ({ name, url, paid }) => [
+  `Se terminó ${paid ? 'el plan' : 'la prueba'} de ${name}`,
+  `La página de ${name} dejó de tomar reservas nuevas.\n\n${url}`,
+  lookLink('Plan', 'warn', 'Ver la página', url),
+];

@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { SLOT_HOURS_OPTIONS, PAY_WINDOW_OPTIONS } from '../utils/constants/settings.constants.js';
+import {
+  BILLING_CONDITIONS,
+  SLOT_HOURS_OPTIONS,
+  PAY_WINDOW_OPTIONS,
+} from '../utils/constants/settings.constants.js';
 import { isValidCuit } from '../utils/cuit.util.js';
 import { isoDate } from './common.validation.js';
 
@@ -25,7 +29,7 @@ export const settingsPatchBody = z
   .object({
     pricePerHour: z.number({ error: 'Ingresá el precio por hora.' }).int().min(0).max(10_000_000),
     slotHours: z.number().refine((h) => SLOT_HOURS_OPTIONS.includes(h), {
-      message: 'La duración del turno tiene que ser de 1, 2, 3, 4 o 6 horas.',
+      message: 'La duración del turno tiene que ser de 1, 2, 3, 4, 5, 6 u 8 horas.',
     }),
     openMin: minutes('Apertura'),
     closeMin: minutes('Cierre'),
@@ -35,9 +39,11 @@ export const settingsPatchBody = z
       .transform((d) => [...new Set(d)].sort()),
     openHolidays: dates,
     closedDates: dates,
+    payChoice: z.enum(['elige', 'sena', 'total'], { error: 'Elegí qué se paga al reservar.' }),
     depositPct: pct('Seña'),
     cancelDays: z.number().int().min(0).max(60),
     lateRefundPct: pct('Devolución tardía'),
+    priceByCategory: z.boolean(),
     terms: z.string().trim().min(1, 'Los términos no pueden quedar vacíos.').max(10_000),
     bookingWeeksAhead: z.number().int().min(1, 'Elegí al menos una semana.').max(52),
     payWindowMin: z.number().refine((m) => PAY_WINDOW_OPTIONS.includes(m), {
@@ -56,6 +62,7 @@ export const settingsPatchBody = z
     privacyText: z.string().trim().min(50, 'El aviso de datos personales es demasiado corto.').max(20_000),
     billing: z
       .object({
+        condition: z.enum(BILLING_CONDITIONS),
         cuit: z
           .string()
           .trim()

@@ -83,6 +83,17 @@ describe('auth', () => {
       expect(ctx.mailer.sent).toHaveLength(0);
     });
 
+    it('si no se cobra por categoría, se registra sin elegir ninguna', async () => {
+      const yanina = await loginAs(ctx.app, 'yanina');
+      await yanina.patch('/api/settings').send({ priceByCategory: false });
+      const { privacy } = (await request(ctx.app).get('/api/public/signup')).body;
+      const res = await request(ctx.app)
+        .post('/api/auth/register')
+        .send({ ...nueva, privacyVersion: privacy.version });
+      expect(res.status).toBe(201);
+      expect((await User.findOne({ email: 'paula@ejemplo.com' })).category).toBeUndefined();
+    });
+
     it('valida los datos con mensajes en castellano', async () => {
       const send = async (over) =>
         (

@@ -1,4 +1,5 @@
 import { createMailer } from '../adapters/mail.adapter.js';
+import { createCoverService } from '../services/cover.service.js';
 import { createStorage } from '../adapters/storage.adapter.js';
 import { createMercadoPagoClient } from '../adapters/mercadopago.adapter.js';
 import { createMpOAuthClient } from '../adapters/mp-oauth.adapter.js';
@@ -20,6 +21,8 @@ import { createWaitlistService } from '../services/waitlist.service.js';
 import { createStatsService } from '../services/stats.service.js';
 import { createJobsService } from '../services/jobs.service.js';
 import { createSitesService } from '../services/sites.service.js';
+import { createAddressService } from '../services/address.service.js';
+import { createSignupService } from '../services/signup.service.js';
 
 /**
  * Arma los services y sus dependencias. Los tests pueden reemplazar piezas: el mailer, el reloj
@@ -38,8 +41,10 @@ export function createServices({
   mpOAuth = createMpOAuthClient(env),
   mpFactory = (accessToken) => createMercadoPagoClient({ accessToken }),
   arca = {},
+  agendaFetch,
 }) {
   const sitesService = createSitesService({ env, logger });
+  const coverService = createCoverService({ storage, sitesService });
   const notifier = createNotificationsService({ mailer, logger, sitesService });
   const mpAccountService = createMpAccountService({
     env,
@@ -85,16 +90,37 @@ export function createServices({
   // Cuando la administradora aprueba una cuenta, su domicilio fiscal se trae de ARCA (sin hacerla esperar).
   hooks.tenantApproved = (user) => invoicesService.fillAddressFromArca(user);
 
+  const authService = createAuthService({ env, notifier, settingsService, sitesService });
+  const addressService = createAddressService({
+    env,
+    logger,
+    sitesService,
+    ...(agendaFetch && { fetchFn: agendaFetch }),
+  });
+  const signupService = createSignupService({
+    coverService,
+    env,
+    logger,
+    clock,
+    mailer,
+    notifier,
+    sitesService,
+    addressService,
+    authService,
+  });
+
   return {
     sitesService,
+    addressService,
+    signupService,
     clock,
     hooks,
     mailer,
     notifier,
-    authService: createAuthService({ env, notifier, settingsService, sitesService }),
+    authService,
     usersService: createUsersService({ notifier, clock, hooks }),
     settingsService,
-    boxesService: createBoxesService(),
+    boxesService: createBoxesService({ clock }),
     availabilityService,
     bookingsService,
     waitlistService,
@@ -102,11 +128,13 @@ export function createServices({
     mpAccountService,
     refundsService,
     catalogService: createCatalogService({ storage }),
+    coverService,
     invoicesService,
     backupService,
     jobsService: createJobsService({
       answerLink,
       sitesService,
+      signupService,
       availabilityService,
       mpAccountService,
       refundsService,

@@ -79,6 +79,41 @@ La base de hoy es de un solo consultorio: sus datos no dicen de cuál son.
 | `privacy` | quién responde por los datos personales (completa el aviso) |
 | `categories`, `boxes`, `machines` | las categorías con su precio por hora, los boxes y las máquinas |
 
+## El alta: cada consultorio crea su página
+
+En `consultorios.entreturno.com.ar/alta` cada uno crea su página, solo, con 3 días gratis; en `/alta/entrar` inicia
+sesión sin saber su dirección. Llega ahí con «Crear ahora», en la prueba de entreturno.com.ar, con lo que armó en el
+enlace, después del `#` (repositorio `entreturno-pagina-web`, `public/ejemplos/alquiler/js/crear.js`). Si cambia lo que
+se manda, hay que cambiarlo en los dos: acá lo revisa `server/src/validations/signup.validation.js`.
+
+- **Para probarlo en la compu:** `npm run local`. Base en memoria, Mercado Pago simulado y ningún mail de verdad. Con la
+  página prendida en `localhost:4321`, «Crear ahora» va a este.
+- **La dirección** es la que eligió en Ajustes. Si está ocupada, elige otra ahí mismo. Comparte dominio con la Agenda:
+  con `AGENDA_URL`, el alta también se fija que no sea de una agenda.
+- **El plan:** precios y días en `server/src/utils/constants/plan.constants.js`. Al terminar la prueba la página no toma
+  reservas nuevas; no se borra nada. Todavía no se paga desde el sistema: el botón de «Tu plan» abre WhatsApp, y cuando
+  pagan se anota con `npm run site:plan -w server -- <dirección> --pago AAAA-MM-DD`. Los consultorios de antes no tienen plan:
+  siguen sin cargo.
+- **Facturación y ARCA** están en Ajustes igual que en la Agenda: los datos se guardan solos, y la conexión lleva un
+  video y cuatro pasos hasta «Probar la conexión». El video se rehace con `docs/tutorial-arca` del repositorio
+  `entreturno-turnos`, cambiando «Agenda» por «Consultorios»; si cambia, va con otro número (`arca-v2`).
+- **La foto de la entrada** (el lado izquierdo de «Ingresar») sí viaja: se sube en Ajustes, y sin foto queda el color
+  (`server/src/services/cover.service.js`).
+- **No pasan solos** las fotos de los boxes (no entran en un enlace: se suben en Ajustes, una por box) ni el logo.
+
+| Variable | Qué es |
+| --- | --- |
+| `SIGNUP_OWNER` | Mails de Entreturno que reciben el aviso de cada consultorio nuevo. |
+| `AGENDA_URL` | Dirección de la Agenda, para no repetir una dirección que ya usa. |
+
+**Para publicarlo falta:**
+
+1. Un servidor y una base propios, aparte de los de Punto Almagro, con las variables de arriba, el mail y la carpeta de fotos.
+2. Que `consultorios.entreturno.com.ar` y `*.entreturno.com.ar` lleguen al frente. El comodín hoy es de la Agenda: hace falta
+   un paso que mande cada dirección al sistema que corresponde.
+3. Que la Agenda también se fije en este sistema antes de dar una dirección.
+4. Recién después, publicar la página con el «Crear ahora» nuevo.
+
 ## Pendiente
 
 - La vista previa de los links (WhatsApp, etc.) dice «Alquiler de boxes»: el `index.html` es uno para todos, y

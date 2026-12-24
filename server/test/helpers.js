@@ -82,6 +82,7 @@ export function makeApp(overrides, options = {}) {
     storage,
     ...mpDeps,
     ...(options.arca && { arca: options.arca }),
+    ...(options.agendaFetch && { agendaFetch: options.agendaFetch }),
   });
   return {
     app: createApp({ env, logger, services }),

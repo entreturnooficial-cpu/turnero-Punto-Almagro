@@ -40,10 +40,10 @@ export function createBookingsService({
 
   /**
    * Precio por hora de una profesional en un box: el propio del box, si la administradora le puso
-   * uno; si no, el de la categoría de ella, o el general de los ajustes.
+   * uno; si no, el de la categoría de ella (si se cobra por categoría), o el general de los ajustes.
    */
   async function priceFor(tenant, settings, box = null) {
-    const id = tenant.category?._id ?? tenant.category;
+    const id = settings.priceByCategory && (tenant.category?._id ?? tenant.category);
     const category = id ? await catalogDao.findCategory(id) : null;
     return {
       pricePerHour: priceForBox(box, category?.pricePerHour ?? settings.pricePerHour),
@@ -177,6 +177,13 @@ export function createBookingsService({
     const settings = await settingsService.get();
     if (termsVersion !== settings.termsVersion) {
       throw conflict('Los términos y condiciones cambiaron. Volvé a leerlos y aceptalos para reservar.');
+    }
+    if (settings.payChoice !== 'elige' && payType !== settings.payChoice) {
+      throw conflict(
+        settings.payChoice === 'total'
+          ? 'En este consultorio el turno se paga completo.'
+          : 'En este consultorio se reserva con seña.',
+      );
     }
     await assertPrivacy(tenant, settings);
     const box = await availabilityService.activeBox(boxId);

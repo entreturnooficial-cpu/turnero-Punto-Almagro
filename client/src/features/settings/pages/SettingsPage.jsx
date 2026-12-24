@@ -1,42 +1,38 @@
-import { Link } from 'react-router';
 import { useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation } from '@tanstack/react-query';
 import { ErrorState, FormError, PageLoader } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { useRefreshAll } from '../../../shared/hooks/useRefreshAll.js';
 import { DAYS_SHORT, minToStr, strToMin } from '../../../shared/utils/format.js';
-import { adminBoxesApi, useBoxes } from '../../boxes/index.js';
+import { useBoxes } from '../../boxes/index.js';
 import { adminSettingsApi } from '../api/settings.api.js';
 import { useSettings } from '../hooks/useSettings.js';
 import { HolidaysField } from '../components/HolidaysField.jsx';
+import { isAmount, parseAmount } from '../utils/amount.js';
+import { SitePanel } from '../components/SitePanel.jsx';
+import { BoxesPanel } from '../components/BoxesPanel.jsx';
+import { PREVIEW_URL } from '../../../shared/preview.js';
+import { PlanPanel } from '../../plan/index.js';
+import { Seg } from '../../../shared/ui/Seg.jsx';
+import { BillingPanel } from '../components/BillingPanel.jsx';
 import { MpAccountPanel } from '../components/MpAccountPanel.jsx';
-import { CategoriesPanel, MachinesPanel, BoxPhotosPanel } from '../components/CatalogPanels.jsx';
+import { MachinesPanel } from '../components/CatalogPanels.jsx';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
-import { invoicesApi, downloadInvoicePdf } from '../../invoices/api/invoices.api.js';
+import { downloadInvoicePdf } from '../../invoices/api/invoices.api.js';
 import { useSite } from '../../../shared/site/useSite.js';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import './settings.css';
 
-const DURATIONS = [1, 2, 3, 4, 6];
+const DURATIONS = [1, 2, 3, 4, 5, 6, 8];
+const PAY_CHOICES = [
+  ['elige', 'Lo que elija'],
+  ['sena', 'Una seña'],
+  ['total', 'Todo'],
+];
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 
-/** Precio propio de un box, o null si no tiene (se cobra el de la categoría de cada profesional). */
-const boxPrice = (b) => (Number.isFinite(b.pricePerHour) ? b.pricePerHour : null);
-const amountText = (n) => (n === null ? '' : String(n));
-
-/**
- * Monto escrito como texto: acepta "280000", "280.000" y "$ 280.000" (los puntos de miles no se
- * confunden con decimales, y nada se borra solo). Vacío = null; mal escrito = NaN.
- */
-function parseAmount(text) {
-  const t = text.trim().replace(/^\$\s*/, '');
-  if (t === '') return null;
-  return Number(/^\d{1,3}(\.\d{3})+$/.test(t) ? t.replace(/\./g, '') : t);
-}
-const isAmount = (n) => Number.isInteger(n) && n >= 0;
-
 /** Pasa los ajustes al formato del formulario (horas como "08:00", números como texto). */
-function toForm(s, boxes) {
+function toForm(s) {
   return {
     slotHours: String(s.slotHours),
     open: minToStr(s.openMin),
@@ -45,6 +41,7 @@ function toForm(s, boxes) {
     openHolidays: s.openHolidays ?? [],
     closedDates: s.closedDates ?? [],
     pricePerHour: String(s.pricePerHour),
+    payChoice: s.payChoice ?? 'elige',
     depositPct: String(s.depositPct),
     cancelDays: String(s.cancelDays),
     lateRefundPct: String(s.lateRefundPct),
@@ -56,14 +53,6 @@ function toForm(s, boxes) {
     depositNonRefundable: Boolean(s.depositNonRefundable),
     rescheduleMax: String(s.rescheduleMax ?? 1),
     rescheduleDaysBefore: String(s.rescheduleDaysBefore ?? 3),
-    privacyText: s.privacyText ?? '',
-    billingCuit: s.billing?.cuit ?? '',
-    billingName: s.billing?.businessName ?? '',
-    billingAddress: s.billing?.address ?? '',
-    billingPos: s.billing?.pointOfSale ? String(s.billing.pointOfSale) : '',
-    boxes: Object.fromEntries(
-      boxes.map((b) => [b.id, { name: b.name, desc: b.desc ?? '', price: amountText(boxPrice(b)) }]),
-    ),
   };
 }
 
@@ -99,20 +88,6 @@ function toPatch(f) {
   const days = num(f.rescheduleDaysBefore);
   if (!Number.isInteger(days) || days < 0)
     return { error: 'Revisá los días de anticipación para cambiar un turno.' };
-  if (f.privacyText.trim().length < 50) return { error: 'El aviso de datos personales es demasiado corto.' };
-  const billingCuit = f.billingCuit.replace(/[\s-]/g, '');
-  if (billingCuit && !/^\d{11}$/.test(billingCuit))
-    return { error: 'La CUIT del consultorio tiene que tener 11 números.' };
-  if (Object.values(f.boxes).some((b) => !b.name.trim()))
-    return { error: 'Cada box tiene que tener un nombre.' };
-  const badPrice = Object.values(f.boxes).find((b) => {
-    const p = parseAmount(b.price);
-    return p !== null && !isAmount(p);
-  });
-  if (badPrice)
-    return {
-      error: `Revisá el precio por hora de «${badPrice.name.trim()}»: un número sin centavos, o vacío para cobrar según la categoría.`,
-    };
   return {
     patch: {
       slotHours,
@@ -122,6 +97,7 @@ function toPatch(f) {
       openHolidays: f.openHolidays,
       closedDates: f.closedDates,
       pricePerHour,
+      payChoice: f.payChoice,
       depositPct,
       cancelDays,
       lateRefundPct,
@@ -133,38 +109,17 @@ function toPatch(f) {
       depositNonRefundable: f.depositNonRefundable,
       rescheduleMax: Number(f.rescheduleMax),
       rescheduleDaysBefore: days,
-      privacyText: f.privacyText.trim(),
-      billing: {
-        cuit: billingCuit,
-        businessName: f.billingName.trim(),
-        address: f.billingAddress.trim(),
-        pointOfSale: f.billingPos ? Number(f.billingPos) : null,
-      },
     },
   };
 }
 
-function SettingsForm({ settings, boxes }) {
-  const [f, setF] = useState(() => toForm(settings, boxes));
+function SettingsForm({ settings }) {
+  const [f, setF] = useState(() => toForm(settings));
   const [problem, setProblem] = useState(null);
   const toast = useToast();
   const refresh = useRefreshAll();
-  const arca = useQuery({ queryKey: ['invoices', 'arca'], queryFn: invoicesApi.arca });
-  const cuit = arca.data?.representativeCuit;
-  const formattedCuit = cuit ? `${cuit.slice(0, 2)}-${cuit.slice(2, 10)}-${cuit.slice(10)}` : null;
-  const copyCuit = async () => {
-    try {
-      await navigator.clipboard.writeText(cuit);
-      toast('CUIT copiado.');
-    } catch {
-      toast('No se pudo copiar el CUIT.', { kind: 'error' });
-    }
-  };
   const save = useMutation({
-    mutationFn: async ({ patch, boxChanges }) => {
-      await adminSettingsApi.update(patch);
-      await Promise.all(boxChanges.map(([id, change]) => adminBoxesApi.update(id, change)));
-    },
+    mutationFn: adminSettingsApi.update,
     onSuccess: () => {
       refresh();
       toast('Cambios guardados.');
@@ -172,8 +127,6 @@ function SettingsForm({ settings, boxes }) {
   });
 
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
-  const setBox = (id, k) => (e) =>
-    setF((x) => ({ ...x, boxes: { ...x.boxes, [id]: { ...x.boxes[id], [k]: e.target.value } } }));
   const toggleDay = (d) =>
     setF((x) => ({
       ...x,
@@ -185,18 +138,7 @@ function SettingsForm({ settings, boxes }) {
     const { error, patch } = toPatch(f);
     setProblem(error ?? null);
     if (error) return;
-    const boxChanges = boxes
-      .map((b) => {
-        const v = f.boxes[b.id];
-        const change = {};
-        if (v.name.trim() !== b.name) change.name = v.name.trim();
-        if (v.desc.trim() !== (b.desc ?? '')) change.desc = v.desc.trim();
-        const price = parseAmount(v.price);
-        if (price !== boxPrice(b)) change.pricePerHour = price;
-        return [b.id, change];
-      })
-      .filter(([, change]) => Object.keys(change).length);
-    save.mutate({ patch, boxChanges });
+    save.mutate(patch);
   };
 
   const field = (label, k, props = {}) => (
@@ -241,8 +183,15 @@ function SettingsForm({ settings, boxes }) {
       />
 
       <h2 className="card-title">Precios y pagos</h2>
+      <Seg
+        label="Al reservar, el profesional paga"
+        name="payChoice"
+        options={PAY_CHOICES}
+        value={f.payChoice}
+        onChange={(payChoice) => setF((x) => ({ ...x, payChoice }))}
+      />
       <div className="grid-3">
-        {field('Precio por hora ($)', 'pricePerHour', {
+        {field('Precio general por hora ($)', 'pricePerHour', {
           type: 'number',
           min: 0,
           step: 500,
@@ -333,106 +282,6 @@ function SettingsForm({ settings, boxes }) {
         <textarea rows={7} value={f.terms} onChange={set('terms')} maxLength={10000} />
       </label>
 
-      <h2 className="card-title">Aviso de datos personales</h2>
-      <label className="field">
-        <span>
-          Completá tus datos como responsable (nombre, domicilio y mail). Si lo cambiás, las profesionales lo
-          vuelven a aceptar antes de reservar. Conviene que lo revise una abogada.
-        </span>
-        <textarea rows={9} value={f.privacyText} onChange={set('privacyText')} maxLength={20000} />
-      </label>
-
-      <h2 className="card-title">Facturación (ARCA)</h2>
-      <p className="muted small">
-        Con estos datos se emite una Factura C a cada profesional por las fechas que elijas desde{' '}
-        <Link to="/admin/facturacion">Facturación</Link>. El punto de venta tiene que ser uno habilitado para
-        web services.
-      </p>
-      <details className="arca-guide">
-        <summary>Cómo autorizar a Entreturno en ARCA (se hace una sola vez)</summary>
-        <p>
-          ARCA no tiene un botón para conectar otro sistema: se autoriza desde su página, con tu CUIT y tu
-          clave fiscal (nivel 3). No le pases tu clave a nadie; podés quitar el permiso cuando quieras.
-        </p>
-        <ol>
-          <li>
-            Entrá a{' '}
-            <a href="https://www.arca.gob.ar" target="_blank" rel="noopener noreferrer">
-              arca.gob.ar
-            </a>{' '}
-            con tu CUIT y clave fiscal y abrí «Administrador de relaciones», en el menú de arriba.
-          </li>
-          <li>
-            Tocá «Nueva relación» (no «Adherir servicio»). En «Servicio», tocá «Buscar» y elegí ARCA →
-            WebServices → «Facturación Electrónica» (no la que dice «con Detalle»).
-          </li>
-          <li>
-            En «Representante», tocá «Buscar» y escribí el CUIT de Entreturno{' '}
-            {formattedCuit ? (
-              <>
-                <strong>{formattedCuit}</strong>{' '}
-                <button type="button" className="btn btn-sm" onClick={copyCuit}>
-                  Copiar
-                </button>
-              </>
-            ) : (
-              '(pedíselo a Entreturno)'
-            )}
-            . Tocá «Buscar» otra vez y después «Confirmar» dos veces. ARCA te da el formulario 3283: guardalo.
-          </li>
-          <li>
-            En «Administración de puntos de venta y domicilios», fijate que tengas uno del tipo «Factura
-            Electrónica - Monotributo - Web Services». Si no, crealo. Su número va acá abajo, en «Punto de
-            venta (web services)». El de «Factura en línea» no sirve.
-          </li>
-          <li>
-            Avisale a Entreturno para que acepte el permiso. Cuando esté, en{' '}
-            <Link to="/admin/facturacion">Facturación</Link>, tocá «Probar la conexión con ARCA».
-          </li>
-        </ol>
-      </details>
-      <div className="grid-3">
-        {field('CUIT del consultorio', 'billingCuit', { type: 'text', inputMode: 'numeric' })}
-        {field('Razón social', 'billingName', { type: 'text', maxLength: 120 })}
-        {field('Punto de venta (web services)', 'billingPos', { type: 'number', min: 1 })}
-        {field('Domicilio comercial', 'billingAddress', { type: 'text', maxLength: 200 })}
-      </div>
-
-      <h2 className="card-title">Boxes</h2>
-      <p className="muted small">
-        Si le ponés precio a un box, todas las profesionales pagan ese precio por hora en ese box. Si lo dejás
-        vacío, cada una paga el de su categoría.
-      </p>
-      <div className="grid-3">
-        {boxes.map((b) => (
-          <div key={b.id} className="box-edit">
-            <label className="field">
-              <span>Nombre</span>
-              <input type="text" value={f.boxes[b.id].name} onChange={setBox(b.id, 'name')} maxLength={60} />
-            </label>
-            <label className="field">
-              <span>Precio por hora</span>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={f.boxes[b.id].price}
-                onChange={setBox(b.id, 'price')}
-                placeholder="Según la categoría"
-              />
-            </label>
-            <label className="field">
-              <span>Qué tiene</span>
-              <textarea
-                rows={3}
-                value={f.boxes[b.id].desc}
-                onChange={setBox(b.id, 'desc')}
-                maxLength={1000}
-              />
-            </label>
-          </div>
-        ))}
-      </div>
-
       <FormError>{problem ?? save.error?.message}</FormError>
       <div className="form-actions">
         <button type="submit" className="btn btn-primary" disabled={save.isPending}>
@@ -491,6 +340,12 @@ export function SettingsPage() {
           <h1>Ajustes</h1>
           <p className="muted">Los cambios se aplican enseguida en la agenda.</p>
         </div>
+        <div className="head-actions">
+          <a className="btn btn-ghost" href={PREVIEW_URL} target="_blank" rel="noopener">
+            <Icon name="external" size={18} />
+            Verla como profesional
+          </a>
+        </div>
       </section>
       {!ready && !error && <PageLoader />}
       {error && (
@@ -502,12 +357,16 @@ export function SettingsPage() {
           }}
         />
       )}
-      <MpAccountPanel />
-      {ready && <CategoriesPanel />}
-      {ready && <MachinesPanel />}
-      {ready && <BoxPhotosPanel boxes={boxes.data} />}
-      {ready && <SettingsForm settings={settings.data} boxes={boxes.data} />}
-      {ready && <SiteDataPanel />}
+      <div className="settings-panels">
+        <PlanPanel />
+        <SitePanel />
+        <MpAccountPanel />
+        {ready && <BillingPanel billing={settings.data.billing} />}
+        {ready && <BoxesPanel boxes={boxes.data} settings={settings.data} />}
+        {ready && <MachinesPanel />}
+        {ready && <SettingsForm settings={settings.data} />}
+        {ready && <SiteDataPanel />}
+      </div>
     </>
   );
 }

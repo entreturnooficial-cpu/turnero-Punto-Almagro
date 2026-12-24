@@ -70,6 +70,11 @@ const MAILS = {
   notaDeCreditoEmitida: T.notaDeCreditoEmitida(u, factura),
   facturaEmitida: T.facturaEmitida(u, factura),
   copiaFallo: T.copiaFallo('Access Denied'),
+  bienvenida: T.bienvenida(u, { name: 'Espacio Sur', plan: { until: '2026-12-28' } }, clientUrl),
+  avisoDelPlan: T.avisoDelPlan('por_terminar', { until: '2026-12-28', paid: false }),
+  avisoTerminado: T.avisoDelPlan('terminado', { until: '2026-12-28', paid: true }),
+  pruebaNueva: T.pruebaNueva({ ...u, business: 'Espacio Sur', url: link, until: '2026-12-28' }),
+  pruebaTerminada: T.pruebaTerminada({ name: 'Espacio Sur', url: link, paid: false }),
 };
 const htmlOf = ([subject, text, look]) => mailHtml({ subject, text, look, place });
 const SIN_BOTON = [
@@ -103,7 +108,12 @@ describe('Mails con diseño', () => {
 
   it('el de un consultorio sin logo lleva su nombre, y nada de otro', () => {
     const [subject, text, look] = MAILS.aprobado;
-    const html = mailHtml({ subject, text, look, place: { url: 'https://sur.example.com', name: 'Espacio <Sur>' } });
+    const html = mailHtml({
+      subject,
+      text,
+      look,
+      place: { url: 'https://sur.example.com', name: 'Espacio <Sur>' },
+    });
     expect(html).toContain('>Espacio &lt;Sur&gt;</a>');
     expect(html).not.toMatch(/<img|Almagro/);
   });
