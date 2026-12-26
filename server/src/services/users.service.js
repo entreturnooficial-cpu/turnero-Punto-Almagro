@@ -21,7 +21,7 @@ export function createUsersService({ notifier, clock = () => new Date(), hooks =
     });
   }
 
-  /** La administradora cambia la categoría o los datos fiscales de una profesional. */
+  /** La administradora cambia la categoría, el precio arreglado o los datos fiscales de una profesional. */
   async function updateProfile(id, patch) {
     const user = await get(id);
     if (user.role !== 'tenant') throw badRequest('Solo se cambian los datos de los profesionales.');

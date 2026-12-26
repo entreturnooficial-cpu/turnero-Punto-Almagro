@@ -1,7 +1,7 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import { mockApi, renderApp } from '../../test/renderApp.jsx';
-import { boxes, settings, tenantApi } from '../../test/fixtures.js';
+import { boxes, laura, settings, tenantApi } from '../../test/fixtures.js';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -26,5 +26,20 @@ describe('reglamento', () => {
     const box1 = screen.getByRole('heading', { name: 'Box 1' }).closest('article');
     expect(within(box1).getByText('$10.000 la hora')).toBeInTheDocument();
     expect(screen.getByText('4 h · $40.000 a $48.000')).toBeInTheDocument();
+  });
+
+  it('si tiene un precio arreglado, lo dice y es el mismo en todos los boxes', async () => {
+    const tenant = { ...laura, agreedPrice: 5000 };
+    mockApi(
+      tenantApi({
+        'GET /auth/session': () => [200, { user: tenant }],
+        'GET /boxes': () => [200, { boxes: [boxes[0], { ...boxes[1], pricePerHour: 12000 }] }],
+      }),
+    );
+    renderApp('/reglamento');
+    expect(await screen.findByText(/Tenés un precio arreglado/)).toHaveTextContent('$5.000 la hora');
+    expect(await screen.findAllByText('$5.000 la hora')).not.toHaveLength(0);
+    expect(screen.queryByText('$12.000 la hora')).toBeNull();
+    expect(screen.getByText('4 h · $20.000')).toBeInTheDocument();
   });
 });

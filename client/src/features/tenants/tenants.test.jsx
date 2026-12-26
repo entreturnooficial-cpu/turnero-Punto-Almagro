@@ -98,6 +98,54 @@ describe('profesionales', () => {
     expect(JSON.parse(call[1].body)).toEqual({ status: 'aprobado' });
   });
 
+  describe('el precio arreglado', () => {
+    async function open(price) {
+      let laura = { ...tenants[0], agreedPrice: price };
+      const fetch = mockApi(
+        adminApi({
+          'GET /users': () => [200, { users: [laura, tenants[1]] }],
+          'PATCH /users/u1/profile': (b) => [200, { user: (laura = { ...laura, ...b }) }],
+        }),
+      );
+      renderApp('/admin/profesionales');
+      const row = within((await screen.findByRole('button', { name: 'Laura Gómez' })).closest('tr'));
+      const sent = () =>
+        fetch.mock.calls.filter(([, o]) => o.method === 'PATCH').map(([, o]) => JSON.parse(o.body));
+      return { row, sent, user: userEvent.setup() };
+    }
+    const dialog = () => within(screen.getByRole('dialog', { name: 'Precio arreglado con Laura Gómez' }));
+
+    it('se pone desde la lista', async () => {
+      const { row, sent, user } = await open(null);
+      await user.click(row.getByRole('button', { name: 'Arreglar un precio con Laura Gómez' }));
+      await user.click(dialog().getByRole('button', { name: 'Guardar' }));
+      expect(dialog().getByRole('alert')).toHaveTextContent('Poné cuánto paga la hora');
+      await user.type(dialog().getByLabelText('Precio por hora ($)'), '0');
+      await user.click(dialog().getByRole('button', { name: 'Guardar' }));
+      expect(sent()).toEqual([]);
+      expect(dialog().queryByRole('button', { name: 'Sacar el arreglo' })).toBeNull();
+      await user.clear(dialog().getByLabelText('Precio por hora ($)'));
+      await user.type(dialog().getByLabelText('Precio por hora ($)'), '5.000');
+      await user.click(dialog().getByRole('button', { name: 'Guardar' }));
+      expect(
+        await screen.findByText('Desde ahora Laura Gómez paga $5.000 la hora en cualquier box.'),
+      ).toBeInTheDocument();
+      expect(sent()).toEqual([{ agreedPrice: 5000 }]);
+      expect(await row.findByText('$5.000')).toBeInTheDocument();
+    });
+
+    it('se saca, y vuelve a pagar lo de siempre', async () => {
+      const { row, sent, user } = await open(100);
+      expect(row.getByText('$100')).toBeInTheDocument();
+      await user.click(row.getByRole('button', { name: 'Cambiar el precio arreglado con Laura Gómez' }));
+      expect(dialog().getByLabelText('Precio por hora ($)')).toHaveValue('100');
+      await user.click(dialog().getByRole('button', { name: 'Sacar el arreglo' }));
+      expect(await screen.findByText(/^Se sacó el arreglo/)).toBeInTheDocument();
+      expect(sent()).toEqual([{ agreedPrice: null }]);
+      expect(await row.findByRole('button', { name: /^Arreglar un precio/ })).toBeInTheDocument();
+    });
+  });
+
   it('la ficha muestra lo abonado, las horas y los próximos turnos', async () => {
     mockApi(
       adminApi({

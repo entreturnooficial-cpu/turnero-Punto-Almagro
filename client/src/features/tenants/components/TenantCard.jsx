@@ -3,6 +3,7 @@ import { Modal } from '../../../shared/ui/Modal.jsx';
 import { ErrorState, Spinner, StatusBadge } from '../../../shared/ui/feedback.jsx';
 import { fmtDateShort, fmtStamp, money, shortRange } from '../../../shared/utils/format.js';
 import { formatCuit, IVA_OPTIONS } from '../../auth/index.js';
+import { AgreedPrice } from './AgreedPrice.jsx';
 import { TenantProfileDialog } from './TenantProfileDialog.jsx';
 import { statusKey } from '../../reservations/index.js';
 import { useTenantSummary } from '../hooks/useTenants.js';
@@ -72,6 +73,10 @@ export function TenantCard({ user, onClose, onOpenReservation }) {
               {sm.category
                 ? `${sm.category.name} · ${money(sm.category.pricePerHour)} la hora`
                 : 'Sin categoría (precio general)'}
+            </dd>
+            <dt>Precio arreglado</dt>
+            <dd>
+              <AgreedPrice user={user} />
             </dd>
             <dt>CUIT</dt>
             <dd>{user.cuit ? formatCuit(user.cuit) : 'Sin cargar'}</dd>

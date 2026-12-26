@@ -5,5 +5,7 @@ export const boxesApi = {
 };
 
 export const adminBoxesApi = {
+  create: (data) => api.post('/boxes', data).then((r) => r.box),
+  remove: (id) => api.delete(`/boxes/${id}`),
   update: (id, patch) => api.patch(`/boxes/${id}`, patch).then((r) => r.box),
 };

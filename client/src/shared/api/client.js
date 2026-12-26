@@ -2,6 +2,8 @@
  * Cliente de la API. Manda la cookie de sesión (credentials: 'include') y convierte los errores
  * de la API ({ error: { code, message } }) en ApiError, con un mensaje listo para mostrar.
  */
+import { currentPreview } from '../preview.js';
+
 const BASE = (import.meta.env.VITE_API_URL || '/api').replace(/\/$/, '');
 
 export class ApiError extends Error {
@@ -20,13 +22,17 @@ async function request(method, path, { body, query, form, signal, blob = false }
         Object.entries(query).filter(([, v]) => v !== undefined && v !== null && v !== ''),
       ).toString()
     : '';
+  const headers = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const preview = currentPreview();
+  if (preview) headers['X-Vista'] = preview;
   let res;
   try {
     res = await fetch(BASE + path + (qs === '?' ? '' : qs), {
       method,
       credentials: 'include',
       signal,
-      headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
+      headers,
       body: form ?? (body !== undefined ? JSON.stringify(body) : undefined),
     });
   } catch (err) {

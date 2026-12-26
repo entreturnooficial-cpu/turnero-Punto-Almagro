@@ -136,16 +136,19 @@ describe('agenda de la administradora', () => {
     });
   });
 
-  it('al reservar para alguien muestra el precio de su categoría, que es el que se cobra', async () => {
+  it.each([
+    ['el precio de su categoría', {}, 'Todo · $24.000'],
+    ['el que arregló con la administradora, si tiene', { agreedPrice: 100 }, 'Todo · $400'],
+  ])('al reservar para alguien se cobra %s', async (_name, extra, total) => {
     const category = { id: 'c9', name: 'Esteticistas', pricePerHour: 6000 };
-    const users = tenants.map((u) => (u.id === 'u1' ? { ...u, category } : u));
+    const users = tenants.map((u) => (u.id === 'u1' ? { ...u, category, ...extra } : u));
     mockApi(adminApi({ 'GET /users': () => [200, { users }] }));
     renderApp('/admin/agenda');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Box 1 de 16:00 a 20:00: libre' }));
     await user.click(screen.getByRole('button', { name: /Reservar para un profesional/ }));
     const dialog = screen.getByRole('dialog', { name: 'Reservar para un profesional' });
-    expect(await within(dialog).findByRole('radio', { name: 'Todo · $24.000' })).toBeInTheDocument();
+    expect(await within(dialog).findByRole('radio', { name: total })).toBeInTheDocument();
   });
 
   it('quita un horario extra publicado', async () => {

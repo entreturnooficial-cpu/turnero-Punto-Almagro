@@ -14,6 +14,9 @@ export const userSchema = new mongoose.Schema(
     profession: { type: String, trim: true, default: '' },
     // Categoría (define el precio por hora) y datos para facturar
     category: { type: mongoose.Schema.Types.ObjectId, ref: 'Category' },
+    // Precio por hora que la administradora arregló con esta profesional: vale en cualquier box y le gana al del
+    // box y al de la categoría. null = no hay arreglo.
+    agreedPrice: { type: Number, min: 1, default: null },
     address: { type: String, trim: true, default: '' }, // domicilio fiscal, para la factura
     cuit: { type: String, trim: true, default: '' },
     ivaCondition: {
@@ -36,7 +39,8 @@ export const userSchema = new mongoose.Schema(
 
 userSchema.set('toJSON', {
   versionKey: false,
-  transform: (_doc, ret) => {
+  transform: (doc, ret) => {
+    if (doc.$locals.preview) ret.preview = true; // «Verla como profesional» (auth.middleware.js)
     ret.id = String(ret._id);
     delete ret._id;
     delete ret.passwordHash;

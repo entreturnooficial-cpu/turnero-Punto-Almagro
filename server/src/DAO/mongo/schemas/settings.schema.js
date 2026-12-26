@@ -1,5 +1,10 @@
 import mongoose from 'mongoose';
 
+const image = (extra) => ({
+  type: new mongoose.Schema({ key: String, mime: String, ...extra }, { _id: false }),
+  default: null,
+});
+
 export const settingsSchema = new mongoose.Schema(
   {
     key: { type: String, default: 'main', unique: true },
@@ -34,6 +39,12 @@ export const settingsSchema = new mongoose.Schema(
       address: String,
       pointOfSale: Number,
     },
+    // Cómo se ve la página (services/branding.service.js). Vacío: el logo y el verde de Punto Almagro.
+    branding: {
+      color: { type: String, default: '', match: /^(?:|#[0-9a-fA-F]{6})$/ },
+      logo: image({ width: Number, height: Number }), // va arriba de la página y de los mails
+      cover: image(), // la foto de la pantalla de entrada
+    },
   },
   { timestamps: true },
 );
@@ -43,6 +54,7 @@ settingsSchema.set('toJSON', {
   transform: (_doc, ret) => {
     delete ret._id;
     delete ret.key;
+    delete ret.branding; // se pide aparte, en /api/public/branding
     return ret;
   },
 });

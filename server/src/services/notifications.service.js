@@ -5,12 +5,14 @@ import { userDao } from '../DAO/mongo/user-mongo.dao.js';
  * Avisa a un usuario dentro de la app y por mail (igual que notify() de la demo).
  * Cada mail queda registrado (también los simulados y los que fallan).
  */
-export function createNotificationsService({ mailer, logger }) {
+export function createNotificationsService({ mailer, logger, brandingService }) {
   async function notify(user, subject, body, look) {
     const u = user?.email ? user : await userDao.findById(user);
     if (!u) return;
     await notificationDao.create(u._id, subject);
-    const result = await mailer.send({ to: u.email, subject, text: body, look });
+    // Si no se pudo averiguar el logo propio, el mail sale igual, con el de siempre.
+    const logo = await brandingService.mailLogo().catch(() => null);
+    const result = await mailer.send({ to: u.email, subject, text: body, look, ...(logo && { logo }) });
     await notificationDao
       .logEmail({
         user: u._id,

@@ -77,6 +77,13 @@ const SIN_BOTON = [
 ];
 const hrefs = (html) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
 
+it('con un logo propio va ese, del tamaño que entra sin deformarse', () => {
+  const logo = { src: 'https://api.example.com/api/public/logo?v=ab12cd34', width: 448, height: 100 };
+  const html = mailHtml({ subject: 'Hola', text: 'Texto', logo, clientUrl });
+  expect(html).toContain(`src="${logo.src}" width="224" height="50"`);
+  expect(html).not.toContain('logo-punto-almagro.png');
+});
+
 describe('Mails con diseño', () => {
   it('están todos los que manda el sistema', () => {
     const nombres = Object.keys(T).filter((k) => !['reservationText', 'cambioDeEstado'].includes(k));

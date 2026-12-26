@@ -1,0 +1,80 @@
+/* Ajustes → Tu link. */
+.site-link {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.site-link-data {
+  flex: 1;
+  min-width: 0;
+}
+.site-link .card-title {
+  margin-bottom: 6px;
+}
+.site-link-url {
+  margin: 14px 0 16px;
+  font-family: var(--font-display);
+  font-size: clamp(1.35rem, 2.6vw, 1.85rem);
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.site-link-url span {
+  color: var(--muted);
+}
+.site-link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+/* Siempre negro sobre blanco, también con el tema oscuro: si no, hay celulares que no lo leen. */
+.site-link-qr {
+  flex: none;
+  padding: 8px 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 16px;
+  background: #fff;
+  color: #12211f;
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  text-align: center;
+  cursor: pointer;
+}
+.site-link-qr:hover {
+  border-color: var(--accent);
+}
+.site-link-qr img {
+  display: block;
+  width: 124px;
+  height: auto;
+}
+.qr-big {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+}
+.qr-big p {
+  margin: 0;
+}
+.qr-big img {
+  width: min(300px, 100%);
+  height: auto;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+}
+.qr-big .qr-address {
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .site-link {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .site-link-qr {
+    align-self: center;
+  }
+}

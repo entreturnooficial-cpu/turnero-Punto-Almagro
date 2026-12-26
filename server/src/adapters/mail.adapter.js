@@ -9,9 +9,9 @@ export function createMailer(env, logger) {
   if (env.features.resend) {
     return {
       provider: 'resend',
-      async send({ to, subject, text, look }) {
+      async send({ to, subject, text, look, logo }) {
         try {
-          const mail = { subject, text, look, clientUrl: env.CLIENT_URL };
+          const mail = { subject, text, look, logo, clientUrl: env.CLIENT_URL };
           const res = await fetch('https://api.resend.com/emails', {
             method: 'POST',
             headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },

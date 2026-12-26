@@ -65,7 +65,7 @@ class UserMongoDao {
     );
   }
 
-  /** Categoría y datos fiscales (los cambia la administradora). */
+  /** Categoría, precio arreglado y datos fiscales (los cambia la administradora). */
   updateProfile(id, patch) {
     return User.findByIdAndUpdate(id, { $set: patch }, { returnDocument: 'after' }).populate(
       'category',

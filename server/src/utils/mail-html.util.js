@@ -1,3 +1,5 @@
+import { fitIn } from './image-size.util.js';
+
 /*
  * El diseño de los mails: logo, título, tarjetas de los turnos y un botón en lugar del link pelado.
  *
@@ -114,8 +116,21 @@ function bodyHtml(text, button, url) {
 
 /* ---------- El mail entero ---------- */
 
-/** look: { tag, tone, button: { label, path | url } }. Ver mail-templates.util.js. */
-export function mailHtml({ subject, text, look = {}, clientUrl }) {
+/** Lo más grande que puede ser el logo propio, arriba de todo. */
+const LOGO_BOX = { width: 224, height: 112 };
+
+/** El logo que subió la administradora (services/branding.service.js) o, si no, el de Punto Almagro. */
+function logoHtml(logo, clientUrl) {
+  const { src, ...size } = logo ?? { src: `${clientUrl}/logo-punto-almagro.png`, width: 1, height: 1 };
+  const { width, height } = fitIn(size, LOGO_BOX);
+  return `<img src="${esc(src)}" width="${width}" height="${height}" alt="Punto Almagro" style="display:block;border:0;width:${width}px;height:${height}px;">`;
+}
+
+/**
+ * look: { tag, tone, button: { label, path | url } }. Ver mail-templates.util.js.
+ * logo: el propio, si subió uno: { src, width, height }.
+ */
+export function mailHtml({ subject, text, look = {}, logo, clientUrl }) {
   const url = buttonUrl(look.button, clientUrl);
   const { html, placed } = bodyHtml(text, look.button, url);
   const [toneInk, toneSoft] = TONES[look.tone] ?? TONES.info;
@@ -143,7 +158,7 @@ ${table(
   `<tr><td align="center" style="padding:24px 12px;">
 ${table(
   `max-width:560px;background:${C.surface};border:1px solid ${C.line};border-radius:16px;border-collapse:separate;overflow:hidden;`,
-  `<tr><td align="center" bgcolor="${C.mint}" style="background:${C.mint};padding:24px;border-radius:15px 15px 0 0;"><a href="${esc(clientUrl)}" target="_blank" style="text-decoration:none;${FONT}font-size:20px;font-weight:700;color:${C.ink};"><img src="${esc(clientUrl)}/logo-punto-almagro.png" width="112" height="112" alt="Punto Almagro" style="display:block;border:0;width:112px;height:112px;"></a></td></tr>
+  `<tr><td align="center" bgcolor="${C.mint}" style="background:${C.mint};padding:24px;border-radius:15px 15px 0 0;"><a href="${esc(clientUrl)}" target="_blank" style="text-decoration:none;${FONT}font-size:20px;font-weight:700;color:${C.ink};">${logoHtml(logo, clientUrl)}</a></td></tr>
 <tr><td style="padding:28px 28px 24px;">
 ${tag}<h1 style="margin:0 0 22px;${FONT}font-size:25px;line-height:1.25;font-weight:700;text-align:center;color:${C.ink};">${esc(title)}</h1>
 ${html}

@@ -5,12 +5,18 @@ import { ErrorState, FormError, PageLoader } from '../../../shared/ui/feedback.j
 import { useToast } from '../../../shared/ui/useToast.js';
 import { useRefreshAll } from '../../../shared/hooks/useRefreshAll.js';
 import { DAYS_SHORT, minToStr, strToMin } from '../../../shared/utils/format.js';
-import { adminBoxesApi, useBoxes } from '../../boxes/index.js';
+import { useBoxes } from '../../boxes/index.js';
 import { adminSettingsApi } from '../api/settings.api.js';
 import { useSettings } from '../hooks/useSettings.js';
+import { BrandingPanel } from '../components/BrandingPanel.jsx';
+import { LinkPanel } from '../components/LinkPanel.jsx';
+import { Icon } from '../../../shared/ui/Icon.jsx';
+import { PREVIEW_URL } from '../../../shared/preview.js';
 import { HolidaysField } from '../components/HolidaysField.jsx';
 import { MpAccountPanel } from '../components/MpAccountPanel.jsx';
-import { CategoriesPanel, MachinesPanel, BoxPhotosPanel } from '../components/CatalogPanels.jsx';
+import { BoxesPanel } from '../components/BoxesPanel.jsx';
+import { CategoriesPanel, MachinesPanel } from '../components/CatalogPanels.jsx';
+import { isAmount, parseAmount } from '../utils/amount.js';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
 import { invoicesApi } from '../../invoices/api/invoices.api.js';
 import './settings.css';
@@ -18,23 +24,8 @@ import './settings.css';
 const DURATIONS = [1, 2, 3, 4, 6];
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 
-/** Precio propio de un box, o null si no tiene (se cobra el de la categoría de cada profesional). */
-const boxPrice = (b) => (Number.isFinite(b.pricePerHour) ? b.pricePerHour : null);
-const amountText = (n) => (n === null ? '' : String(n));
-
-/**
- * Monto escrito como texto: acepta "280000", "280.000" y "$ 280.000" (los puntos de miles no se
- * confunden con decimales, y nada se borra solo). Vacío = null; mal escrito = NaN.
- */
-function parseAmount(text) {
-  const t = text.trim().replace(/^\$\s*/, '');
-  if (t === '') return null;
-  return Number(/^\d{1,3}(\.\d{3})+$/.test(t) ? t.replace(/\./g, '') : t);
-}
-const isAmount = (n) => Number.isInteger(n) && n >= 0;
-
 /** Pasa los ajustes al formato del formulario (horas como "08:00", números como texto). */
-function toForm(s, boxes) {
+function toForm(s) {
   return {
     slotHours: String(s.slotHours),
     open: minToStr(s.openMin),
@@ -59,9 +50,6 @@ function toForm(s, boxes) {
     billingName: s.billing?.businessName ?? '',
     billingAddress: s.billing?.address ?? '',
     billingPos: s.billing?.pointOfSale ? String(s.billing.pointOfSale) : '',
-    boxes: Object.fromEntries(
-      boxes.map((b) => [b.id, { name: b.name, desc: b.desc ?? '', price: amountText(boxPrice(b)) }]),
-    ),
   };
 }
 
@@ -101,16 +89,6 @@ function toPatch(f) {
   const billingCuit = f.billingCuit.replace(/[\s-]/g, '');
   if (billingCuit && !/^\d{11}$/.test(billingCuit))
     return { error: 'La CUIT del consultorio tiene que tener 11 números.' };
-  if (Object.values(f.boxes).some((b) => !b.name.trim()))
-    return { error: 'Cada box tiene que tener un nombre.' };
-  const badPrice = Object.values(f.boxes).find((b) => {
-    const p = parseAmount(b.price);
-    return p !== null && !isAmount(p);
-  });
-  if (badPrice)
-    return {
-      error: `Revisá el precio por hora de «${badPrice.name.trim()}»: un número sin centavos, o vacío para cobrar según la categoría.`,
-    };
   return {
     patch: {
       slotHours,
@@ -142,8 +120,8 @@ function toPatch(f) {
   };
 }
 
-function SettingsForm({ settings, boxes }) {
-  const [f, setF] = useState(() => toForm(settings, boxes));
+function SettingsForm({ settings }) {
+  const [f, setF] = useState(() => toForm(settings));
   const [problem, setProblem] = useState(null);
   const toast = useToast();
   const refresh = useRefreshAll();
@@ -159,10 +137,7 @@ function SettingsForm({ settings, boxes }) {
     }
   };
   const save = useMutation({
-    mutationFn: async ({ patch, boxChanges }) => {
-      await adminSettingsApi.update(patch);
-      await Promise.all(boxChanges.map(([id, change]) => adminBoxesApi.update(id, change)));
-    },
+    mutationFn: adminSettingsApi.update,
     onSuccess: () => {
       refresh();
       toast('Cambios guardados.');
@@ -170,8 +145,6 @@ function SettingsForm({ settings, boxes }) {
   });
 
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
-  const setBox = (id, k) => (e) =>
-    setF((x) => ({ ...x, boxes: { ...x.boxes, [id]: { ...x.boxes[id], [k]: e.target.value } } }));
   const toggleDay = (d) =>
     setF((x) => ({
       ...x,
@@ -183,18 +156,7 @@ function SettingsForm({ settings, boxes }) {
     const { error, patch } = toPatch(f);
     setProblem(error ?? null);
     if (error) return;
-    const boxChanges = boxes
-      .map((b) => {
-        const v = f.boxes[b.id];
-        const change = {};
-        if (v.name.trim() !== b.name) change.name = v.name.trim();
-        if (v.desc.trim() !== (b.desc ?? '')) change.desc = v.desc.trim();
-        const price = parseAmount(v.price);
-        if (price !== boxPrice(b)) change.pricePerHour = price;
-        return [b.id, change];
-      })
-      .filter(([, change]) => Object.keys(change).length);
-    save.mutate({ patch, boxChanges });
+    save.mutate(patch);
   };
 
   const field = (label, k, props = {}) => (
@@ -396,41 +358,6 @@ function SettingsForm({ settings, boxes }) {
         {field('Domicilio comercial', 'billingAddress', { type: 'text', maxLength: 200 })}
       </div>
 
-      <h2 className="card-title">Boxes</h2>
-      <p className="muted small">
-        Si le ponés precio a un box, todas las profesionales pagan ese precio por hora en ese box. Si lo dejás
-        vacío, cada una paga el de su categoría.
-      </p>
-      <div className="grid-3">
-        {boxes.map((b) => (
-          <div key={b.id} className="box-edit">
-            <label className="field">
-              <span>Nombre</span>
-              <input type="text" value={f.boxes[b.id].name} onChange={setBox(b.id, 'name')} maxLength={60} />
-            </label>
-            <label className="field">
-              <span>Precio por hora</span>
-              <input
-                type="text"
-                inputMode="numeric"
-                value={f.boxes[b.id].price}
-                onChange={setBox(b.id, 'price')}
-                placeholder="Según la categoría"
-              />
-            </label>
-            <label className="field">
-              <span>Qué tiene</span>
-              <textarea
-                rows={3}
-                value={f.boxes[b.id].desc}
-                onChange={setBox(b.id, 'desc')}
-                maxLength={1000}
-              />
-            </label>
-          </div>
-        ))}
-      </div>
-
       <FormError>{problem ?? save.error?.message}</FormError>
       <div className="form-actions">
         <button type="submit" className="btn btn-primary" disabled={save.isPending}>
@@ -442,7 +369,7 @@ function SettingsForm({ settings, boxes }) {
   );
 }
 
-/** Ajustes: horarios, precios, cancelaciones, reglas, términos, boxes y la cuenta de Mercado Pago. */
+/** Ajustes: el link, cómo se ve la página, los boxes, los horarios, los precios, las reglas y Mercado Pago. */
 export function SettingsPage() {
   useTitle('Ajustes');
   const settings = useSettings();
@@ -456,6 +383,12 @@ export function SettingsPage() {
           <h1>Ajustes</h1>
           <p className="muted">Los cambios se aplican enseguida en la agenda.</p>
         </div>
+        <div className="head-actions">
+          <a className="btn btn-ghost" href={PREVIEW_URL} target="_blank" rel="noopener">
+            <Icon name="external" size={18} />
+            Verla como profesional
+          </a>
+        </div>
       </section>
       {!ready && !error && <PageLoader />}
       {error && (
@@ -467,11 +400,15 @@ export function SettingsPage() {
           }}
         />
       )}
-      <MpAccountPanel />
-      {ready && <CategoriesPanel />}
-      {ready && <MachinesPanel />}
-      {ready && <BoxPhotosPanel boxes={boxes.data} />}
-      {ready && <SettingsForm settings={settings.data} boxes={boxes.data} />}
+      <div className="settings-panels">
+        <LinkPanel />
+        <MpAccountPanel />
+        <BrandingPanel />
+        {ready && <BoxesPanel boxes={boxes.data} />}
+        {ready && <CategoriesPanel />}
+        {ready && <MachinesPanel />}
+        {ready && <SettingsForm settings={settings.data} />}
+      </div>
     </>
   );
 }

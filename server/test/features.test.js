@@ -182,6 +182,37 @@ describe('categorías y máquinas', () => {
     expect((await t.yanina.patch(url).send({ address: '  ' })).status).toBe(400);
   });
 
+  it('la administradora puede ver la página como un profesional, sin tocar nada', async () => {
+    const cat = (
+      await t.yanina.post('/api/catalog/categories').send({ name: 'Esteticistas', pricePerHour: 6000 })
+    ).body.category;
+    const users = await User.countDocuments();
+    const like = (agent, method, path, view = 'profesional') => agent[method](path).set('X-Vista', view);
+    const DAY = '/api/agenda?from=2026-11-26&to=2026-11-26';
+    expect((await t.book(t.laura)).status).toBe(201);
+
+    const { user } = (await like(t.yanina, 'get', '/api/auth/session')).body;
+    expect(user).toMatchObject({ role: 'tenant', status: 'aprobado', preview: true });
+    const seen = await like(t.yanina, 'get', DAY, cat.id);
+    expect(seen.body.pricePerHour).toBe(6000); // con la categoría que elige
+    expect(JSON.stringify(seen.body)).not.toMatch(/Laura/); // no ve quién reservó, igual que un profesional
+    expect((await like(t.yanina, 'get', '/api/bookings/mine')).body.reservations).toEqual([]);
+
+    // Lo de la administración no se ve, y no se puede reservar ni cambiar nada
+    expect((await like(t.yanina, 'get', '/api/users')).status).toBe(403);
+    expect((await like(t.yanina, 'patch', '/api/settings').send({ cancelDays: 1 })).status).toBe(403);
+    const tried = await like(t.yanina, 'post', '/api/bookings').send({});
+    expect(tried.status).toBe(403);
+    expect(tried.body.error.message).toMatch(/no se reserva ni se cambia nada/);
+    expect(await User.countDocuments()).toBe(users);
+
+    // A un profesional ese pedido no le cambia nada
+    const laura = (await like(t.laura, 'get', '/api/auth/session')).body.user;
+    expect(laura.email).toBe('laura@demo.com');
+    expect(laura).not.toHaveProperty('preview');
+    expect((await t.yanina.get('/api/auth/session')).body.user.role).toBe('admin');
+  });
+
   it('no se puede quitar una categoría que usan profesionales', async () => {
     const cat = await Category.findOne({ name: 'Médicos' });
     const res = await t.yanina.patch(`/api/catalog/categories/${cat._id}`).send({ active: false });
