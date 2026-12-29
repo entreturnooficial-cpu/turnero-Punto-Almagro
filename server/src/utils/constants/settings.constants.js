@@ -27,6 +27,8 @@ export const DEFAULT_SETTINGS = {
   depositNonRefundable: false,
   rescheduleMax: 1,
   rescheduleDaysBefore: 3,
+  machineMinHours: 1, // lo mínimo que se alquila una máquina por horas
+  machinesMove: true, // una máquina se puede pasar de un box a otro en el medio de un turno
   privacyText: null, // se completa con PRIVACY_TEMPLATE la primera vez
   privacyVersion: 1,
   billing: { cuit: '', businessName: '', address: '', pointOfSale: null },

@@ -136,6 +136,42 @@ export const pagoSinTurnoParaAdmin = (t, amount, paymentId) => [
   look('Devolución', 'warn', ...DEVOLUCIONES),
 ];
 
+/* ---------- Máquinas alquiladas por horas ---------- */
+
+/** "Depilación definitiva de 10:00 a 12:00" */
+const machineText = (m) => `${m.name} de ${range(m.start, m.end)}`;
+
+export const maquinaAlquilada = (t, r, m, amount) => [
+  `Máquina alquilada · ${fmtDateShort(r.date)}`,
+  `Hola ${t.name}:\n\nAlquilaste ${machineText(m)} para tu turno:\n${reservationText(r)}\n\nPagaste ${money(amount)} por Mercado Pago.`,
+  look('¡Listo!', 'ok', ...MIS_RESERVAS),
+];
+
+export const maquinaAlquiladaParaAdmin = (t, r, m, amount) => [
+  `Máquina alquilada: ${t.name}`,
+  `${t.name} alquiló ${machineText(m)} para su turno:\n${reservationText(r)}\n\nPagó ${money(amount)} por Mercado Pago.`,
+  look('Máquina alquilada', 'ok', ...enAgenda(r)),
+];
+
+/** El pago llegó tarde (o el turno ya no estaba) y la máquina no se pudo sumar: la plata vuelve sola. */
+export const maquinaSinLugarParaAdmin = (t, m, amount) => [
+  `Devolver pago de una máquina: ${t.name}`,
+  `${t.name} pagó ${money(amount)} por Mercado Pago para alquilar ${machineText(m)} el ${fmtDate(m.date)}, pero ya no se podía sumar a su turno.\n\nEl sistema le devuelve el total por Mercado Pago (lo ves en Pagos → Devoluciones).`,
+  look('Devolución', 'warn', ...DEVOLUCIONES),
+];
+
+export const maquinaQuitada = (t, r, m, byAdmin) => [
+  `Máquina quitada del turno · ${fmtDateShort(r.date)}`,
+  `Hola ${t.name}:\n\n${byAdmin ? 'La administración quitó' : 'Quitaste'} ${machineText(m)} de tu turno:\n${reservationText(r)}\n\nEl turno sigue en pie. Te vamos a devolver ${money(m.amount)}.`,
+  look('Tu reserva', 'warn', ...MIS_RESERVAS),
+];
+
+export const maquinaQuitadaParaAdmin = (t, r, m) => [
+  `Quitó una máquina: ${t.name}`,
+  `${t.name} quitó ${machineText(m)} de su turno:\n${reservationText(r)}\n\nEl turno sigue en pie. Corresponde devolverle ${money(m.amount)}.`,
+  look('Máquina liberada', 'warn', ...enAgenda(r)),
+];
+
 /* ---------- Lista de espera, reservas de la admin y recordatorios ---------- */
 
 export const seLiberoHorario = (u, box, date, slot) => [
@@ -157,9 +193,9 @@ export const teReservaronUnTurno = (t, r) => [
 /** answerLink: si la pasaron de box y no respondió, dónde puede hacerlo. */
 export const recordatorioManana = (t, r, answerLink) => [
   'Recordatorio: mañana tenés turno',
-  `Hola ${t.name}:\n\nTe recordamos tu turno de mañana:\n${reservationText(r)}${
-    r.total - r.paid > 0 ? `\nTenés un saldo pendiente de ${money(r.total - r.paid)}.` : ''
-  }${
+  `Hola ${t.name}:\n\nTe recordamos tu turno de mañana:\n${reservationText(r)}${(r.machines ?? [])
+    .map((m) => `\nCon ${m.amount ? machineText(m) : m.name}.`)
+    .join('')}${r.total - r.paid > 0 ? `\nTenés un saldo pendiente de ${money(r.total - r.paid)}.` : ''}${
     answerLink
       ? `\n\nTe habíamos cambiado de box y todavía no nos dijiste si te sirve. Podés responder acá:\n${answerLink}`
       : ''

@@ -5,5 +5,12 @@ export { MyReservationsPage } from './pages/MyReservationsPage.jsx';
 export { ReservationDetailDialog } from './components/ReservationDetailDialog.jsx';
 export { useMyReservations, MY_RESERVATIONS_KEY } from './hooks/useMyReservations.js';
 export { useBookings, useMarkRefunded } from './hooks/useAdminReservations.js';
-export { adminReservationsApi } from './api/reservations.api.js';
-export { isActive, owedTotal, payLabel, reservationText, statusKey } from './utils/reservations.js';
+export { adminReservationsApi, reservationsApi } from './api/reservations.api.js';
+export {
+  isActive,
+  machineLabel,
+  owedTotal,
+  payLabel,
+  reservationText,
+  statusKey,
+} from './utils/reservations.js';

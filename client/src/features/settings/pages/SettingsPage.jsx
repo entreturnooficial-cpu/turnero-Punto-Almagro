@@ -54,6 +54,8 @@ function toForm(s, boxes) {
     depositNonRefundable: Boolean(s.depositNonRefundable),
     rescheduleMax: String(s.rescheduleMax ?? 1),
     rescheduleDaysBefore: String(s.rescheduleDaysBefore ?? 3),
+    machineMinHours: String(s.machineMinHours ?? 1),
+    machinesMove: s.machinesMove !== false,
     privacyText: s.privacyText ?? '',
     billingCuit: s.billing?.cuit ?? '',
     billingName: s.billing?.businessName ?? '',
@@ -131,6 +133,8 @@ function toPatch(f) {
       depositNonRefundable: f.depositNonRefundable,
       rescheduleMax: Number(f.rescheduleMax),
       rescheduleDaysBefore: days,
+      machineMinHours: Number(f.machineMinHours),
+      machinesMove: f.machinesMove,
       privacyText: f.privacyText.trim(),
       billing: {
         cuit: billingCuit,
@@ -320,6 +324,37 @@ function SettingsForm({ settings, boxes }) {
         <span>
           La seña no se devuelve nunca si cancela la profesional (vos podés devolverla cancelando desde la
           agenda).
+        </span>
+      </label>
+
+      <h2 className="card-title">Alquiler de máquinas por hora</h2>
+      <p className="muted small">
+        Las profesionales las alquilan desde «Máquinas», dentro de un turno que ya reservaron, y pagan solo
+        esas horas.
+      </p>
+      <div className="grid-3">
+        <label className="field">
+          <span>Mínimo para alquilar una máquina</span>
+          <select value={f.machineMinHours} onChange={set('machineMinHours')}>
+            {[...new Set([1, 2, 3, 4, Number(f.machineMinHours)])]
+              .sort((a, b) => a - b)
+              .map((h) => (
+                <option key={h} value={h}>
+                  {h === 1 ? '1 hora' : `${h} horas`}
+                </option>
+              ))}
+          </select>
+        </label>
+      </div>
+      <label className="check-card">
+        <input
+          type="checkbox"
+          checked={f.machinesMove}
+          onChange={(e) => setF((x) => ({ ...x, machinesMove: e.target.checked }))}
+        />
+        <span>
+          Una máquina se puede pasar de un box a otro en el medio de un turno. Si lo destildás, queda tomada
+          todo el turno de quien la alquila, aunque la pague menos horas.
         </span>
       </label>
 

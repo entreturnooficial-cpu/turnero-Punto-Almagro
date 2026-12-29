@@ -200,6 +200,17 @@
   font-size: 0.82rem;
   color: var(--muted);
 }
+.res-machine {
+  display: flex;
+  gap: 6px;
+}
+.res-machine .ico {
+  flex: none;
+  margin-top: 3px;
+}
+.res-machine .inline-link {
+  padding: 4px 8px;
+}
 div.move-price {
   display: flex;
   flex-direction: column;

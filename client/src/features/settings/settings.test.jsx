@@ -72,6 +72,21 @@ describe('ajustes', () => {
     });
   });
 
+  it('guarda el mínimo para alquilar una máquina y si se puede mover de un box a otro', async () => {
+    const fetch = mockApi(adminApi({ 'PATCH /settings': (b) => [200, { settings: { ...settings, ...b } }] }));
+    renderApp('/admin/ajustes');
+    const user = userEvent.setup();
+    const min = await screen.findByRole('combobox', { name: 'Mínimo para alquilar una máquina' });
+    expect(min).toHaveValue('1');
+    await user.selectOptions(min, '2');
+    const moves = screen.getByRole('checkbox', { name: /Una máquina se puede pasar de un box a otro/ });
+    expect(moves).toBeChecked();
+    await user.click(moves);
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
+    expect(patchBody(fetch, '/settings')).toMatchObject({ machineMinHours: 2, machinesMove: false });
+  });
+
   it('pone y saca el precio propio de cada box', async () => {
     const fetch = mockApi(
       adminApi({

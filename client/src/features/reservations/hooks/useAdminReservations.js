@@ -25,3 +25,4 @@ export const useRegisterBalance = () =>
   useAdminMutation(({ id, method }) => adminReservationsApi.registerBalance(id, method));
 export const useMarkRefunded = () => useAdminMutation((id) => adminReservationsApi.markRefunded(id));
 export const useAdminCancel = () => useAdminMutation((id) => reservationsApi.cancel(id));
+export const useAdminRemoveMachine = () => useAdminMutation(reservationsApi.removeMachine);

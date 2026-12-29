@@ -3,6 +3,12 @@ import { isPast, money, range, shortRange } from '../../../../shared/utils/forma
 
 const firstName = (name = '') => name.split(' ')[0];
 
+/** "Con Sculp" o "Con Sculp de 10 a 12 h", para saber dónde tiene que estar cada máquina. */
+const machinesText = (res) =>
+  (res.machines ?? []).map((m) =>
+    m.end ? `Con ${m.name} de ${shortRange(m.start, m.end)}` : `Con ${m.name}`,
+  );
+
 /** Etiqueta corta del estado de pago de una reserva para la agenda. */
 function payTag(res) {
   if (res.status === 'pendiente_pago') return { text: 'Esperando el pago', warn: true };
@@ -32,17 +38,25 @@ export function AdminSlot({ item, box, date, pos, onAction }) {
     const res = item.reservation;
     const tag = payTag(res);
     const pending = res.status === 'pendiente_pago';
+    const machines = machinesText(res);
     return (
       <button
         type="button"
         className={`${cls} slot-res${pending ? ' is-pending' : ''}`}
         style={pos.style}
         onClick={act}
-        aria-label={`${where}: reserva de ${res.tenant?.name ?? 'un profesional'}${tag ? `, ${tag.text}` : ''}`}
+        aria-label={[`${where}: reserva de ${res.tenant?.name ?? 'un profesional'}`, ...machines, tag?.text]
+          .filter(Boolean)
+          .join(', ')}
       >
         {time}
         <span className="slot-label">{res.tenant?.name}</span>
         {res.tenant?.profession && <span className="slot-sub">{res.tenant.profession}</span>}
+        {machines.map((text) => (
+          <span key={text} className="slot-sub slot-machine">
+            {text}
+          </span>
+        ))}
         {tag && <span className={`tag${tag.warn ? ' warn' : ''}`}>{tag.text}</span>}
       </button>
     );

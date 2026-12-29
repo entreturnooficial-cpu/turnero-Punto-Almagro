@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Modal } from '../../../shared/ui/Modal.jsx';
 import { ErrorState, FormError, Spinner, StatusBadge } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
@@ -8,11 +8,12 @@ import { RescheduleDialog } from './RescheduleDialog.jsx';
 import { TermsVersionDialog } from './TermsVersionDialog.jsx';
 import {
   useAdminCancel,
+  useAdminRemoveMachine,
   useMarkRefunded,
   useRegisterBalance,
   useReservation,
 } from '../hooks/useAdminReservations.js';
-import { isActive, payLabel, reservationText, statusKey } from '../utils/reservations.js';
+import { isActive, machineLabel, payLabel, reservationText, statusKey } from '../utils/reservations.js';
 
 /** Lo que respondió la profesional cuando la pasaron de box por un imprevisto. */
 const BOX_ANSWER = {
@@ -24,7 +25,8 @@ const BOX_ANSWER = {
 
 /**
  * Detalle de una reserva para la administradora, con lo que se puede hacer según su estado:
- * registrar un saldo cobrado en efectivo, cambiar de día, cancelar (devuelve todo) o marcar la devolución.
+ * registrar un saldo cobrado en efectivo, cambiar de día, quitarle una máquina alquilada por horas, cancelar
+ * (devuelve todo) o marcar la devolución.
  */
 export function ReservationDetailDialog({ id, onClose }) {
   const query = useReservation(id);
@@ -32,14 +34,16 @@ export function ReservationDetailDialog({ id, onClose }) {
   const balance = useRegisterBalance();
   const cancel = useAdminCancel();
   const refunded = useMarkRefunded();
+  const removeMachine = useAdminRemoveMachine();
   const toast = useToast();
-  const [mode, setMode] = useState('view'); // view | balance | cancel
+  const [mode, setMode] = useState('view'); // view | balance | cancel | machine
+  const [machine, setMachine] = useState(null); // la que se quiere quitar
   const [moving, setMoving] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
 
   const r = query.data;
-  const busy = balance.isPending || cancel.isPending || refunded.isPending;
-  const error = balance.error ?? cancel.error ?? refunded.error;
+  const busy = balance.isPending || cancel.isPending || refunded.isPending || removeMachine.isPending;
+  const error = balance.error ?? cancel.error ?? refunded.error ?? removeMachine.error;
   const tenantName = r?.tenant?.name ?? 'el profesional';
   const boxName = (id) => boxes.data?.find((b) => b.id === id)?.name;
   const done = (msg) => {
@@ -117,6 +121,36 @@ export function ReservationDetailDialog({ id, onClose }) {
           </button>
         </>
       );
+    } else if (mode === 'machine') {
+      body = (
+        <>
+          <p>
+            ¿Quitar <strong>{machineLabel(machine)}</strong> del turno de {tenantName}?
+          </p>
+          <p>
+            El turno sigue en pie. Se devuelve lo que pagó por la máquina ({money(machine.amount)}) y se le
+            avisa por mail.
+          </p>
+        </>
+      );
+      footer = (
+        <>
+          {back}
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={busy}
+            onClick={() =>
+              removeMachine.mutate(
+                { id: r.id, machineId: machine.machine, start: machine.start },
+                { onSuccess: () => done('Máquina quitada del turno. Se le avisó por mail.') },
+              )
+            }
+          >
+            Quitar máquina
+          </button>
+        </>
+      );
     } else {
       body = (
         <>
@@ -164,7 +198,32 @@ export function ReservationDetailDialog({ id, onClose }) {
             {r.machines?.length > 0 && (
               <>
                 <dt>Máquinas</dt>
-                <dd>{r.machines.map((m) => `${m.name} (${money(m.pricePerHour)}/h)`).join(', ')}</dd>
+                <dd>
+                  {r.machines.map((m, i) => (
+                    <Fragment key={`${m.machine}-${m.start ?? 'turno'}`}>
+                      {i > 0 && <br />}
+                      {m.amount
+                        ? `${machineLabel(m)} (${money(m.amount)})`
+                        : `${m.name} (${money(m.pricePerHour)}/h)`}
+                      {m.amount && r.status === 'confirmada' && !isPast(r.date, r.end) && (
+                        <>
+                          {' · '}
+                          <button
+                            type="button"
+                            className="inline-link"
+                            aria-label={`Quitar ${machineLabel(m)}`}
+                            onClick={() => {
+                              setMachine(m);
+                              setMode('machine');
+                            }}
+                          >
+                            Quitar
+                          </button>
+                        </>
+                      )}
+                    </Fragment>
+                  ))}
+                </dd>
               </>
             )}
             <dt>Pago</dt>
@@ -270,7 +329,11 @@ export function ReservationDetailDialog({ id, onClose }) {
     }
   }
 
-  const titles = { balance: 'Registrar pago del saldo', cancel: 'Cancelar reserva' };
+  const titles = {
+    balance: 'Registrar pago del saldo',
+    cancel: 'Cancelar reserva',
+    machine: 'Quitar una máquina',
+  };
   return (
     <Modal
       open={Boolean(id)}

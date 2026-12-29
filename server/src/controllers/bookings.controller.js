@@ -8,6 +8,10 @@ import {
   listBookingsQuery,
   rescheduleBody,
   confirmBoxChangeBody,
+  rentMachineBody,
+  machineParams,
+  machineStartQuery,
+  machineStartBody,
 } from '../validations/bookings.validation.js';
 import { balanceBody } from '../validations/payments.validation.js';
 
@@ -61,6 +65,46 @@ export function bookingsController({ bookingsService, cancellationsService, paym
       reservation: await bookingsService.reschedule(req.user, req.valid.params.id, req.valid.body),
     });
   });
+
+  /* ---------- Máquinas alquiladas por horas ---------- */
+
+  /** Qué horas de ese turno se puede alquilar la máquina. */
+  router.get('/:id/machines/:machineId/hours', validate({ params: machineParams }), async (req, res) => {
+    res.json(await bookingsService.machineHours(req.user, req.valid.params.id, req.valid.params.machineId));
+  });
+
+  /** Alquilarla: la retiene mientras se paga y devuelve el link de Mercado Pago. */
+  router.post(
+    '/:id/machines',
+    requireRole('tenant'),
+    requireApproved,
+    validate({ params: idParams, body: rentMachineBody }),
+    async (req, res) => {
+      res.status(201).json({
+        checkout: await paymentsService.checkoutForMachine(req.user, req.valid.params.id, req.valid.body),
+      });
+    },
+  );
+
+  /** Cuánto se devuelve si se quita del turno (la profesional, con la anticipación de siempre). */
+  router.get(
+    '/:id/machines/:machineId/refund-preview',
+    validate({ params: machineParams, query: machineStartQuery }),
+    async (req, res) => {
+      const { id, machineId } = req.valid.params;
+      res.json(await cancellationsService.previewMachine(req.user, id, { machineId, ...req.valid.query }));
+    },
+  );
+
+  /** Quitarla del turno, que sigue en pie. */
+  router.post(
+    '/:id/machines/:machineId/remove',
+    validate({ params: machineParams, body: machineStartBody }),
+    async (req, res) => {
+      const { id, machineId } = req.valid.params;
+      res.json(await cancellationsService.removeMachine(req.user, id, { machineId, ...req.valid.body }));
+    },
+  );
 
   /** La profesional acepta el box al que la pasaron por un imprevisto. */
   router.post(

@@ -344,9 +344,20 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
         start: r.start,
         end: r.end,
         hours: (r.end - r.start) / 60,
-        machines: (r.machines ?? []).map((m) => m.name),
+        machines: (r.machines ?? []).filter((m) => !m.amount).map((m) => m.name),
         amount: r.total,
       };
+      // Las máquinas alquiladas por horas van aparte: no suman las mismas horas que el espacio.
+      const rentals = (r.machines ?? [])
+        .filter((m) => m.amount)
+        .map((m) => ({
+          name: m.name,
+          start: m.start,
+          end: m.end,
+          hours: (m.end - m.start) / 60,
+          amount: m.amount,
+        }));
+      if (rentals.length) item.rentals = rentals;
       // Para mostrar: todos los turnos de las fechas, con los que ya están en una factura marcados.
       const invoiced = takenBy.get(String(r._id)) ?? null;
       row.all.amount += r.total;

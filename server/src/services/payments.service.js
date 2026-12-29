@@ -18,6 +18,7 @@ export function createPaymentsService({
   settingsService,
   availabilityService,
   bookingsService,
+  machinesService,
   notifier,
   refundsService,
   mpGateway, // mp-account.service: client() da el cliente de cobros de la cuenta del consultorio, o null (simulado)
@@ -50,6 +51,12 @@ export function createPaymentsService({
     return `${what} · ${r.box.name} · ${when} · ${range(r.start, r.end)}`;
   }
 
+  /** Con qué se cobra: la cuenta de Mercado Pago del consultorio, o el pago simulado. */
+  const payerOf = (mp) => ({
+    provider: mp ? 'mercadopago' : 'simulado',
+    ...(mp?.accountId && { mpAccount: mp.accountId }),
+  });
+
   async function openCheckout(tenant, rs, kind, amountEach) {
     const mp = await mpGateway.client();
     const checkout = await checkoutDao.create({
@@ -58,20 +65,26 @@ export function createPaymentsService({
       kind,
       amount: amountEach * rs.length,
       amountEach,
-      provider: mp ? 'mercadopago' : 'simulado',
-      ...(mp?.accountId && { mpAccount: mp.accountId }),
+      ...payerOf(mp),
     });
+    return linkCheckout(mp, checkout, tenant, {
+      title: itemTitle(rs, kind),
+      holdUntil: kind === 'reserva' ? rs[0].holdUntil : null,
+    });
+  }
+
+  /** Pide el link de pago de un cobro ya creado. holdUntil: hasta cuándo se puede pagar (null = sin límite). */
+  async function linkCheckout(mp, checkout, tenant, { title, holdUntil }) {
     let link;
     if (!mp) {
       link = { url: `${env.CLIENT_URL}/pago/simulado?checkout=${checkout._id}` };
     } else {
       const backUrl = `${env.CLIENT_URL}/pago/resultado?checkout=${checkout._id}`;
-      const holdUntil = kind === 'reserva' ? rs[0].holdUntil : null;
       const pref = await mp.createPreference({
         items: [
           {
             id: String(checkout._id),
-            title: itemTitle(rs, kind),
+            title,
             quantity: 1,
             unit_price: checkout.amount,
             currency_id: 'ARS',
@@ -102,6 +115,28 @@ export function createPaymentsService({
     if (group.some((x) => !isActive(x, clock()))) throw expiredError();
     const settings = await settingsService.get();
     return openCheckout(r.tenant, group, 'reserva', amountFor(settings, r));
+  }
+
+  /**
+   * Alquila una máquina por horas dentro de un turno suyo ya confirmado: la retiene mientras se paga y
+   * devuelve el link. Se paga entera (no lleva seña).
+   */
+  async function checkoutForMachine(viewer, id, input) {
+    const r = await bookingsService.getFor(viewer, id);
+    assertOwner(viewer, r);
+    const mp = await mpGateway.client();
+    const checkout = await machinesService.hold(r, input, payerOf(mp));
+    const { name, date, start, end, holdUntil } = checkout.rental;
+    try {
+      return await linkCheckout(mp, checkout, r.tenant, {
+        title: `${name} · ${fmtDateShort(date)} · ${range(start, end)}`,
+        holdUntil,
+      });
+    } catch (err) {
+      await checkoutDao.releaseRentals(r._id, clock()); // sin link no se puede pagar: que no quede tomada
+      logger.error({ err }, 'No se pudo crear el link de Mercado Pago de una máquina');
+      throw conflict('No pudimos abrir Mercado Pago. Probá de nuevo en un rato.');
+    }
   }
 
   /**
@@ -207,6 +242,26 @@ export function createPaymentsService({
       }
       await notifier.notify(tenant, ...T.saldoRegistrado(tenant, r, checkout.amountEach));
       await notifier.notifyAdmins(...T.saldoPagadoParaAdmin(tenant, r, checkout.amountEach));
+      return checkoutDao.findById(checkout._id);
+    }
+
+    if (checkout.kind === 'maquina') {
+      const updated = await machinesService.attach(checkout, paymentEntry('maquina'));
+      if (!updated) {
+        await checkoutDao.setStatus(checkout._id, 'sin_maquina');
+        await refundsService?.surplus({
+          payment,
+          tenantId: checkout.tenant,
+          mpAccount: checkout.mpAccount,
+          why: 'llegó cuando la máquina ya no se podía sumar a ese turno',
+        });
+        await notifier.notifyAdmins(...T.maquinaSinLugarParaAdmin(tenant, checkout.rental, checkout.amount));
+        return checkoutDao.findById(checkout._id);
+      }
+      await notifier.notify(tenant, ...T.maquinaAlquilada(tenant, updated, checkout.rental, checkout.amount));
+      await notifier.notifyAdmins(
+        ...T.maquinaAlquiladaParaAdmin(tenant, updated, checkout.rental, checkout.amount),
+      );
       return checkoutDao.findById(checkout._id);
     }
 
@@ -328,6 +383,7 @@ export function createPaymentsService({
   return {
     assertCanCharge,
     checkoutForBooking,
+    checkoutForMachine,
     syncOpenCheckouts,
     balance,
     applyPayment,

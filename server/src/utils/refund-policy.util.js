@@ -21,6 +21,41 @@ export function amountPaid(r) {
 
 const depositOf = (settings, r) => r.deposit ?? Math.round(((r.total ?? 0) * settings.depositPct) / 100);
 
+/**
+ * ¿Avisa con la anticipación que pide el consultorio (cancelDays)? since: aclaración de desde qué fecha se
+ * cuenta, si el turno se había cambiado de día.
+ */
+function noticeOf(settings, r, now) {
+  const from = r.policyFrom?.date ? r.policyFrom : r;
+  const moved =
+    Boolean(r.policyFrom?.date) && (r.policyFrom.date !== r.date || r.policyFrom.start !== r.start);
+  return {
+    early: daysUntil(from.date, from.start, now) >= settings.cancelDays,
+    since: moved ? ' (se cuenta desde la fecha que tenía el turno antes de cambiarlo)' : '',
+  };
+}
+
+/**
+ * Quitar una máquina alquilada por horas, sin cancelar el turno: con la anticipación de siempre se devuelve
+ * todo lo que se pagó por ella; después ya no se puede quitar. La administración la quita cuando quiera.
+ */
+export function machineRefundFor(settings, r, m, now, { byAdmin = false } = {}) {
+  if (byAdmin)
+    return {
+      allowed: true,
+      amount: m.amount,
+      rule: 'La quita la administración: se devuelve todo lo que se pagó por la máquina.',
+    };
+  const { early, since } = noticeOf(settings, r, now);
+  if (early || awaitsAnswer(r))
+    return { allowed: true, amount: m.amount, rule: 'Se devuelve todo lo que pagaste por la máquina.' };
+  return {
+    allowed: false,
+    amount: 0,
+    rule: `Faltan menos de ${settings.cancelDays} días para el turno${since}: la máquina ya no se puede quitar. Si tenés un problema, hablalo con la administración.`,
+  };
+}
+
 export function refundFor(settings, r, now, { byAdmin = false } = {}) {
   const paid = amountPaid(r);
   const s = settings;
@@ -31,12 +66,7 @@ export function refundFor(settings, r, now, { byAdmin = false } = {}) {
       amount: paid,
       rule: 'La administración cambió el box de este turno: se devuelve todo lo abonado.',
     };
-  const from = r.policyFrom?.date ? r.policyFrom : r;
-  const moved =
-    Boolean(r.policyFrom?.date) && (r.policyFrom.date !== r.date || r.policyFrom.start !== r.start);
-  const since = moved ? ' (se cuenta desde la fecha que tenía el turno antes de cambiarlo)' : '';
-  const days = daysUntil(from.date, from.start, now);
-  const early = days >= s.cancelDays;
+  const { early, since } = noticeOf(s, r, now);
 
   if (s.depositNonRefundable) {
     const extra = Math.max(0, paid - depositOf(s, r));

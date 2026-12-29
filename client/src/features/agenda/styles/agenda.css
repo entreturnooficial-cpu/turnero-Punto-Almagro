@@ -523,7 +523,15 @@ button.slot-busy:focus-visible .slot-cta,
   .slot-cta .ico {
     display: none;
   }
-  .slot-sub {
+  .slot-sub:not(.slot-machine) {
+    display: none;
+  }
+  .slot-machine {
+    font-size: 0.68rem;
+    line-height: 1.2;
+    white-space: normal;
+  }
+  .slot.compact .slot-machine {
     display: none;
   }
   .swipe-hint {

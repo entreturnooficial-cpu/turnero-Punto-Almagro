@@ -1,10 +1,17 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Modal } from '../../../shared/ui/Modal.jsx';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { FormError } from '../../../shared/ui/feedback.jsx';
-import { addDays, fmtDateShort, money, startOfWeek, today } from '../../../shared/utils/format.js';
+import {
+  addDays,
+  fmtDateShort,
+  hoursLabel,
+  money,
+  startOfWeek,
+  today,
+} from '../../../shared/utils/format.js';
 import { policyLines, quote } from '../../settings/index.js';
 import { useSlotStates } from '../../agenda/hooks/useAgenda.js';
 import { openCheckout, paymentsApi } from '../../payments/checkout.js';
@@ -159,6 +166,8 @@ export function BookingDialog({ slot, settings, onClose }) {
   const amountNow = each * n;
   const balance = (q.total - each) * n;
   const many = n > 1;
+  // Lo que suman las máquinas marcadas a toda la reserva: van por todo el turno, en cada día elegido.
+  const machinesTotal = (q.total - quote(settings, start, end, { pricePerHour }).total) * Math.max(n, 1);
   const busy = book.isPending;
 
   async function confirm() {
@@ -359,6 +368,19 @@ export function BookingDialog({ slot, settings, onClose }) {
                     </span>
                   </label>
                 ))}
+                <p className="small muted">
+                  {chosen.length > 0 && (
+                    <>
+                      <strong>
+                        {chosen.length === 1 ? 'Suma' : 'Suman'} {money(machinesTotal)}:
+                      </strong>{' '}
+                    </>
+                  )}
+                  {!chosen.length ? 'Van' : chosen.length === 1 ? 'va' : 'van'} por todo el turno (
+                  {hoursLabel(end - start)}
+                  {many ? `, en los ${n} turnos` : ''}). ¿Necesitás una máquina menos horas? Reservá el box y
+                  después alquilala por hora en <Link to="/maquinas">Máquinas</Link>.
+                </p>
               </fieldset>
             )}
             <h3 className="q">¿Cuánto pagás ahora?</h3>

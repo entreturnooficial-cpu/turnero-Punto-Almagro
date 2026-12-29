@@ -1,9 +1,10 @@
 import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
-import { refundFor, policyLines } from '../utils/refund-policy.util.js';
-import { answered } from '../utils/reservation.util.js';
+import { availabilityDao } from '../DAO/mongo/availability-mongo.dao.js';
+import { machineRefundFor, refundFor, policyLines } from '../utils/refund-policy.util.js';
+import { answered, awaitsAnswer } from '../utils/reservation.util.js';
 import { isPast } from '../utils/time.util.js';
 import { CANCELLABLE_STATUS } from '../utils/constants/reservation.constants.js';
-import { badRequest, conflict } from '../handlers/errors/custom-error.js';
+import { badRequest, conflict, notFound } from '../handlers/errors/custom-error.js';
 import * as T from '../utils/mail-templates.util.js';
 
 export function createCancellationsService({
@@ -79,5 +80,41 @@ export function createCancellationsService({
     return bookingsService.toDto(updated);
   }
 
-  return { preview, cancel, markRefunded };
+  /* ---------- Quitar una máquina alquilada por horas (el turno sigue) ---------- */
+
+  /** La reserva, la máquina que se quiere quitar y cuánto se devuelve. */
+  async function rentedMachine(viewer, id, { machineId, start }) {
+    const r = await bookingsService.getFor(viewer, id);
+    const m = r.machines.find((x) => String(x.machine) === machineId && x.start === start && x.amount > 0);
+    if (r.status !== 'confirmada' || !m) throw notFound('Esa máquina ya no está en este turno.');
+    if (isPast(r.date, r.end, now())) throw badRequest('El turno ya pasó: la máquina no se puede quitar.');
+    const settings = await settingsService.get();
+    return { r, m, refund: machineRefundFor(settings, r, m, now(), { byAdmin: viewer.role === 'admin' }) };
+  }
+
+  /** "Si la quitás te devolvemos $X", o por qué ya no se puede. */
+  const previewMachine = async (viewer, id, which) => (await rentedMachine(viewer, id, which)).refund;
+
+  async function removeMachine(viewer, id, which) {
+    const { r, m, refund } = await rentedMachine(viewer, id, which);
+    if (!refund.allowed) throw badRequest(refund.rule);
+    const byAdmin = viewer.role === 'admin';
+    let refunds = [];
+    const updated = await availabilityDao.withBoxDayLocks(
+      [{ boxId: m.machine, date: r.date }],
+      async (session) => {
+        const next = await reservationDao.removeMachine(r, m, session, { waiting: awaitsAnswer(r) });
+        // Si dos pedidos llegan juntos, uno solo la quita (y se devuelve una sola vez).
+        if (!next) throw conflict('El turno cambió mientras la quitabas. Revisalo de nuevo.');
+        refunds = await refundsService.planMachine(r, refund.amount, session);
+        return next;
+      },
+    );
+    await notifier.notify(r.tenant, ...T.maquinaQuitada(r.tenant, r, m, byAdmin));
+    if (!byAdmin) await notifier.notifyAdmins(...T.maquinaQuitadaParaAdmin(r.tenant, r, m));
+    await refundsService.processNow(refunds);
+    return { reservation: bookingsService.toDto(updated), refund };
+  }
+
+  return { preview, cancel, markRefunded, previewMachine, removeMachine };
 }

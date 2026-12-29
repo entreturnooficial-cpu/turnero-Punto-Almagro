@@ -251,6 +251,21 @@ describe('reservar en dos pasos (solo Mercado Pago)', () => {
     ]);
   });
 
+  it('dice cuánto suma la máquina en todos los turnos y que también se alquila por hora', async () => {
+    mockApi(tenantApi());
+    renderApp('/agenda');
+    const user = userEvent.setup();
+    const dialog = await openBooking(user);
+    const machine = await within(dialog).findByRole('checkbox', { name: /Radiofrecuencia/ });
+    expect(within(dialog).getByText(/Van por todo el turno \(4 horas\)\./)).toBeInTheDocument();
+    expect(within(dialog).getByRole('link', { name: 'Máquinas' })).toHaveAttribute('href', '/maquinas');
+    await user.click(machine);
+    expect(within(dialog).getByText('Suma $12.000:')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: '4 semanas' }));
+    expect(await within(dialog).findByText('Suma $48.000:')).toBeInTheDocument();
+    expect(within(dialog).getByText(/va por todo el turno \(4 horas, en los 4 turnos\)/)).toBeInTheDocument();
+  });
+
   it('una máquina ocupada en un día sumado no se cobra y dice qué día', async () => {
     const fetch = mockApi(
       tenantApi({

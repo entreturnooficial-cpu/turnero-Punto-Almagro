@@ -14,6 +14,10 @@ export function netIncome(r) {
   return 0;
 }
 
+/** Lo que salió el turno sin las máquinas alquiladas por horas, que se pagan aparte y enteras. */
+export const turnTotal = (r) =>
+  (r.total ?? 0) - (r.machines ?? []).reduce((sum, m) => sum + (m.amount ?? 0), 0);
+
 /** ¿La pasaron de box por un imprevisto y todavía no dijo si le sirve? */
 export const awaitsAnswer = (r) => r.status === 'confirmada' && r.boxChange?.status === 'pendiente';
 

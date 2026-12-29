@@ -246,16 +246,51 @@ class ReservationMongoDao {
       .session(session);
   }
 
-  /** ¿Alguna de esas máquinas está en otra reserva activa que se superpone? */
-  findMachineClash(machineIds, date, start, end, instant, session = null, excludeId = null) {
-    return Reservation.findOne({
+  /** Reservas activas de ese día que tienen alguna de esas máquinas (en qué horas: machineSpan). */
+  findWithMachines(machineIds, date, instant, session = null) {
+    return Reservation.find({
       'machines.machine': { $in: machineIds },
       date,
       ...active(instant),
-      start: { $lt: end },
-      end: { $gt: start },
-      ...(excludeId && { _id: { $ne: excludeId } }),
     }).session(session);
+  }
+
+  /**
+   * Suma a un turno una máquina alquilada por horas, ya pagada: solo si sigue confirmado, el mismo día y con esas
+   * horas adentro (si no, null). waiting: espera que responda un cambio de box; el precio de volver también la suma.
+   */
+  addMachine(r, entry, payment, session = null, { waiting = false } = {}) {
+    return Reservation.findOneAndUpdate(
+      {
+        _id: r._id,
+        status: 'confirmada',
+        date: r.date,
+        start: { $lte: entry.start },
+        end: { $gte: entry.end },
+      },
+      {
+        $push: { machines: entry, payments: payment },
+        $inc: {
+          total: entry.amount,
+          paid: entry.amount,
+          ...(waiting && { 'boxChange.from.total': entry.amount }),
+        },
+      },
+      { session, returnDocument: 'after' },
+    ).populate(BOX);
+  }
+
+  /** Quita una máquina alquilada por horas y lo que se pagó por ella (la devolución se anota aparte). */
+  removeMachine(r, entry, session = null, { waiting = false } = {}) {
+    const { machine, start, amount } = entry;
+    return Reservation.findOneAndUpdate(
+      { _id: r._id, status: 'confirmada', machines: { $elemMatch: { machine, start, amount } } },
+      {
+        $pull: { machines: { machine, start } },
+        $inc: { total: -amount, paid: -amount, ...(waiting && { 'boxChange.from.total': -amount }) },
+      },
+      { session, returnDocument: 'after' },
+    ).populate(BOX);
   }
 
   /** Reservas de una profesional que todavía deben algo (confirmadas con saldo, o señadas esperando el pago). */
@@ -292,8 +327,9 @@ class ReservationMongoDao {
    * mientras tanto.
    * boxChange: el cambio de box que tiene que confirmar la profesional, o lo que respondió (null = se borra;
    * undefined = queda como estaba).
+   * machines: las máquinas con las horas corridas; solo si en el medio no se sumó ni se quitó ninguna.
    */
-  moveTo(id, from, to, entry, { policyFrom, countIt, price = null, boxChange }, session = null) {
+  moveTo(id, from, to, entry, { policyFrom, countIt, price = null, boxChange, machines }, session = null) {
     return Reservation.findOneAndUpdate(
       {
         _id: id,
@@ -302,6 +338,7 @@ class ReservationMongoDao {
         date: from.date,
         start: from.start,
         ...(price && { paid: price.paidBefore }),
+        $expr: { $eq: [{ $size: { $ifNull: ['$machines', []] } }, machines.length] },
       },
       {
         $set: {
@@ -309,6 +346,7 @@ class ReservationMongoDao {
           date: to.date,
           start: to.start,
           end: to.end,
+          machines,
           policyFrom,
           reminderSentAt: null,
           ...(price && { total: price.total, pricePerHour: price.pricePerHour, paid: price.paid }),

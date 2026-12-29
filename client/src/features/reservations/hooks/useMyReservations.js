@@ -27,6 +27,25 @@ export function useConfirmBoxChange() {
   });
 }
 
+/** "Si la quitás te devolvemos $X" de una máquina alquilada por horas (which = { id, machineId, start }). */
+export function useMachineRefund(which) {
+  return useQuery({
+    queryKey: ['reservations', which?.id, 'machine-refund', which?.machineId, which?.start],
+    queryFn: () => reservationsApi.machineRefund(which),
+    enabled: Boolean(which),
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+export function useRemoveMachine() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: reservationsApi.removeMachine,
+    onSuccess: () => qc.invalidateQueries({ queryKey: MY_RESERVATIONS_KEY }),
+  });
+}
+
 export function useCancelReservation() {
   const qc = useQueryClient();
   return useMutation({

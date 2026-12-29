@@ -12,7 +12,8 @@ const byName = ([a], [b]) => a.localeCompare(b, 'es', { numeric: true, sensitivi
 /**
  * Las horas que usó una profesional, sumadas por espacio y por máquina, para el cartel de «Facturar».
  * Sale de los nombres guardados en cada turno: si mañana se suma un box o una máquina, aparece sola.
- * Una máquina se cobra por todo el turno, así que suma las mismas horas que el espacio.
+ * Una máquina que se sumó al reservar va por todo el turno (las mismas horas que el espacio); las alquiladas
+ * por horas (rentals) suman las suyas.
  * Devuelve [{ label, minutes }]: primero los espacios y después las máquinas, cada grupo por nombre.
  */
 export function usageLines(items = []) {
@@ -27,6 +28,7 @@ export function usageLines(items = []) {
       const name = String(machine ?? '').trim();
       if (name) add(machines, name, minutes);
     }
+    for (const m of item.rentals ?? []) add(machines, m.name, Math.round(m.hours * 60));
   }
   return [
     ...[...spaces].sort(byName).map(([name, minutes]) => ({ label: name, minutes })),

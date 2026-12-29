@@ -46,6 +46,13 @@ function extra(item, viewer, settings, { pricePerHour, locked = false } = {}) {
         total: r.total,
         paid: r.paid,
         method: r.method,
+        // Las alquiladas por horas llevan a qué hora; las otras van todo el turno.
+        ...(r.machines?.length && {
+          machines: r.machines.map((m) => ({
+            name: m.name,
+            ...(m.amount && { start: m.start, end: m.end }),
+          })),
+        }),
       },
     };
   }

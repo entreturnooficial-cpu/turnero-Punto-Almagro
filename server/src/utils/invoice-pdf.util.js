@@ -176,19 +176,30 @@ export async function renderInvoicesPdf(items, { compress = true } = {}) {
     doc.text('Subtotal', 505, y + 6);
     const time = (minutes) =>
       `${Math.floor(minutes / 60)}${minutes % 60 ? `:${String(minutes % 60).padStart(2, '0')}` : ''}`;
-    let lines = (invoice.items ?? []).map((item) => ({
-      label: `${item.space} — ${dateLabel(item.date)}, ${time(item.start)} a ${time(item.end)}${item.machines?.length ? ` + ${item.machines.join(', ')}` : ''}`,
-      hours: item.hours,
-      amount: item.amount,
-    }));
+    // El espacio, sin lo que salieron las máquinas alquiladas por horas: cada una va en su propio renglón.
+    const own = (item) => item.amount - (item.rentals ?? []).reduce((sum, m) => sum + m.amount, 0);
+    let lines = (invoice.items ?? []).flatMap((item) => [
+      {
+        label: `${item.space} — ${dateLabel(item.date)}, ${time(item.start)} a ${time(item.end)}${item.machines?.length ? ` + ${item.machines.join(', ')}` : ''}`,
+        hours: item.hours,
+        amount: own(item),
+      },
+      ...(item.rentals ?? []).map((m) => ({
+        label: `${m.name} — ${dateLabel(item.date)}, ${time(m.start)} a ${time(m.end)}`,
+        hours: m.hours,
+        amount: m.amount,
+      })),
+    ]);
     if (lines.length > 22) {
       const grouped = new Map();
-      for (const item of invoice.items) {
-        const group = grouped.get(item.space) ?? { label: item.space, hours: 0, amount: 0 };
-        group.hours += item.hours;
-        group.amount += item.amount;
-        grouped.set(item.space, group);
-      }
+      const add = (label, hours, amount) => {
+        const group = grouped.get(label) ?? { label, hours: 0, amount: 0 };
+        group.hours += hours;
+        group.amount += amount;
+        grouped.set(label, group);
+      };
+      for (const item of invoice.items) add(item.space, item.hours, own(item));
+      for (const m of invoice.items.flatMap((item) => item.rentals ?? [])) add(m.name, m.hours, m.amount);
       lines = [...grouped.values()];
       if (lines.length > 22) {
         const rest = lines.slice(21).reduce(

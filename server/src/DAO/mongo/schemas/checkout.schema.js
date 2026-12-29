@@ -9,6 +9,8 @@ const { ObjectId } = mongoose.Schema.Types;
  * cuando MP avisa un pago, se sabe qué reservas cubre y no se aplica dos veces.
  *  - kind 'reserva': seña o total de una o varias reservas (semanas o días sumados, en un solo pago).
  *  - kind 'saldo': lo que falta de una reserva confirmada.
+ *  - kind 'maquina': una máquina por horas para un turno confirmado (rental). Hasta que se paga, este cobro es lo
+ *    que la retiene (rental.holdUntil); al acreditarse, la máquina pasa a la reserva.
  */
 export const checkoutSchema = new mongoose.Schema(
   {
@@ -24,6 +26,20 @@ export const checkoutSchema = new mongoose.Schema(
     mpAccount: String, // con qué cuenta de Mercado Pago se cobró (id de usuario de MP, o 'env')
     mpPaymentId: String,
     url: String,
+    rental: {
+      type: {
+        machine: { type: ObjectId, ref: 'Machine' },
+        name: String,
+        pricePerHour: Number,
+        date: String,
+        start: Number,
+        end: Number,
+        turn: { start: Number, end: Number }, // el turno en el que se usa
+        holdUntil: Date,
+      },
+      default: undefined,
+      _id: false,
+    },
   },
   { timestamps: true },
 );

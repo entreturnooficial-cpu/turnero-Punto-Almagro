@@ -1,5 +1,6 @@
 /* global document, window -- el código de page.evaluate corre en el navegador */
 import { test, expect, USERS, loginByApi, loginByForm } from './support/fixtures.js';
+import { adminBook, H } from './support/data.js';
 import { dialog, openTenantAgenda } from './support/pages.js';
 
 /**
@@ -118,6 +119,23 @@ test('celular: el nombre de cada consultorio se lee entero en la agenda', async 
     await expect(label).toBeVisible();
     expect(await label.evaluate((el) => el.scrollWidth > el.clientWidth), `«${name}» cortado`).toBe(false);
   }
+});
+
+test('celular: alquilar una máquina por horas entra en la pantalla', async ({ page, adminApi, freeDay }) => {
+  await adminBook(adminApi, { email: USERS.laura, box: 'Box 3', date: freeDay, start: H(8), end: H(12) });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await loginByApi(page, USERS.laura);
+  await page.goto('/maquinas');
+  await page.getByRole('button', { name: 'Alquilar Radiofrecuencia' }).tap();
+  const sheet = dialog(page, 'Alquilar Radiofrecuencia');
+  const [, month, day] = freeDay.split('-').map(Number);
+  const select = sheet.getByLabel('¿En qué turno la vas a usar?');
+  const option = select.locator('option', { hasText: ` ${day}/${month} · Box 3` });
+  await select.selectOption(await option.getAttribute('value'));
+  await sheet.getByRole('button', { name: /^9 a 10 h/ }).tap();
+  await expect(sheet.getByRole('button', { name: 'Pagar $3.000 con Mercado Pago' })).toBeEnabled();
+  await expectNoHorizontalScroll(page);
+  await expectNoOuterScroll(page);
 });
 
 test('celular: ninguna pantalla se desplaza por fuera del marco', async ({ page, openAs }) => {

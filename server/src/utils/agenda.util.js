@@ -13,14 +13,26 @@ import { isOpenDay } from './holidays.util.js';
 export const priceForBox = (box, fallback) =>
   Number.isFinite(box?.pricePerHour) ? box.pricePerHour : fallback;
 
+/** Las horas de una máquina en un turno: las que se alquiló aparte o, si no dice, todo el turno. */
+export const machineSpan = (turn, m) =>
+  Number.isFinite(m.start) && Number.isFinite(m.end)
+    ? { start: m.start, end: m.end }
+    : { start: turn.start, end: turn.end };
+
+/** Lo que sale una máquina por esas horas. */
+export const machinePrice = ({ start, end }, pricePerHour) => Math.round(((end - start) / 60) * pricePerHour);
+
 /**
  * Precio de un rango: horas × precio por hora (el del box, o el de la categoría de la profesional,
- * o el general) más las máquinas que alquile, cada una por las mismas horas. La seña es el
- * porcentaje del total.
+ * o el general) más las máquinas, cada una por sus horas (las del turno, si no se alquiló por menos).
+ * La seña es el porcentaje del total.
  */
 export function quote(settings, start, end, { pricePerHour = settings.pricePerHour, machines = [] } = {}) {
   const hours = (end - start) / 60;
-  const total = Math.round(hours * pricePerHour + machines.reduce((a, m) => a + hours * m.pricePerHour, 0));
+  const total = machines.reduce(
+    (sum, m) => sum + machinePrice(machineSpan({ start, end }, m), m.pricePerHour),
+    Math.round(hours * pricePerHour),
+  );
   return { hours, total, deposit: Math.round((total * settings.depositPct) / 100) };
 }
 

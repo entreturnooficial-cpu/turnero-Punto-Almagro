@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ErrorState, FormError, PageLoader, SuccessMark } from '../../../shared/ui/feedback.jsx';
-import { money } from '../../../shared/utils/format.js';
+import { isPast, money } from '../../../shared/utils/format.js';
+import { reservationsApi } from '../../reservations/index.js';
 import { paymentsApi } from '../api/payments.api.js';
 import { openCheckout } from '../utils/openCheckout.js';
 import { CheckoutSummary } from '../components/CheckoutSummary.jsx';
@@ -63,6 +64,7 @@ export function PaymentResultPage() {
 
   const { checkout, reservations } = query.data;
   const isBalance = checkout.kind === 'saldo';
+  const isMachine = checkout.kind === 'maquina';
   const summary = <CheckoutSummary checkout={checkout} reservations={reservations} />;
 
   if (checkout.status === 'aprobado') {
@@ -70,7 +72,15 @@ export function PaymentResultPage() {
     return (
       <ResultLayout
         kind="ok"
-        title={isBalance ? '¡Saldo pagado!' : n > 1 ? `¡${n} turnos reservados!` : '¡Turno reservado!'}
+        title={
+          isMachine
+            ? '¡Máquina alquilada!'
+            : isBalance
+              ? '¡Saldo pagado!'
+              : n > 1
+                ? `¡${n} turnos reservados!`
+                : '¡Turno reservado!'
+        }
       >
         <p>{isBalance ? 'Ya está todo abonado.' : 'Te mandamos la confirmación por mail.'}</p>
         {summary}
@@ -83,6 +93,18 @@ export function PaymentResultPage() {
         <p>
           Recibimos tu pago de {money(checkout.amount)}, pero llegó después de que venciera el tiempo para
           pagar y el turno ya lo reservó otra persona. Te vamos a devolver el total.
+        </p>
+        {summary}
+      </ResultLayout>
+    );
+  }
+  if (checkout.status === 'sin_maquina') {
+    return (
+      <ResultLayout kind="warn" title="Te devolvemos este pago">
+        <p>
+          Recibimos tu pago de {money(checkout.amount)}, pero llegó cuando la máquina ya no se podía sumar a
+          tu turno. Te lo devolvemos entero por Mercado Pago; puede tardar unos días en verse. Tu turno sigue
+          igual.
         </p>
         {summary}
       </ResultLayout>
@@ -114,17 +136,31 @@ export function PaymentResultPage() {
   // Sigue abierto: rechazado, abandonado o esperando el aviso de Mercado Pago.
   const failed = FAILED.includes(mpStatus) || checkout.lastPaymentStatus === 'rejected';
   const waitingLong = !failed && expired;
-  // El saldo se puede pagar también después del turno; una reserva sin pagar, solo mientras está por venir.
+  // El saldo se puede pagar también después del turno; una reserva sin pagar, solo mientras está por venir, y una
+  // máquina, hasta la hora en que se iba a usar.
   const stillHeld = reservations.every((r) =>
-    isBalance ? r.status === 'confirmada' && r.balance > 0 : r.status === 'pendiente_pago' && r.upcoming,
+    isMachine
+      ? r.status === 'confirmada' && !isPast(r.date, checkout.rental.start)
+      : isBalance
+        ? r.status === 'confirmada' && r.balance > 0
+        : r.status === 'pendiente_pago' && r.upcoming,
   );
 
   const payAgain = async () => {
     setRetry({ busy: true, error: null });
     try {
-      const c = isBalance
-        ? await paymentsApi.balance(reservations[0].id)
-        : await paymentsApi.checkoutForBooking(reservations[0].id);
+      const { id } = reservations[0];
+      const { rental } = checkout;
+      const c = isMachine
+        ? await reservationsApi.rentMachine({
+            id,
+            machineId: rental.machine,
+            start: rental.start,
+            end: rental.end,
+          })
+        : isBalance
+          ? await paymentsApi.balance(id)
+          : await paymentsApi.checkoutForBooking(id);
       openCheckout(c, navigate);
     } catch (err) {
       setRetry({ busy: false, error: err.message });
@@ -146,13 +182,17 @@ export function PaymentResultPage() {
         }
       >
         <p>
-          {stillHeld
-            ? isBalance
-              ? 'Mercado Pago no aprobó el pago del saldo. Podés intentarlo de nuevo.'
-              : 'Mercado Pago no aprobó el pago. El turno sigue guardado unos minutos: podés intentarlo de nuevo con otro medio.'
-            : isBalance
-              ? 'Mercado Pago no aprobó el pago, pero ese saldo ya no está pendiente: no tenés que pagarlo.'
-              : 'Mercado Pago no aprobó el pago y el turno ya se liberó. Podés elegir otro horario en la agenda.'}
+          {isMachine
+            ? `Mercado Pago no aprobó el pago y la máquina no quedó alquilada. Tu turno sigue igual.${
+                stillHeld ? ' Podés intentarlo de nuevo con otro medio.' : ''
+              }`
+            : stillHeld
+              ? isBalance
+                ? 'Mercado Pago no aprobó el pago del saldo. Podés intentarlo de nuevo.'
+                : 'Mercado Pago no aprobó el pago. El turno sigue guardado unos minutos: podés intentarlo de nuevo con otro medio.'
+              : isBalance
+                ? 'Mercado Pago no aprobó el pago, pero ese saldo ya no está pendiente: no tenés que pagarlo.'
+                : 'Mercado Pago no aprobó el pago y el turno ya se liberó. Podés elegir otro horario en la agenda.'}
         </p>
         <FormError>{retry.error}</FormError>
         {summary}

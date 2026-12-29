@@ -1,4 +1,4 @@
-import { fmtDate, isPast, minToStr, range } from '../../../shared/utils/format.js';
+import { fmtDate, isPast, minToStr, range, shortRange } from '../../../shared/utils/format.js';
 
 /** Una reserva que todavía ocupa el turno (la que espera el pago, solo mientras dura la retención). */
 export function isActive(r, now = Date.now()) {
@@ -8,8 +8,8 @@ export function isActive(r, now = Date.now()) {
 
 /**
  * Lo que suman las reservas que todavía no se terminaron de pagar: las confirmadas con saldo y las
- * señadas que esperan el pago (mientras dura la retención). Es lo que cuenta el tope de la seña,
- * igual que el servidor.
+ * señadas que esperan el pago (mientras dura la retención), sin las máquinas alquiladas por horas, que ya se
+ * pagaron enteras. Es lo que cuenta el tope de la seña, igual que el servidor.
  */
 export function owedTotal(list, now = Date.now()) {
   return list
@@ -18,7 +18,10 @@ export function owedTotal(list, now = Date.now()) {
         (r.status === 'confirmada' && r.paid < r.total) ||
         (r.status === 'pendiente_pago' && r.payType === 'sena' && (!r.holdUntil || isActive(r, now))),
     )
-    .reduce((sum, r) => sum + (r.total ?? 0), 0);
+    .reduce(
+      (sum, r) => sum + (r.total ?? 0) - (r.machines ?? []).reduce((a, m) => a + (m.amount ?? 0), 0),
+      0,
+    );
 }
 
 /** Estado para la etiqueta: suma "cumplida" y "venció el plazo de pago". */
@@ -58,6 +61,9 @@ export function payLabel(r) {
 /** "Box 1 · Martes 25 de noviembre · 08:00 a 12:00" */
 export const reservationText = (r) =>
   `${r.box?.name ?? 'Box'} · ${fmtDate(r.date)} · ${range(r.start, r.end)}`;
+
+/** "Sculp" si va por todo el turno, o "Sculp de 10 a 12 h" si se alquiló por horas. */
+export const machineLabel = (m) => (m.amount ? `${m.name} de ${shortRange(m.start, m.end)}` : m.name);
 
 /** Link para agregar el turno al Google Calendar de la inquilina. */
 export function gcalUrl(r) {

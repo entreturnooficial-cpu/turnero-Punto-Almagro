@@ -14,6 +14,7 @@ import { createSettingsService } from '../services/settings.service.js';
 import { createBoxesService } from '../services/boxes.service.js';
 import { createAvailabilityService } from '../services/availability.service.js';
 import { createBookingsService } from '../services/bookings.service.js';
+import { createMachinesService } from '../services/machines.service.js';
 import { createCancellationsService } from '../services/cancellations.service.js';
 import { createPaymentsService } from '../services/payments.service.js';
 import { createWaitlistService } from '../services/waitlist.service.js';
@@ -52,11 +53,13 @@ export function createServices({
   const settingsService = createSettingsService();
   const availabilityService = createAvailabilityService({ settingsService, clock, hooks });
   const refundsService = createRefundsService({ logger, notifier, clock, mpGateway: mpAccountService });
+  const machinesService = createMachinesService({ settingsService, availabilityService, clock });
   const answerLink = `${env.CLIENT_URL}/mis-reservas`; // donde la profesional responde un cambio de box
   const bookingsService = createBookingsService({
     answerLink,
     settingsService,
     availabilityService,
+    machinesService,
     notifier,
     clock,
     hooks,
@@ -72,6 +75,7 @@ export function createServices({
     settingsService,
     availabilityService,
     bookingsService,
+    machinesService,
     notifier,
     mpGateway: mpAccountService,
     refundsService,
@@ -92,6 +96,7 @@ export function createServices({
     boxesService: createBoxesService(),
     availabilityService,
     bookingsService,
+    machinesService,
     waitlistService,
     statsService: createStatsService({ settingsService, availabilityService, bookingsService, clock }),
     mpAccountService,
