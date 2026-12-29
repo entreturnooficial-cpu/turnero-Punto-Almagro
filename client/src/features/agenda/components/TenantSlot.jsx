@@ -1,5 +1,5 @@
 import { Icon } from '../../../shared/ui/Icon.jsx';
-import { isPast, money, range, shortRange } from '../../../shared/utils/format.js';
+import { fmtDate, isPast, money, range, shortRange } from '../../../shared/utils/format.js';
 
 /**
  * Un bloque de la agenda como lo ve la inquilina: libre (reservar), suyo (ir a Mis reservas)
@@ -97,6 +97,59 @@ export function TenantSlot({ item, box, date, pos, onBook, onMine, onWait }) {
         <Icon name="bellplus" size={15} />
         {item.waiting ? 'Te avisamos' : 'Avisame'}
       </span>
+    </button>
+  );
+}
+
+/** Una ficha en la vista por semana: lo mismo que el bloque del día, más chico. */
+export function TenantChip({ item, box, date, onBook, onMine, onWait }) {
+  const time = <b>{shortRange(item.start, item.end)}</b>;
+  const where = `${box.name} el ${fmtDate(date)} de ${range(item.start, item.end)}`;
+
+  if (item.kind === 'libre') {
+    if (item.locked)
+      return (
+        <span className="chip chip-past" title="Todavía no se puede reservar tan adelante">
+          {time}Todavía no
+        </span>
+      );
+    if (item.past) return <span className="chip chip-past">{time}</span>;
+    return (
+      <button
+        type="button"
+        className="chip chip-free"
+        onClick={() => onBook(item, box, date)}
+        aria-label={`Reservar ${where} por ${money(item.price)}`}
+      >
+        {time}
+        {money(item.price)}
+      </button>
+    );
+  }
+  if (item.kind === 'reserva' && item.mine) {
+    const pending = item.reservation?.status === 'pendiente_pago';
+    return (
+      <button
+        type="button"
+        className={`chip chip-res${pending ? ' is-pending' : ''}`}
+        onClick={onMine}
+        aria-label={`Tu turno en ${where}. Ver mis reservas`}
+      >
+        {time}
+        {pending ? 'Falta pagar' : 'Tu turno'}
+      </button>
+    );
+  }
+  if (isPast(date, item.start)) return <span className="chip chip-busy">{time}Ocupado</span>;
+  return (
+    <button
+      type="button"
+      className="chip chip-busy"
+      onClick={() => onWait(item, box, date)}
+      aria-label={`${where}: ocupado. ${item.waiting ? 'Ya te avisamos si se libera' : 'Avisame si se libera'}`}
+    >
+      {time}
+      {item.waiting ? 'Te avisamos' : 'Ocupado'}
     </button>
   );
 }

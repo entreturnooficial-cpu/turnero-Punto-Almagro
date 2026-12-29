@@ -84,6 +84,7 @@ test('celular: las pantallas de la administradora no tienen scroll horizontal', 
   for (const [path, title] of [
     ['/admin/agenda', 'Agenda de boxes'],
     ['/admin/agenda?vista=semana', 'Agenda de boxes'],
+    ['/admin/agenda?vista=mes', 'Agenda de boxes'],
     ['/admin/pagos', 'Pagos'],
     ['/admin/resumen', null],
     ['/admin/ajustes', null],
@@ -94,6 +95,21 @@ test('celular: las pantallas de la administradora no tienen scroll horizontal', 
     await expect(page.getByRole('status', { name: /^Cargando/ })).toHaveCount(0);
     await expectNoHorizontalScroll(page);
   }
+});
+
+test('celular: la semana y el mes de Reservar entran sin correrlos de costado', async ({ page, freeDay }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await loginByApi(page, USERS.laura);
+  await page.goto(`/agenda?vista=semana&dia=${freeDay}`);
+  await expect(page.getByRole('button', { name: /^Ver / })).toHaveCount(7);
+  await expectNoHorizontalScroll(page);
+  // Tampoco adentro de la grilla: cada día es un renglón.
+  const grid = page.locator('.wk-scroll');
+  expect(await grid.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+  await page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Mes' }).tap();
+  await expect(page.getByRole('button', { name: 'Mes siguiente' })).toBeVisible();
+  await expectNoHorizontalScroll(page);
+  await expectNoOuterScroll(page);
 });
 
 test('celular: Profesionales no tiene scroll horizontal', async ({ page }) => {

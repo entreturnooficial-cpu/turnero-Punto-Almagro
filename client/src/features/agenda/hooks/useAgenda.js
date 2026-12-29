@@ -1,18 +1,27 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { agendaApi } from '../api/agenda.api.js';
-import { addDays, daysBetween } from '../../../shared/utils/format.js';
+import { addDays, daysBetween, monthRange } from '../../../shared/utils/format.js';
 
 export const AGENDA_KEY = ['agenda'];
 
-/** Agenda de la semana que empieza en weekStart (lunes). Se refresca sola cada minuto. */
-export function useWeekAgenda(weekStart) {
+/** Agenda de from a to (como mucho 42 días: un mes entero entra). Se refresca sola cada minuto. */
+export function useAgendaRange({ from, to }) {
   return useQuery({
-    queryKey: [...AGENDA_KEY, 'week', weekStart],
-    queryFn: () => agendaApi.range(weekStart, addDays(weekStart, 6)),
+    queryKey: [...AGENDA_KEY, 'range', from, to],
+    queryFn: () => agendaApi.range(from, to),
     placeholderData: keepPreviousData,
     refetchInterval: 60_000,
   });
 }
+
+/** Agenda de la semana que empieza en weekStart (lunes). */
+export const useWeekAgenda = (weekStart) => useAgendaRange({ from: weekStart, to: addDays(weekStart, 6) });
+
+/** La agenda que hace falta para la vista que se está mirando: el mes entero, o la semana del día elegido. */
+export const useViewAgenda = (view, nav) =>
+  useAgendaRange(
+    view === 'mes' ? monthRange(nav.day) : { from: nav.weekStart, to: addDays(nav.weekStart, 6) },
+  );
 
 /**
  * Cómo está un horario (box, desde, hasta) en un día de la agenda, para quien reserva:
