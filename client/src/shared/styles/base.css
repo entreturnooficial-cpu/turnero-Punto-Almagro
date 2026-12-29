@@ -110,7 +110,10 @@ code {
   outline-offset: 2px;
 }
 
+/* Relativo: encierra los textos solo para lectores (.sr-only). Si no, estiran la página por fuera de #app y queda una
+   segunda barra de desplazamiento con un hueco en blanco. */
 .container {
+  position: relative;
   max-width: 1180px;
   margin: 0 auto;
   padding-block: 28px 110px;

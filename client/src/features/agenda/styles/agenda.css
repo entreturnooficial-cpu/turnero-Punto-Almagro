@@ -481,13 +481,22 @@ button.slot-busy:focus-visible .slot-cta,
     width: 44px;
     height: 44px;
   }
+  /* El nombre va entero, en dos renglones si hace falta: con «…», «Consultorio 1» y «Consultorio 3» se leen igual.
+     El color del box ya está en la línea de abajo. */
   .tl-boxhead {
     min-height: 40px;
     padding: 7px 4px;
-    font-size: 0.8rem;
+    font-size: clamp(0.68rem, 3.2cqi, 0.8rem);
     gap: 5px;
   }
-  .tl-boxhead .ico {
+  .tl-boxhead span {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.15;
+    text-align: center;
+  }
+  .tl-boxhead .ico,
+  .tl-boxhead .box-dot {
     display: none;
   }
   .tl-hour {

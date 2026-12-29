@@ -28,6 +28,17 @@ async function expectNoHorizontalScroll(page) {
   );
 }
 
+/**
+ * La página se desplaza solo dentro de #app. Si el documento también tiene de dónde desplazarse, aparece una
+ * segunda barra y se puede arrastrar toda la app hasta dejar un hueco en blanco.
+ */
+async function expectNoOuterScroll(page) {
+  const extra = await page.evaluate(
+    () => document.documentElement.scrollHeight - document.documentElement.clientHeight,
+  );
+  expect(extra, `${page.url()}: el documento sobra ${extra} px por fuera de #app`).toBeLessThanOrEqual(1);
+}
+
 test.use({ reducedMotion: 'reduce' }); // la hoja aparece sin la animación de entrada
 
 test('celular: ingresar, agenda sin scroll horizontal y la reserva se abre como hoja', async ({
@@ -89,4 +100,37 @@ test('celular: Profesionales no tiene scroll horizontal', async ({ page }) => {
   await page.goto('/admin/profesionales');
   await expect(page.getByRole('table')).toBeVisible();
   await expectNoHorizontalScroll(page);
+});
+
+test('celular: el nombre de cada consultorio se lee entero en la agenda', async ({ page, freeDay }) => {
+  const names = { 'Box 1': 'Consultorio 1', 'Box 2': 'Gabinete', 'Box 3': 'Consultorio 3' };
+  // Solo en esta página: en la base los boxes siguen con su nombre, que usan las otras pruebas.
+  await page.route('**/api/agenda**', async (route) => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(/Box [123]/g, (name) => names[name]);
+    await route.fulfill({ response, body });
+  });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await loginByApi(page, USERS.laura);
+  await page.goto(`/agenda?dia=${freeDay}`);
+  for (const name of Object.values(names)) {
+    const label = page.getByRole('button', { name: `Qué tiene ${name}` }).getByText(name);
+    await expect(label).toBeVisible();
+    expect(await label.evaluate((el) => el.scrollWidth > el.clientWidth), `«${name}» cortado`).toBe(false);
+  }
+});
+
+test('celular: ninguna pantalla se desplaza por fuera del marco', async ({ page, openAs }) => {
+  await loginByApi(page, USERS.laura);
+  await page.goto('/mis-reservas');
+  await expect(page.getByRole('article').first()).toBeVisible();
+  await expectNoOuterScroll(page);
+
+  const yanina = await openAs(USERS.yanina);
+  await yanina.goto('/admin/ajustes');
+  await expect(yanina.getByRole('heading', { name: 'Fotos de los boxes' })).toBeVisible();
+  await expectNoOuterScroll(yanina);
+  await yanina.goto('/admin/profesionales');
+  await expect(yanina.getByRole('table')).toBeVisible();
+  await expectNoOuterScroll(yanina);
 });
