@@ -3,75 +3,69 @@ import { settingsDao } from '../DAO/mongo/settings-mongo.dao.js';
 import { detectFileType } from '../adapters/storage.adapter.js';
 import { badRequest, notFound } from '../handlers/errors/custom-error.js';
 import { imageSize } from '../utils/image-size.util.js';
+import { photoId, photoList } from '../utils/photo.util.js';
+import { photoAlbum } from './photos.service.js';
 
 /**
- * Las imágenes que la administradora sube de su página, una de cada una:
- *  - cover: la foto de la entrada, que ocupa el lado izquierdo de «Ingresar». Sin foto, queda la presentación.
- *  - logo: va arriba de la página y de los mails. Sin logo, el de Punto Almagro. No puede ser WEBP: Outlook no
- *    lo muestra.
+ * Cómo se ve la página, según lo que eligió la administradora:
+ *  - color: el de los botones y los detalles.
+ *  - logo: va arriba de la página y de los mails. Sin logo, el de Punto Almagro.
+ *  - covers: las fotos de la pantalla para ingresar, con lo que se ve en cada una. Sin fotos, queda el dibujo.
  */
-const KINDS = {
-  cover: {
-    folder: 'entrada',
-    types: ['jpg', 'png', 'webp'],
-    pick: 'Elegí una foto.',
-    wrong: 'La foto tiene que ser JPG, PNG o WEBP.',
-    none: 'No tiene foto.',
-  },
-  logo: {
-    folder: 'logo',
-    types: ['jpg', 'png'],
-    sized: true, // los mails necesitan saber cuánto mide
-    pick: 'Elegí una imagen.',
-    wrong: 'El logo tiene que ser JPG o PNG.',
-    none: 'No tiene logo.',
-  },
-};
-
-/** Cambia con cada imagen: así el navegador no se queda con la anterior. */
-const versionOf = (image) => image?.key?.match(/([0-9a-f]{8})\.\w+$/)?.[1] ?? '';
-
-/** Cómo se ve la página: el color, el logo y la foto de la entrada. */
 export function createBrandingService({ env, storage, settingsService }) {
   const current = async () => (await settingsService.get()).branding ?? {};
 
-  const publicInfo = ({ color, logo, cover } = {}) => ({
+  const publicInfo = ({ color, logo, covers, cover } = {}) => ({
     url: env.CLIENT_URL,
     color: color ?? '',
-    logo: logo?.key ? { version: versionOf(logo), width: logo.width, height: logo.height } : null,
-    cover: versionOf(cover),
+    logo: logo?.key ? { version: photoId(logo), width: logo.width, height: logo.height } : null,
+    covers: photoList(covers, cover).map((c) => ({ id: photoId(c), title: c.title ?? '' })),
   });
+  /** Guarda un cambio y devuelve cómo quedó todo. */
+  const save = async (change) => {
+    const patch = Object.fromEntries(Object.entries(change).map(([k, v]) => [`branding.${k}`, v]));
+    return publicInfo((await settingsDao.update(patch)).branding);
+  };
 
   const get = async () => publicInfo(await current());
+  const setColor = (color) => save({ color });
 
-  const setColor = async (color) =>
-    publicInfo((await settingsDao.update({ 'branding.color': color })).branding);
+  /** Las fotos de la entrada: (await covers()).add(archivo). */
+  async function covers() {
+    const { covers: photos, cover } = await current();
+    return photoAlbum({
+      storage,
+      folder: 'entrada/',
+      photos: photoList(photos, cover),
+      save: (list) => save({ covers: list, cover: null }),
+    });
+  }
 
-  /** Guarda la nueva (o ninguna) y borra el archivo de la que había. */
-  async function replace(kind, image) {
-    const before = (await current())[kind];
-    const updated = await settingsDao.update({ [`branding.${kind}`]: image });
+  /** Guarda el logo nuevo (o ninguno) y borra el archivo del que había. */
+  async function replaceLogo(logo) {
+    const before = (await current()).logo;
+    const updated = await save({ logo });
     if (before?.key) await storage.remove(before.key).catch(() => {});
-    return publicInfo(updated.branding);
+    return updated;
   }
 
-  async function saveImage(kind, buffer) {
-    const { folder, types, sized, pick, wrong } = KINDS[kind];
-    if (!buffer) throw badRequest(pick);
-    const type = detectFileType(buffer);
-    const size = sized && type ? imageSize(buffer) : null;
-    if (!types.includes(type?.ext) || (sized && !size)) throw badRequest(wrong);
-    const key = `fotos/${folder}/${randomUUID().slice(0, 8)}.${type.ext}`;
-    await storage.put(key, buffer, type.mime);
-    return replace(kind, { key, mime: type.mime, ...size });
+  /** JPG o PNG: Outlook no muestra los WEBP. Los mails necesitan saber cuánto mide. */
+  async function saveLogo(file) {
+    if (!file) throw badRequest('Elegí una imagen.');
+    const type = detectFileType(file.buffer);
+    const size = type ? imageSize(file.buffer) : null;
+    if (!['jpg', 'png'].includes(type?.ext) || !size) throw badRequest('El logo tiene que ser JPG o PNG.');
+    const key = `fotos/logo/${randomUUID().slice(0, 8)}.${type.ext}`;
+    await storage.put(key, file.buffer, type.mime);
+    return replaceLogo({ key, mime: type.mime, ...size });
   }
 
-  const removeImage = (kind) => replace(kind, null);
+  const removeLogo = () => replaceLogo(null);
 
-  async function locate(kind) {
-    const image = (await current())[kind];
-    if (!image?.key) throw notFound(KINDS[kind].none);
-    return { ...(await storage.locate(image.key)), mime: image.mime };
+  async function openLogo() {
+    const { logo } = await current();
+    if (!logo?.key) throw notFound('No tiene logo.');
+    return { file: await storage.open(logo.key), mime: logo.mime };
   }
 
   /** El logo propio para los mails, con su dirección completa, o null si va el de siempre. */
@@ -82,5 +76,5 @@ export function createBrandingService({ env, storage, settingsService }) {
     return { src: `${env.PUBLIC_API_URL ?? env.CLIENT_URL}/api/public/logo?v=${version}`, ...size };
   }
 
-  return { get, setColor, saveImage, removeImage, locate, mailLogo };
+  return { get, setColor, covers, saveLogo, removeLogo, openLogo, mailLogo };
 }

@@ -4,6 +4,7 @@ import { isValidDate } from '../utils/time.util.js';
 /** Campos de validación compartidos. */
 export const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'El identificador no es válido.');
 export const idParams = z.object({ id: objectId });
+export const photoIdField = z.string().regex(/^[0-9a-f]{8}$/, 'Esa foto no existe.');
 
 export const isoDate = z
   .string({ error: 'Falta la fecha.' })

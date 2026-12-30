@@ -1,11 +1,9 @@
-import { randomUUID } from 'node:crypto';
 import { catalogDao } from '../DAO/mongo/catalog-mongo.dao.js';
 import { userDao } from '../DAO/mongo/user-mongo.dao.js';
 import { boxDao } from '../DAO/mongo/box-mongo.dao.js';
-import { detectFileType } from '../adapters/storage.adapter.js';
-import { badRequest, conflict, notFound } from '../handlers/errors/custom-error.js';
-
-const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+import { conflict, notFound } from '../handlers/errors/custom-error.js';
+import { photoList } from '../utils/photo.util.js';
+import { photoAlbum } from './photos.service.js';
 
 /** Categorías de profesional, máquinas y fotos de boxes y máquinas. */
 export function createCatalogService({ storage }) {
@@ -38,36 +36,20 @@ export function createCatalogService({ storage }) {
     return m;
   }
 
-  /** Foto de un box o una máquina: solo imágenes (reconocidas por su contenido), hasta 5 MB. */
-  async function savePhoto(kind, id, file) {
-    if (!file) throw badRequest('Elegí una foto.');
-    const type = detectFileType(file.buffer);
-    if (!type || !IMAGE_TYPES.includes(type.mime)) throw badRequest('La foto tiene que ser JPG, PNG o WEBP.');
-    const key = `fotos/${kind}/${id}-${randomUUID().slice(0, 8)}.${type.ext}`;
-    const target = kind === 'boxes' ? await boxDao.findById(id) : await catalogDao.findMachine(id);
-    if (!target) throw notFound(kind === 'boxes' ? 'Ese box ya no existe.' : 'Esa máquina ya no existe.');
-    await storage.put(key, file.buffer, type.mime);
-    const old = target.photo?.key;
-    const photo = { key, mime: type.mime };
-    const updated =
-      kind === 'boxes' ? await boxDao.update(id, { photo }) : await catalogDao.updateMachine(id, { photo });
-    if (old) await storage.remove?.(old).catch(() => {});
-    return updated;
-  }
-
-  async function removePhoto(kind, id) {
-    const target = kind === 'boxes' ? await boxDao.findById(id) : await catalogDao.findMachine(id);
-    if (!target) throw notFound();
-    if (target.photo?.key) await storage.remove?.(target.photo.key).catch(() => {});
-    return kind === 'boxes'
-      ? boxDao.update(id, { photo: null })
-      : catalogDao.updateMachine(id, { photo: null });
-  }
-
-  async function photoLocation(kind, id) {
-    const target = kind === 'boxes' ? await boxDao.findById(id) : await catalogDao.findMachine(id);
-    if (!target?.photo?.key) throw notFound('No tiene foto.');
-    return { ...(await storage.locate(target.photo.key)), mime: target.photo.mime };
+  /** Las fotos de un box o de una máquina: photosOf('boxes', id).add(archivo). */
+  async function photosOf(kind, id) {
+    const isBox = kind === 'boxes';
+    const item = isBox ? await boxDao.findById(id) : await catalogDao.findMachine(id);
+    if (!item) throw notFound(isBox ? 'Ese box ya no existe.' : 'Esa máquina ya no existe.');
+    return photoAlbum({
+      storage,
+      folder: `${kind}/${id}-`,
+      photos: photoList(item.photos, item.photo),
+      save(photos) {
+        const patch = { photos, photo: null };
+        return isBox ? boxDao.update(id, patch) : catalogDao.updateMachine(id, patch);
+      },
+    });
   }
 
   return {
@@ -77,8 +59,6 @@ export function createCatalogService({ storage }) {
     listMachines,
     createMachine,
     updateMachine,
-    savePhoto,
-    removePhoto,
-    photoLocation,
+    photosOf,
   };
 }

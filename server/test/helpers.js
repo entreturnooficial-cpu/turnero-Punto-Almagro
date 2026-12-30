@@ -74,6 +74,7 @@ export function makeApp(overrides, options = {}) {
     env,
     mailer,
     services,
+    storage,
     uploadsDir,
     setNow: (d) => (now = d),
   };

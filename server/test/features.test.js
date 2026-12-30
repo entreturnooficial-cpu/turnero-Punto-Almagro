@@ -232,20 +232,80 @@ describe('categorías y máquinas', () => {
     expect(other.body.error.message).toMatch(/Radiofrecuencia ya está reservada/);
   });
 
-  it('fotos de boxes: solo imágenes, y cualquiera con sesión las ve', async () => {
-    const bad = await t.yanina
-      .post(`/api/catalog/boxes/${t.b1}/photo`)
-      .attach('file', Buffer.from('%PDF-1.7 hola mundo'), 'x.pdf');
-    expect(bad.status).toBe(400);
-    const ok = await t.yanina.post(`/api/catalog/boxes/${t.b1}/photo`).attach('file', PNG, 'box.png');
-    expect(ok.status).toBe(200);
-    expect(ok.body.item.hasPhoto).toBe(true);
-    const seen = await t.laura.get(`/api/catalog/boxes/${t.b1}/photo`);
-    expect(seen.status).toBe(200);
-    expect(seen.headers['content-type']).toMatch(/image\/png/);
-    expect((await t.laura.post(`/api/catalog/boxes/${t.b1}/photo`).attach('file', PNG, 'x.png')).status).toBe(
-      403,
-    );
+  describe('fotos de boxes y máquinas', () => {
+    const photos = (kind, id) => `/api/catalog/${kind}/${id}/photos`;
+    const add = (kind, id, file = PNG, who = t.yanina) =>
+      who.post(photos(kind, id)).attach('file', file, 'x.png');
+
+    it('son varias por box: se ven en orden, se elige la primera y se quitan de a una', async () => {
+      const url = photos('boxes', t.b1);
+      for (let i = 0; i < 3; i++) expect((await add('boxes', t.b1)).status).toBe(200);
+      const seen = async () => (await t.laura.get('/api/boxes')).body.boxes.find((b) => b.id === t.b1).photos;
+      const [a, b, c] = await seen();
+      expect(new Set([a, b, c]).size).toBe(3);
+
+      expect((await t.yanina.post(`${url}/${c}/first`)).body.item.photos).toEqual([c, a, b]);
+      expect((await t.yanina.delete(`${url}/${a}`)).body.item.photos).toEqual([c, b]);
+      expect(await seen()).toEqual([c, b]);
+      expect((await t.laura.get(`${url}/${a}`)).status).toBe(404);
+      expect((await t.yanina.delete(`${url}/${a}`)).body.error.message).toBe('Esa foto ya no está.');
+    });
+
+    it('las ve cualquiera con sesión, y el navegador las guarda', async () => {
+      const { item } = (await add('boxes', t.b1)).body;
+      const url = `${photos('boxes', t.b1)}/${item.photos[0]}`;
+      const seen = await t.laura.get(url);
+      expect(seen.status).toBe(200);
+      expect(seen.headers['content-type']).toMatch(/image\/png/);
+      expect(seen.headers['cache-control']).toBe('private, max-age=31536000, immutable');
+      expect(seen.body.equals(PNG)).toBe(true);
+      expect((await request(t.ctx.app).get(url)).status).toBe(401);
+    });
+
+    it('entran hasta 8, y solo imágenes', async () => {
+      const machine = await Machine.create({ name: 'Láser', pricePerHour: 3000 });
+      const pdf = await add('machines', machine._id, Buffer.from('%PDF-1.7 hola mundo'));
+      expect(pdf.body.error.message).toBe('La foto tiene que ser JPG, PNG o WEBP.');
+      expect((await t.yanina.post(photos('machines', machine._id))).body.error.message).toBe(
+        'Elegí una foto.',
+      );
+      for (let i = 0; i < 8; i++) expect((await add('machines', machine._id)).status).toBe(200);
+      const extra = await add('machines', machine._id);
+      expect(extra.status).toBe(409);
+      expect(extra.body.error.message).toMatch(/hasta 8 fotos/);
+      const { machines } = (await t.laura.get('/api/catalog/machines')).body;
+      expect(machines.find((m) => m.name === 'Láser').photos).toHaveLength(8);
+    });
+
+    it('la que ya estaba cargada, de cuando era una sola, pasa a ser la primera de la lista', async () => {
+      const old = `fotos/boxes/${t.b1}-ab12cd34.png`;
+      await t.ctx.storage.put(old, PNG, 'image/png');
+      await Box.updateOne(
+        { _id: t.b1 },
+        { $set: { photo: { key: old, mime: 'image/png' } }, $unset: { photos: 1 } },
+      );
+      const box = async () => (await t.laura.get('/api/boxes')).body.boxes.find((b) => b.id === t.b1);
+      expect(await box()).toMatchObject({ photos: ['ab12cd34'], hasPhoto: true });
+      expect(await box()).not.toHaveProperty('photo'); // dónde está guardada no sale
+      expect((await t.laura.get(`${photos('boxes', t.b1)}/ab12cd34`)).body.equals(PNG)).toBe(true);
+      // Las páginas que quedaron abiertas con la versión anterior la piden así.
+      expect((await t.laura.get(`/api/catalog/boxes/${t.b1}/photo`)).body.equals(PNG)).toBe(true);
+
+      const { item } = (await add('boxes', t.b1)).body;
+      expect(item.photos).toEqual(['ab12cd34', expect.stringMatching(/^[0-9a-f]{8}$/)]);
+      for (const id of item.photos) await t.yanina.delete(`${photos('boxes', t.b1)}/${id}`);
+      expect(await box()).toMatchObject({ photos: [], hasPhoto: false });
+      expect((await t.laura.get(`/api/catalog/boxes/${t.b1}/photo`)).status).toBe(404);
+    });
+
+    it('las cambia solo la administradora', async () => {
+      const { item } = (await add('boxes', t.b1)).body;
+      const url = `${photos('boxes', t.b1)}/${item.photos[0]}`;
+      expect((await add('boxes', t.b1, PNG, t.laura)).status).toBe(403);
+      expect((await t.laura.post(`${url}/first`)).status).toBe(403);
+      expect((await t.laura.delete(url)).status).toBe(403);
+      expect((await t.laura.get(url)).status).toBe(200);
+    });
   });
 });
 
