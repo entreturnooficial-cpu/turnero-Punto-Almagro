@@ -502,6 +502,8 @@ describe('facturación', () => {
         id: 'f1',
         status: 'rechazada',
         period: '2026-10',
+        pointOfSale: 3,
+        number: 9,
         notes: [
           { codigo: 10015, mensaje: 'Dato mal' },
           { codigo: 0, mensaje: 'Aviso nuestro' },
@@ -511,6 +513,9 @@ describe('facturación', () => {
     mockApi(adminApi({ 'GET /invoices': () => [200, { mode: 'prueba', rows: [rejected] }] }));
     renderApp('/admin/facturacion');
     expect(await screen.findByText('10015: Dato mal | Aviso nuestro')).toBeInTheDocument();
+    // El número no se usó: ARCA se lo da a la que sigue, así que acá no se muestra.
+    expect(screen.getByText('Rechazada por ARCA')).toBeInTheDocument();
+    expect(screen.queryByText(/00000009/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Facturar' })).toBeInTheDocument();
   });
 

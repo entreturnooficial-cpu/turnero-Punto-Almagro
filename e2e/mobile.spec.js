@@ -112,6 +112,70 @@ test('celular: la semana y el mes de Reservar entran sin correrlos de costado', 
   await expectNoOuterScroll(page);
 });
 
+test('celular: en Facturación se ve cómo está cada factura y su botón sin correr la tabla', async ({
+  page,
+}) => {
+  // Una de cada estado, como las manda el servidor (acá no hay turnos del mes pasado para facturar).
+  const invoice = (status, more = {}) => ({
+    id: status,
+    status,
+    period: '2026-11',
+    pointOfSale: 4,
+    number: 12,
+    notes: [],
+    reservations: ['r'],
+    ...more,
+  });
+  const row = (id, name, more = {}) => ({
+    tenant: {
+      id,
+      name,
+      cuit: '27123456780',
+      ivaCondition: 'monotributo',
+      address: 'Calle de Prueba 100, CABA',
+    },
+    amount: 1120000,
+    hours: 32,
+    reservations: ['r1'],
+    items: [],
+    missing: null,
+    invoice: null,
+    billed: [],
+    ...more,
+  });
+  const reason = 'La CUIT del receptor no figura activa en el padrón de ARCA.';
+  const rows = [
+    row('1', 'Maximiliano Fernández Etcheverry'),
+    row('2', 'Diego Sosa', { missing: 'CUIT y domicilio fiscal' }),
+    row('3', 'Sofía Medina', {
+      invoice: invoice('rechazada', { notes: [{ codigo: 10015, mensaje: reason }] }),
+    }),
+    row('4', 'Nicolás Herrera', { reservations: [], invoice: invoice('incierta') }),
+    row('5', 'Carla Benítez', { reservations: [], invoice: invoice('emitida', { cae: '86471000000117' }) }),
+    row('6', 'Valeria Paz', {
+      amount: 400000,
+      allAmount: 1120000,
+      billed: [invoice('emitida', { id: 'otra', from: '2026-11-01', to: '2026-11-15' })],
+    }),
+  ];
+  await page.route(/\/api\/invoices\?/, (route) => route.fulfill({ json: { mode: 'prueba', rows } }));
+  await page.setViewportSize({ width: 360, height: 740 });
+  await loginByApi(page, USERS.yanina);
+  await page.goto('/admin/facturacion');
+  const table = page.locator('.invoice-table');
+  await expect(table.getByRole('button', { name: 'Facturar' })).toHaveCount(5);
+  await expectNoHorizontalScroll(page);
+  expect(
+    await page.locator('.table-wrap').evaluate((el) => el.scrollWidth - el.clientWidth),
+  ).toBeLessThanOrEqual(0);
+  // Todo lo que hay que ver o tocar entra a lo ancho: los estados, los montos y los botones.
+  for (const el of await table.locator('.badge, .btn, .link-btn, .invoice-amount').all()) {
+    const box = await el.boundingBox();
+    expect(box.x, await el.innerText()).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width, await el.innerText()).toBeLessThanOrEqual(360);
+  }
+});
+
 test('celular: Profesionales no tiene scroll horizontal', async ({ page }) => {
   await loginByApi(page, USERS.yanina);
   await page.goto('/admin/profesionales');

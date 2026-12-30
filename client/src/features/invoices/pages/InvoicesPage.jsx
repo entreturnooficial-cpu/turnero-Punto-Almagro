@@ -109,7 +109,8 @@ function InvoiceState({ row }) {
   return (
     <span className="invoice-result">
       <span className={`badge ${tone}`}>{text}</span>
-      {row.invoice.number && !freed && (
+      {/* Rechazada: ARCA no usó ese número, se lo da a la que sigue. */}
+      {row.invoice.number && row.invoice.status !== 'rechazada' && (
         <small className="muted">
           N.º {String(row.invoice.pointOfSale).padStart(5, '0')}-{String(row.invoice.number).padStart(8, '0')}
           {row.invoice.cae ? ` · CAE ${row.invoice.cae}` : ''}
@@ -648,7 +649,11 @@ export function InvoicesPage() {
         {valid && q.isPending && <PageLoader />}
         {valid && q.error && <ErrorState error={q.error} onRetry={q.refetch} />}
         {(data?.hasIssued || rows.some((r) => r.invoice?.status === 'emitida' || r.billed?.length)) && (
-          <button type="button" className="btn btn-ghost" onClick={() => download(downloadMonth())}>
+          <button
+            type="button"
+            className="btn btn-ghost invoice-download"
+            onClick={() => download(downloadMonth())}
+          >
             Descargar todas (PDF)
           </button>
         )}
@@ -656,7 +661,7 @@ export function InvoicesPage() {
           data &&
           (rows.length ? (
             <div className="table-wrap">
-              <table>
+              <table className="invoice-table">
                 <thead>
                   <tr>
                     <th>Profesional</th>
@@ -695,38 +700,59 @@ export function InvoicesPage() {
                             {r.tenant.cuit ? `CUIT ${r.tenant.cuit}` : 'Sin CUIT'}
                           </div>
                         </td>
-                        <td>{hoursLabel(Math.round((r.allHours ?? r.hours) * 60))}</td>
-                        <td>
+                        <td className="invoice-hours">
+                          {hoursLabel(Math.round((r.allHours ?? r.hours) * 60))}
+                        </td>
+                        <td className="invoice-amount">
                           {money(r.allAmount ?? r.amount)}
                           {r.amount > 0 && r.amount !== (r.allAmount ?? r.amount) && (
                             <div className="small muted">Falta facturar {money(r.amount)}</div>
                           )}
                         </td>
-                        <td>
-                          <InvoiceState row={r} />
-                          {r.invoice?.status === 'emitida' && (
-                            <button
-                              type="button"
-                              className="btn btn-ghost"
-                              onClick={() =>
-                                download(
-                                  downloadInvoicePdf(
-                                    `/invoices/${r.invoice.id}/pdf`,
-                                    invoiceFileName(
-                                      r.tenant.name,
-                                      invoiceDates(r.invoice).from,
-                                      invoiceDates(r.invoice).to,
-                                    ),
-                                  ),
-                                )
-                              }
-                            >
-                              PDF
-                            </button>
-                          )}{' '}
-                          {r.invoice?.status === 'emitida' && voidButton(r.invoice.id)}
+                        <td className="invoice-cell">
+                          <div className="invoice-head">
+                            <InvoiceState row={r} />
+                            {r.invoice?.status === 'emitida' && (
+                              <span className="invoice-actions">
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost"
+                                  onClick={() =>
+                                    download(
+                                      downloadInvoicePdf(
+                                        `/invoices/${r.invoice.id}/pdf`,
+                                        invoiceFileName(
+                                          r.tenant.name,
+                                          invoiceDates(r.invoice).from,
+                                          invoiceDates(r.invoice).to,
+                                        ),
+                                      ),
+                                    )
+                                  }
+                                >
+                                  PDF
+                                </button>
+                                {voidButton(r.invoice.id)}
+                              </span>
+                            )}
+                            {canBill(r) && (
+                              <button
+                                type="button"
+                                className="btn btn-primary"
+                                disabled={Boolean(lock) || run.isPending}
+                                title={lock ?? undefined}
+                                onClick={() => setConfirmingId(r.tenant.id)}
+                              >
+                                {run.isPending && run.variables?.tenant === r.tenant.id && (
+                                  <span className="spinner" aria-hidden="true" />
+                                )}
+                                {lock && <Icon name="lock" size={16} />}
+                                Facturar
+                              </button>
+                            )}
+                          </div>
                           {!r.reservations?.length && (!r.invoice || r.invoice.status === 'emitida') && (
-                            <div>Todo facturado</div>
+                            <div className="small muted">Todo facturado</div>
                           )}
                           {r.billed?.map((bill) => (
                             <div key={bill.id} className="small invoice-billed">
@@ -757,21 +783,6 @@ export function InvoicesPage() {
                               Hay turnos de estas fechas que no estaban cuando facturaste: para facturarlos,
                               elegí otras fechas, por ejemplo solo el día de ese turno.
                             </div>
-                          )}
-                          {canBill(r) && (
-                            <button
-                              type="button"
-                              className="btn btn-primary"
-                              disabled={Boolean(lock) || run.isPending}
-                              title={lock ?? undefined}
-                              onClick={() => setConfirmingId(r.tenant.id)}
-                            >
-                              {run.isPending && run.variables?.tenant === r.tenant.id && (
-                                <span className="spinner" aria-hidden="true" />
-                              )}
-                              {lock && <Icon name="lock" size={16} />}
-                              Facturar
-                            </button>
                           )}
                           {r.invoice?.status !== 'emitida' && r.missing && (
                             <div className="small">
