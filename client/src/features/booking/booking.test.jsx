@@ -292,6 +292,21 @@ describe('reservar en dos pasos (solo Mercado Pago)', () => {
     expect(body.machineIds).toBeUndefined();
   });
 
+  it('dice cuánto suma la máquina en todos los turnos y que también se alquila por hora', async () => {
+    mockApi(tenantApi());
+    renderApp('/agenda');
+    const user = userEvent.setup();
+    const dialog = within(await openBooking(user));
+    const machine = await dialog.findByRole('checkbox', { name: /Radiofrecuencia/ });
+    expect(dialog.getByText(/Van por todo el turno \(4 horas\)\./)).toBeInTheDocument();
+    expect(dialog.getByRole('link', { name: 'Máquinas' })).toHaveAttribute('href', '/maquinas');
+    await user.click(machine);
+    expect(dialog.getByText('Suma $12.000.')).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: '4 semanas' }));
+    expect(await dialog.findByText('Suma $48.000.')).toBeInTheDocument();
+    expect(dialog.getByText(/\(4 horas, en los 4 turnos\)/)).toBeInTheDocument();
+  });
+
   it('pide las máquinas una vez por día y, si la reserva choca, las vuelve a pedir', async () => {
     let taken = false;
     const fetch = mockApi(

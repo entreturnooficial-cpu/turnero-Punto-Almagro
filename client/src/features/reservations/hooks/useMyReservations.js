@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRefreshAll } from '../../../shared/hooks/useRefreshAll.js';
 import { reservationsApi } from '../api/reservations.api.js';
 
 export const MY_RESERVATIONS_KEY = ['reservations', 'mine'];
@@ -16,6 +17,22 @@ export function useRefundPreview(id) {
     staleTime: 0,
     gcTime: 0,
   });
+}
+
+/** Cuánto vuelve si se quita una máquina alquilada: rental = { id, machineId, start }. */
+export function useMachineRefund(rental) {
+  return useQuery({
+    queryKey: ['machine-refund', rental.id, rental.machineId, rental.start],
+    queryFn: () => reservationsApi.machineRefund(rental),
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+/** La usan la profesional y la administradora: cambia la agenda, los pagos y la reserva. */
+export function useRemoveMachine() {
+  const refresh = useRefreshAll();
+  return useMutation({ mutationFn: reservationsApi.removeMachine, onSuccess: refresh });
 }
 
 /** Si no se pudo (por ejemplo, se lo volvieron a cambiar), también se trae de nuevo para que vea lo último. */

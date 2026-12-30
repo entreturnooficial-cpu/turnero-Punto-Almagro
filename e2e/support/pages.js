@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { cardHeading, fmtDate } from './data.js';
+import { cardHeading, fmtDate, fmtDateShort } from './data.js';
 
 /** Agenda de la inquilina en un día (?dia= es lo que usa la app para recordar el día). */
 export async function openTenantAgenda(page, date) {
@@ -92,6 +92,19 @@ export function reservationCard(page, box, date, start, end) {
   return page
     .getByRole('article')
     .filter({ has: page.getByRole('heading', { name: cardHeading(box, date, start, end) }) });
+}
+
+/** Abre «Alquilar» de una máquina y elige en qué turno se usa. Devuelve la ventana. */
+export async function openRentMachine(page, machine, { box, date }) {
+  await page.goto('/maquinas');
+  await page.getByRole('button', { name: `Alquilar ${machine}` }).click();
+  const rent = dialog(page, `Alquilar ${machine}`);
+  const turns = rent.getByLabel('¿En qué turno la vas a usar?');
+  await expect(turns).toBeVisible();
+  // Con un solo turno ya viene elegido; con más, se busca por fecha y box.
+  const option = turns.locator('option', { hasText: ` ${fmtDateShort(date).split(' ').at(-1)} · ${box} ·` });
+  await turns.selectOption(await option.getAttribute('value'));
+  return rent;
 }
 
 /** El diálogo abierto con ese título. */

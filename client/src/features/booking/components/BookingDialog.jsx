@@ -1,10 +1,17 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Modal } from '../../../shared/ui/Modal.jsx';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { FormError } from '../../../shared/ui/feedback.jsx';
-import { addDays, fmtDateShort, money, startOfWeek, today } from '../../../shared/utils/format.js';
+import {
+  addDays,
+  fmtDateShort,
+  hoursLabel,
+  money,
+  startOfWeek,
+  today,
+} from '../../../shared/utils/format.js';
 import { policyLines, quote } from '../../settings/index.js';
 import { useSlotStates } from '../../agenda/hooks/useAgenda.js';
 import { openCheckout, paymentsApi } from '../../payments/checkout.js';
@@ -150,6 +157,8 @@ export function BookingDialog({ slot, settings, onClose }) {
   // turno de la agenda.
   const pricePerHour = slot.price ? slot.price / ((end - start) / 60) : settings.pricePerHour;
   const q = quote(settings, start, end, { pricePerHour, machines: chosen });
+  // Lo que suman las máquinas marcadas a toda la reserva: van por todo el turno, en cada día elegido.
+  const machinesTotal = (q.total - quote(settings, start, end, { pricePerHour }).total) * Math.max(n, 1);
   // Tope de la seña: lo que ya debe de otras reservas más esta no puede pasar el monto de los
   // ajustes; si pasa, se paga completa (el servidor controla lo mismo).
   const cap = settings.depositCap;
@@ -359,6 +368,18 @@ export function BookingDialog({ slot, settings, onClose }) {
                     </span>
                   </label>
                 ))}
+                <p className="small muted">
+                  {chosen.length > 0 && (
+                    <>
+                      <strong>
+                        {chosen.length === 1 ? 'Suma' : 'Suman'} {money(machinesTotal)}.
+                      </strong>{' '}
+                    </>
+                  )}
+                  Van por todo el turno ({hoursLabel(end - start)}
+                  {many ? `, en los ${n} turnos` : ''}). ¿Necesitás una máquina menos horas? Reservá el box y
+                  después alquilala por hora en <Link to="/maquinas">Máquinas</Link>.
+                </p>
               </fieldset>
             )}
             <h3 className="q">¿Cuánto pagás ahora?</h3>

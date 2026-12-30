@@ -1,4 +1,5 @@
 import { fmtDate, isPast, minToStr, range } from '../../../shared/utils/format.js';
+import { rentedTotal } from '../../settings/index.js';
 
 /** Una reserva que todavía ocupa el turno (la que espera el pago, solo mientras dura la retención). */
 export function isActive(r, now = Date.now()) {
@@ -9,7 +10,7 @@ export function isActive(r, now = Date.now()) {
 /**
  * Lo que suman las reservas que todavía no se terminaron de pagar: las confirmadas con saldo y las
  * señadas que esperan el pago (mientras dura la retención). Es lo que cuenta el tope de la seña,
- * igual que el servidor.
+ * igual que el servidor. Lo pagado por máquinas alquiladas por horas no cuenta: nunca se debe.
  */
 export function owedTotal(list, now = Date.now()) {
   return list
@@ -18,7 +19,7 @@ export function owedTotal(list, now = Date.now()) {
         (r.status === 'confirmada' && r.paid < r.total) ||
         (r.status === 'pendiente_pago' && r.payType === 'sena' && (!r.holdUntil || isActive(r, now))),
     )
-    .reduce((sum, r) => sum + (r.total ?? 0), 0);
+    .reduce((sum, r) => sum + (r.total ?? 0) - rentedTotal(r), 0);
 }
 
 /** Estado para la etiqueta: suma "cumplida" y "venció el plazo de pago". */

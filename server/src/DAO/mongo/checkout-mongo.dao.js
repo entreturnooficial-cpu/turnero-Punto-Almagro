@@ -1,8 +1,9 @@
 import { Checkout } from './models/checkout.model.js';
 
 class CheckoutMongoDao {
-  create(data) {
-    return Checkout.create(data);
+  async create(data, session = null) {
+    const [checkout] = await Checkout.create([data], { session });
+    return checkout;
   }
 
   findById(id) {
@@ -33,6 +34,32 @@ class CheckoutMongoDao {
 
   setStatus(id, status) {
     return Checkout.updateOne({ _id: id }, { status });
+  }
+
+  /* ---------- Máquinas por horas que se están pagando ---------- */
+
+  /** Los cobros que guardan alguna de esas máquinas ese día (también el que se está acreditando). */
+  findHeldRentals(machineIds, date, instant, session = null) {
+    return Checkout.find({
+      'rental.machine': { $in: machineIds },
+      'rental.date': date,
+      'rental.holdUntil': { $gt: instant },
+      status: { $in: ['abierto', 'aprobado'] },
+    }).session(session);
+  }
+
+  /** Suelta lo que un turno tenía a medio pagar. Si igual se paga, al acreditarse se vuelve a controlar. */
+  releaseRentals(reservationId, instant, session = null) {
+    return Checkout.updateMany(
+      { reservations: reservationId, 'rental.holdUntil': { $gt: instant } },
+      { $set: { 'rental.holdUntil': instant } },
+      { session },
+    );
+  }
+
+  /** Ese cobro deja de guardar la máquina. */
+  endHold(id, instant, session = null) {
+    return Checkout.updateOne({ _id: id }, { $min: { 'rental.holdUntil': instant } }, { session });
   }
 }
 

@@ -1,4 +1,5 @@
 import { quote } from '../utils/agenda.util.js';
+import { isRented } from '../utils/machine.util.js';
 
 /**
  * Una franja de la agenda según quién mira. La administradora ve todo; el inquilino ve sus
@@ -46,6 +47,13 @@ function extra(item, viewer, settings, { pricePerHour, locked = false } = {}) {
         total: r.total,
         paid: r.paid,
         method: r.method,
+        // Qué máquinas tiene que tener en el box, y a qué hora si las alquiló por horas.
+        ...(r.machines?.length && {
+          machines: r.machines.map((m) => ({
+            name: m.name,
+            ...(isRented(m) && { start: m.start, end: m.end }),
+          })),
+        }),
       },
     };
   }

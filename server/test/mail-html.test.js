@@ -20,6 +20,7 @@ const r = {
 const otro = { ...r, box: { _id: 'b2', name: 'Box 2' }, date: '2026-12-03', total: 30000 };
 const link = `${clientUrl}/confirmar?token=abc_-123`;
 const refund = { amount: 20000, rule: 'Con más de 48 horas se devuelve todo.' };
+const rental = { name: 'Depiladora láser', date: r.date, start: 480, end: 600, amount: 10000 };
 const factura = {
   periodLabel: 'noviembre de 2026',
   pointOfSale: 3,
@@ -49,6 +50,11 @@ const MAILS = {
   pagoSinTurno: T.pagoSinTurno(u, 20000),
   saldoDeMasParaAdmin: T.saldoDeMasParaAdmin(u, r, 20000, 'el turno ya estaba pago'),
   pagoSinTurnoParaAdmin: T.pagoSinTurnoParaAdmin(u, 20000, 123),
+  maquinaAlquilada: T.maquinaAlquilada(u, r, rental, 10000),
+  maquinaAlquiladaParaAdmin: T.maquinaAlquiladaParaAdmin(u, r, rental, 10000),
+  maquinaSinLugarParaAdmin: T.maquinaSinLugarParaAdmin(u, rental, 10000),
+  maquinaQuitada: T.maquinaQuitada(u, r, rental, true),
+  maquinaQuitadaParaAdmin: T.maquinaQuitadaParaAdmin(u, r, rental),
   seLiberoHorario: T.seLiberoHorario(u, box, r.date, r),
   teReservaronUnTurno: T.teReservaronUnTurno(u, r),
   recordatorioManana: T.recordatorioManana(u, r),

@@ -53,6 +53,12 @@ export const settingsPatchBody = z
     depositNonRefundable: z.boolean(),
     rescheduleMax: z.number().int().min(0).max(5),
     rescheduleDaysBefore: z.number().int().min(0).max(60),
+    machineMinHours: z
+      .number({ error: 'Elegí el mínimo de horas para alquilar una máquina.' })
+      .int('El mínimo para alquilar una máquina va en horas enteras.')
+      .min(1, 'Una máquina se alquila por una hora como mínimo.')
+      .max(12),
+    machinesMove: z.boolean(),
     privacyText: z.string().trim().min(50, 'El aviso de datos personales es demasiado corto.').max(20_000),
     billing: z
       .object({

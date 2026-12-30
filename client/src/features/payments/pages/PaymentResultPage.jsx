@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ErrorState, FormError, PageLoader, SuccessMark } from '../../../shared/ui/feedback.jsx';
 import { money } from '../../../shared/utils/format.js';
 import { paymentsApi } from '../api/payments.api.js';
+import { resultFor } from '../utils/result.js';
 import { openCheckout } from '../utils/openCheckout.js';
 import { CheckoutSummary } from '../components/CheckoutSummary.jsx';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
@@ -62,17 +63,13 @@ export function PaymentResultPage() {
   if (query.error) return <ErrorState error={query.error} onRetry={query.refetch} />;
 
   const { checkout, reservations } = query.data;
-  const isBalance = checkout.kind === 'saldo';
+  const result = resultFor(checkout);
   const summary = <CheckoutSummary checkout={checkout} reservations={reservations} />;
 
   if (checkout.status === 'aprobado') {
-    const n = reservations.length;
     return (
-      <ResultLayout
-        kind="ok"
-        title={isBalance ? '¡Saldo pagado!' : n > 1 ? `¡${n} turnos reservados!` : '¡Turno reservado!'}
-      >
-        <p>{isBalance ? 'Ya está todo abonado.' : 'Te mandamos la confirmación por mail.'}</p>
+      <ResultLayout kind="ok" title={result.title(reservations.length)}>
+        <p>{result.text}</p>
         {summary}
       </ResultLayout>
     );
@@ -102,6 +99,17 @@ export function PaymentResultPage() {
       </ResultLayout>
     );
   }
+  if (checkout.status === 'sin_maquina') {
+    return (
+      <ResultLayout kind="warn" title="Te devolvemos este pago">
+        <p>
+          Recibimos tu pago de {money(checkout.amount)}, pero llegó cuando la máquina ya no se podía sumar a
+          tu turno. Te lo devolvemos entero por Mercado Pago; puede tardar unos días en verse.
+        </p>
+        {summary}
+      </ResultLayout>
+    );
+  }
   if (checkout.status === 'monto_incorrecto') {
     return (
       <ResultLayout kind="warn" title="Hubo un problema con el pago">
@@ -114,18 +122,12 @@ export function PaymentResultPage() {
   // Sigue abierto: rechazado, abandonado o esperando el aviso de Mercado Pago.
   const failed = FAILED.includes(mpStatus) || checkout.lastPaymentStatus === 'rejected';
   const waitingLong = !failed && expired;
-  // El saldo se puede pagar también después del turno; una reserva sin pagar, solo mientras está por venir.
-  const stillHeld = reservations.every((r) =>
-    isBalance ? r.status === 'confirmada' && r.balance > 0 : r.status === 'pendiente_pago' && r.upcoming,
-  );
+  const canPay = reservations.length > 0 && reservations.every(result.pending);
 
   const payAgain = async () => {
     setRetry({ busy: true, error: null });
     try {
-      const c = isBalance
-        ? await paymentsApi.balance(reservations[0].id)
-        : await paymentsApi.checkoutForBooking(reservations[0].id);
-      openCheckout(c, navigate);
+      openCheckout(await result.again(checkout, reservations[0]), navigate);
     } catch (err) {
       setRetry({ busy: false, error: err.message });
     }
@@ -137,7 +139,7 @@ export function PaymentResultPage() {
         kind="warn"
         title="El pago no se completó"
         actions={
-          stillHeld && (
+          canPay && (
             <button type="button" className="btn btn-primary" onClick={payAgain} disabled={retry.busy}>
               {retry.busy && <span className="spinner" aria-hidden="true" />}
               Probar de nuevo
@@ -145,15 +147,7 @@ export function PaymentResultPage() {
           )
         }
       >
-        <p>
-          {stillHeld
-            ? isBalance
-              ? 'Mercado Pago no aprobó el pago del saldo. Podés intentarlo de nuevo.'
-              : 'Mercado Pago no aprobó el pago. El turno sigue guardado unos minutos: podés intentarlo de nuevo con otro medio.'
-            : isBalance
-              ? 'Mercado Pago no aprobó el pago, pero ese saldo ya no está pendiente: no tenés que pagarlo.'
-              : 'Mercado Pago no aprobó el pago y el turno ya se liberó. Podés elegir otro horario en la agenda.'}
-        </p>
+        <p>{canPay ? result.failed : result.closed}</p>
         <FormError>{retry.error}</FormError>
         {summary}
       </ResultLayout>

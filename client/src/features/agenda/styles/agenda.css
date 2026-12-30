@@ -325,7 +325,8 @@ button.slot:active {
   gap: 4px;
   font-weight: 600;
 }
-.slot-sub {
+.slot-sub,
+.slot-machine {
   font-size: 0.74rem;
   opacity: 0.85;
 }
@@ -349,7 +350,8 @@ button.slot:active {
   padding: 4px 8px;
 }
 .slot.compact .slot-cta,
-.slot.compact .slot-sub {
+.slot.compact .slot-sub,
+.slot.compact .slot-machine {
   display: none;
 }
 

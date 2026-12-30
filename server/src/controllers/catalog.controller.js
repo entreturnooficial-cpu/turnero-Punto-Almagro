@@ -32,7 +32,7 @@ const slotQuery = z.object({
 });
 
 /** /api/catalog: categorías de profesional, máquinas y fotos de boxes y máquinas. */
-export function catalogController({ catalogService, bookingsService }) {
+export function catalogController({ catalogService, machinesService }) {
   const router = Router();
   router.use(requireAuth);
   const admin = requireRole('admin');
@@ -63,7 +63,7 @@ export function catalogController({ catalogService, bookingsService }) {
   });
   /** Para la reserva: las máquinas activas y si están libres en ese horario. */
   router.get('/machines/availability', validate({ query: slotQuery }), async (req, res) => {
-    res.json({ machines: await bookingsService.machinesAvailability(req.valid.query) });
+    res.json({ machines: await machinesService.availability(req.valid.query) });
   });
   router.post(
     '/machines',
