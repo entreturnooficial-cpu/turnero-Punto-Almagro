@@ -54,7 +54,7 @@ button.kpi:hover {
 }
 .bar-row {
   display: grid;
-  grid-template-columns: 80px 1fr auto;
+  grid-template-columns: minmax(80px, 124px) 1fr auto;
   align-items: center;
   gap: 12px;
   margin-bottom: 14px;
@@ -66,6 +66,7 @@ button.kpi:hover {
   gap: 7px;
   font-weight: 600;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .bar {
   height: 12px;

@@ -75,7 +75,7 @@ a.alert-chip {
 }
 .wk {
   display: grid;
-  grid-template-columns: 78px repeat(7, minmax(92px, 1fr));
+  grid-template-columns: fit-content(130px) repeat(7, minmax(92px, 1fr)); /* la primera, según el nombre del box */
   gap: 6px;
   min-width: 720px;
 }
