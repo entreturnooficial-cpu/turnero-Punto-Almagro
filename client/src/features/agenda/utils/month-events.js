@@ -1,0 +1,19 @@
+/*
+ * Qué se anota en cada día del mes, según quién mira. Reciben un bloque de la agenda y su box, y devuelven
+ * { text, tone } o null si ese bloque no se anota.
+ */
+const reservationTone = (item, tone) => (item.reservation?.status === 'pendiente_pago' ? 'pending' : tone);
+
+/** La profesional ve solo sus turnos. */
+export const tenantEvent = (item, box) =>
+  item.kind === 'reserva' && item.mine ? { text: box.name, tone: reservationTone(item, 'mine') } : null;
+
+/** La administradora ve quién reservó y lo que usa ella. */
+export function adminEvent(item) {
+  if (item.kind === 'bloqueo') return { text: 'Vos', tone: 'block' };
+  if (item.kind !== 'reserva') return null;
+  return {
+    text: item.reservation.tenant?.name?.split(' ')[0] ?? 'Reserva',
+    tone: reservationTone(item, 'res'),
+  };
+}

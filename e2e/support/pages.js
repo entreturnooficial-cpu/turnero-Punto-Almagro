@@ -17,6 +17,10 @@ export async function openAdminAgenda(page, date) {
   await expect(page.getByRole('list', { name: 'Box 1' })).toBeVisible();
 }
 
+/** Día, Semana o Mes, arriba de la agenda. */
+export const viewButton = (page, name) =>
+  page.getByRole('group', { name: 'Vista' }).getByRole('button', { name });
+
 /**
  * Cambia cómo se llaman los boxes solo en esta página: en la base siguen siendo Box 1, 2 y 3, que usan las otras pruebas.
  *   await renameBoxes(page, { 'Box 1': 'Consultorio 1' });

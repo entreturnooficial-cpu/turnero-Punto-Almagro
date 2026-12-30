@@ -1,0 +1,359 @@
+/* La agenda por semana y por mes. La usan la profesional y la administradora. */
+/* Cada celda de la semana dice en qué día (--d) y en qué box (--b) está: así en el celular la grilla se da vuelta. */
+.wk-scroll {
+  overflow-x: auto;
+}
+.wk {
+  display: grid;
+  grid-template-columns: fit-content(130px) repeat(7, minmax(92px, 1fr)); /* la primera, según el nombre del box */
+  gap: 6px;
+  min-width: 720px;
+}
+.wk-day {
+  grid-area: 1 / calc(var(--d) + 2);
+}
+.wk-box {
+  grid-area: calc(var(--b) + 2) / 1;
+}
+.wk-cell {
+  grid-area: calc(var(--b) + 2) / calc(var(--d) + 2);
+}
+.wk-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 6px;
+  border-radius: 10px;
+  border: 0;
+  background: var(--surface-2);
+  cursor: pointer;
+  color: var(--ink);
+}
+.wk-day:hover {
+  background: var(--accent-soft);
+}
+.wk-day span {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.wk-day strong {
+  font-family: var(--font-display);
+  font-size: 1.15rem;
+}
+.wk-day.is-today span {
+  color: var(--now-text);
+}
+.wk-box {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 0.85rem;
+}
+.wk-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  min-height: 70px;
+}
+.wk-cell.past .chip-past {
+  background: var(--surface);
+}
+.wk-closed {
+  margin: auto;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+.chip {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  width: 100%;
+  padding: 4px 7px;
+  border-radius: 8px;
+  border: 1.5px solid transparent;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  line-height: 1.25;
+  overflow: hidden;
+}
+.chip b {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.chip-free {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.chip-res {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.chip-res.is-pending {
+  background: var(--warn-soft);
+  color: var(--warn);
+  border-color: var(--warn);
+}
+.chip-busy {
+  background: repeating-linear-gradient(135deg, var(--busy) 0 7px, var(--busy-stripe) 7px 14px);
+  color: var(--busy-text);
+}
+.chip-block {
+  background: var(--own-soft);
+  color: var(--own);
+}
+.chip-gap {
+  background: transparent;
+  border: 1.5px dashed var(--muted);
+  color: var(--muted);
+}
+.chip-past {
+  background: transparent;
+  border: 1.5px solid var(--line);
+  color: var(--muted);
+}
+span.chip {
+  cursor: default;
+}
+button.chip:hover {
+  filter: brightness(0.96);
+}
+
+.agenda-note {
+  margin-top: 12px;
+}
+
+/* ============ Mes ============ */
+.mo {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.mo-dow {
+  padding: 2px 0 4px;
+  text-align: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+.mo-day {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  min-height: 112px;
+  padding: 8px 9px;
+  border-radius: 12px;
+  border: 1.5px solid transparent;
+  background: var(--surface-2);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s;
+}
+.mo-day:hover {
+  border-color: var(--accent);
+}
+.mo-day.out,
+.mo-day.closed {
+  background: transparent;
+  border-color: var(--line);
+}
+.mo-day.is-today {
+  border-color: var(--now);
+}
+.mo-num {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.2;
+}
+.mo-day:is(.out, .past, .closed) .mo-num {
+  color: var(--muted);
+}
+.mo-day.is-today .mo-num {
+  color: var(--now-text);
+}
+.mo-events {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+.mo-event {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.mo-event > i {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--box);
+}
+.mo-event > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mo-event.pending {
+  color: var(--warn);
+}
+.mo-event.block {
+  color: var(--own);
+}
+.mo-event.block > i {
+  background: var(--own-soft);
+  border: 1.5px solid var(--own);
+}
+.mo-more {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+.mo-free,
+.mo-note {
+  margin-top: auto;
+  font-size: 0.76rem;
+}
+.mo-free {
+  font-weight: 600;
+  color: var(--accent-strong);
+}
+.mo-note {
+  color: var(--muted);
+}
+.mo-sample {
+  min-width: 22px;
+  padding: 1px 6px;
+  border-radius: 99px;
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  text-align: center;
+}
+
+@container app (max-width: 720px) {
+  /* La semana en el celular: un renglón por día y una columna por box. */
+  .wk {
+    grid-template-columns: 40px repeat(var(--boxes), minmax(76px, 1fr));
+    gap: 5px;
+    min-width: 0;
+  }
+  .wk-scroll.fits {
+    overflow: visible;
+  }
+  .wk-scroll.fits .wk {
+    grid-template-columns: 40px repeat(var(--boxes), minmax(0, 1fr));
+  }
+  .wk-day {
+    grid-area: calc(var(--d) + 2) / 1;
+    justify-content: center;
+    padding: 4px 2px;
+  }
+  .wk-day span {
+    font-size: 0.62rem;
+  }
+  .wk-box {
+    grid-area: 1 / calc(var(--b) + 2);
+    justify-content: center;
+    min-width: 0;
+    min-height: 40px;
+    padding: 7px 4px;
+    border-radius: 10px;
+    background: var(--surface-2);
+    box-shadow:
+      inset 0 -3px 0 var(--box),
+      0 0 0 3px var(--surface);
+    font-size: clamp(0.68rem, 3.2cqi, 0.8rem);
+    line-height: 1.15;
+    text-align: center;
+  }
+  /* Los nombres de los boxes quedan a la vista al bajar; si la grilla se corre de costado, quedan los días. */
+  .wk-scroll.fits .wk-box {
+    position: sticky;
+    top: 59px;
+    z-index: 3;
+  }
+  .wk-scroll:not(.fits) .wk-day {
+    position: sticky;
+    left: 0;
+    z-index: 3;
+    box-shadow: 0 0 0 3px var(--surface);
+  }
+  .wk-box span {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .wk-box .box-dot {
+    display: none;
+  }
+  .wk-cell {
+    grid-area: calc(var(--d) + 2) / calc(var(--b) + 2);
+    min-width: 0;
+    min-height: 44px;
+    padding: 3px;
+  }
+  .wk-cell .chip {
+    justify-content: center;
+    min-height: 40px;
+    padding: 4px;
+  }
+  /* Un horario libre que ya pasó no ocupa lugar. */
+  .wk-cell .chip-past:not(.is-locked) {
+    display: none;
+  }
+
+  /* El mes en el celular: cuántos turnos libres quedan y un punto por cada cosa anotada. */
+  .mo {
+    gap: 4px;
+  }
+  .mo-dow {
+    font-size: 0.64rem;
+  }
+  .mo-day {
+    align-items: center;
+    gap: 4px;
+    min-height: 68px;
+    padding: 6px 2px;
+    border-radius: 10px;
+  }
+  .mo-num {
+    font-size: 0.98rem;
+  }
+  .mo-events {
+    flex-flow: row wrap;
+    justify-content: center;
+    align-items: center;
+  }
+  .mo-event > span,
+  .mo-free > span,
+  .mo-note {
+    display: none;
+  }
+  .mo-more {
+    font-size: 0.62rem;
+    line-height: 1;
+  }
+  .mo-free {
+    min-width: 22px;
+    padding: 1px 6px;
+    border-radius: 99px;
+    background: var(--accent-soft);
+    text-align: center;
+  }
+}

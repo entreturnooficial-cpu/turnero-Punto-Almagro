@@ -106,6 +106,30 @@ test('celular: las pantallas de la administradora no tienen scroll horizontal', 
   }
 });
 
+test('celular: la semana y el mes entran a lo ancho, en Reservar y en la Agenda de Yanina', async ({
+  page,
+  openAs,
+}) => {
+  await loginByApi(page, USERS.laura);
+  const yanina = await openAs(USERS.yanina);
+  for (const [who, path] of [
+    [page, '/agenda'],
+    [yanina, '/admin/agenda'],
+  ]) {
+    await who.setViewportSize({ width: 360, height: 740 });
+    for (const [view, day] of [
+      ['semana', /^Ver /],
+      ['mes', /: \d+ libres?/],
+    ]) {
+      await who.goto(`${path}?vista=${view}`);
+      await expect(who.getByRole('button', { name: day }).last()).toBeVisible();
+      await expectNoHorizontalScroll(who);
+      const extra = await who.locator('.cal').evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(extra, `${path} por ${view} sobra ${extra} px`).toBe(0);
+    }
+  }
+});
+
 test('celular: Profesionales no tiene scroll horizontal', async ({ page }) => {
   await loginByApi(page, USERS.yanina);
   await page.goto('/admin/profesionales');

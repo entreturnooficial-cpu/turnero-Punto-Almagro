@@ -1,0 +1,53 @@
+import { test, expect, USERS, loginByApi } from './support/fixtures.js';
+import { H, adminBook, fmtDate } from './support/data.js';
+import { dialog, viewButton } from './support/pages.js';
+
+const MORNING = { box: 'Box 1', start: H(8), end: H(12) };
+
+test('Yanina mira el mes, ve quién reservó y desde ahí abre la reserva', async ({
+  page,
+  adminApi,
+  freeDay,
+}) => {
+  await adminBook(adminApi, { email: USERS.martin, date: freeDay, ...MORNING });
+  await loginByApi(page, USERS.yanina);
+  await page.goto(`/admin/agenda?dia=${freeDay}`);
+  await viewButton(page, 'Mes').click();
+  await page.getByRole('button', { name: new RegExp(`^${fmtDate(freeDay)}: .*Martín de 8 a 12 h`) }).click();
+  await expect(page.getByRole('heading', { level: 2, name: fmtDate(freeDay) })).toBeVisible();
+  await page.getByRole('button', { name: /reserva de Martín/ }).click();
+  await expect(page.getByRole('dialog')).toContainText('Martín');
+
+  // La próxima vez se abre como la dejó.
+  await page.goto('/admin/agenda');
+  await expect(viewButton(page, 'Mes')).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('Laura va del mes al día y reserva desde la semana, hasta el pago', async ({
+  page,
+  adminApi,
+  freeDay,
+}) => {
+  await adminBook(adminApi, { email: USERS.martin, date: freeDay, ...MORNING });
+  await loginByApi(page, USERS.laura);
+  await page.goto(`/agenda?dia=${freeDay}`);
+  await viewButton(page, 'Mes').click();
+  await page.getByRole('button', { name: new RegExp(`^${fmtDate(freeDay)}: \\d+ libres`) }).click();
+  await expect(page.getByRole('heading', { level: 2, name: fmtDate(freeDay) })).toBeVisible();
+
+  await viewButton(page, 'Semana').click();
+  // El turno de Martín figura ocupado, sin su nombre.
+  const when = `el ${fmtDate(freeDay)} de 08:00 a 12:00`;
+  await expect(page.getByRole('button', { name: new RegExp(`^Box 1 ${when}: ocupado`) })).toBeVisible();
+  await expect(page.getByText('Martín')).toHaveCount(0);
+  await page.getByRole('button', { name: new RegExp(`^Reservar Box 2 ${when}`) }).click();
+  const form = dialog(page, 'Reservar turno');
+  await form.getByRole('button', { name: /Todo ahora/ }).click();
+  await form.getByRole('checkbox', { name: /Acepto los/ }).check();
+  await form.getByRole('button', { name: /^Pagar .* con Mercado Pago/ }).click();
+  await page.getByRole('button', { name: 'Aprobar el pago' }).click();
+  await expect(page.getByRole('heading', { name: '¡Turno reservado!' })).toBeVisible();
+
+  await page.goto(`/agenda?vista=semana&dia=${freeDay}`);
+  await expect(page.getByRole('button', { name: new RegExp(`^Tu turno en Box 2 ${when}`) })).toBeVisible();
+});

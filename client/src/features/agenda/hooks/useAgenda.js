@@ -1,14 +1,15 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { agendaApi } from '../api/agenda.api.js';
-import { addDays, daysBetween } from '../../../shared/utils/format.js';
+import { addDays, daysBetween, monthRange } from '../../../shared/utils/format.js';
 
 export const AGENDA_KEY = ['agenda'];
 
-/** Agenda de la semana que empieza en weekStart (lunes). Se refresca sola cada minuto. */
-export function useWeekAgenda(weekStart) {
+/** Agenda de lo que se está mirando (nav): el mes entero, o la semana del día elegido. Se refresca sola cada minuto. */
+export function useViewAgenda({ view, day, weekStart }) {
+  const { from, to } = view === 'mes' ? monthRange(day) : { from: weekStart, to: addDays(weekStart, 6) };
   return useQuery({
-    queryKey: [...AGENDA_KEY, 'week', weekStart],
-    queryFn: () => agendaApi.range(weekStart, addDays(weekStart, 6)),
+    queryKey: [...AGENDA_KEY, 'range', from, to],
+    queryFn: () => agendaApi.range(from, to),
     placeholderData: keepPreviousData,
     refetchInterval: 60_000,
   });

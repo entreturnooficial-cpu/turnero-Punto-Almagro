@@ -1,24 +1,27 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link } from 'react-router';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { ErrorState } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
-import { isPast, range, today } from '../../../shared/utils/format.js';
+import { isPast, range } from '../../../shared/utils/format.js';
 import { useSession } from '../../auth/index.js';
 import { useSettings } from '../../settings/index.js';
 import { BoxInfoDialog, boxStyle } from '../../boxes/index.js';
 import { ReservationDetailDialog } from '../../reservations/index.js';
 import { useStats } from '../../stats/index.js';
 import { agendaApi } from '../api/agenda.api.js';
-import { useDayNav } from '../hooks/useDayNav.js';
-import { useWeekAgenda } from '../hooks/useAgenda.js';
+import { useAgendaNav } from '../hooks/useAgendaNav.js';
+import { useViewAgenda } from '../hooks/useAgenda.js';
 import { useAddBlock, useAddWindow, useRemoveBlock, useRemoveWindow } from '../hooks/useAdminAgenda.js';
 import { DayCalendar, Legend } from '../components/DayCalendar.jsx';
-import { AdminSlot } from '../components/admin/AdminSlot.jsx';
-import { WeekView } from '../components/admin/WeekView.jsx';
+import { MonthLegend, MonthView } from '../components/MonthView.jsx';
+import { ViewSwitch } from '../components/ViewSwitch.jsx';
+import { WeekView } from '../components/WeekView.jsx';
+import { AdminSlot, WeekChip } from '../components/admin/AdminSlot.jsx';
 import { RangeDialog } from '../components/admin/RangeDialog.jsx';
 import { AdminBookDialog } from '../components/admin/AdminBookDialog.jsx';
 import { BlockDetailDialog, FreeSlotDialog, GapsDialog } from '../components/admin/SlotDialogs.jsx';
+import { adminEvent } from '../utils/month-events.js';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
@@ -27,11 +30,9 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export function AdminAgendaPage() {
   useTitle('Agenda');
   const { user } = useSession();
-  const nav = useDayNav();
-  const [params, setParams] = useSearchParams();
-  const week = params.get('vista') === 'semana';
+  const nav = useAgendaNav('onzari-vista-agenda');
   const settings = useSettings();
-  const agenda = useWeekAgenda(nav.weekStart);
+  const agenda = useViewAgenda(nav);
   const stats = useStats();
   const toast = useToast();
   const addBlock = useAddBlock();
@@ -43,30 +44,6 @@ export function AdminAgendaPage() {
   const close = () => setDialog(null);
   const s = settings.data;
   const boxes = agenda.data?.boxes ?? [];
-
-  const setWeek = (on) =>
-    setParams(
-      (p) => {
-        const next = new URLSearchParams(p);
-        if (on) next.set('vista', 'semana');
-        else next.delete('vista');
-        return next;
-      },
-      { replace: true },
-    );
-
-  /** Desde la vista semanal: ir a ese día en la vista por día (un solo cambio de URL). */
-  const openDay = (date) =>
-    setParams(
-      (p) => {
-        const next = new URLSearchParams(p);
-        next.delete('vista');
-        if (date === today()) next.delete('dia');
-        else next.set('dia', date);
-        return next;
-      },
-      { replace: true },
-    );
 
   const fail = (err) => toast(err.message, { kind: 'error' });
 
@@ -219,24 +196,7 @@ export function AdminAgendaPage() {
             </Link>
           )}
         </div>
-        <div className="seg" role="group" aria-label="Vista">
-          <button
-            type="button"
-            className={week ? '' : 'on'}
-            aria-pressed={!week}
-            onClick={() => setWeek(false)}
-          >
-            Día
-          </button>
-          <button
-            type="button"
-            className={week ? 'on' : ''}
-            aria-pressed={week}
-            onClick={() => setWeek(true)}
-          >
-            Semana
-          </button>
-        </div>
+        <ViewSwitch nav={nav} />
       </div>
 
       {(agenda.error && !agenda.data) || (settings.error && !s) ? (
@@ -247,8 +207,15 @@ export function AdminAgendaPage() {
             settings.refetch();
           }}
         />
-      ) : week ? (
-        <WeekView agenda={agenda.data} nav={nav} onAction={onAction} onOpenDay={openDay} />
+      ) : nav.view === 'mes' ? (
+        <MonthView agenda={agenda.data} nav={nav} isFetching={agenda.isFetching} eventOf={adminEvent} />
+      ) : nav.view === 'semana' ? (
+        <WeekView
+          agenda={agenda.data}
+          nav={nav}
+          isFetching={agenda.isFetching}
+          renderChip={(item, box, date) => <WeekChip item={item} box={box} date={date} onAction={onAction} />}
+        />
       ) : (
         <DayCalendar
           agenda={agenda.data}
@@ -262,15 +229,19 @@ export function AdminAgendaPage() {
         />
       )}
 
-      <Legend
-        items={[
-          ['free', 'Libre'],
-          ['res', 'Reservado'],
-          ['pending', 'Pago por verificar'],
-          ['block', 'Uso propio'],
-          ['gap', 'Sin publicar'],
-        ]}
-      />
+      {nav.view === 'mes' ? (
+        <MonthLegend boxes={boxes} own />
+      ) : (
+        <Legend
+          items={[
+            ['free', 'Libre'],
+            ['res', 'Reservado'],
+            ['pending', 'Pago por verificar'],
+            ['block', 'Uso propio'],
+            ['gap', 'Sin publicar'],
+          ]}
+        />
+      )}
 
       {dialog?.type === 'reservation' && <ReservationDetailDialog id={dialog.id} onClose={close} />}
       {dialog?.type === 'block' && (
