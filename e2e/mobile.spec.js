@@ -1,6 +1,6 @@
 /* global document, window -- el código de page.evaluate corre en el navegador */
 import { test, expect, USERS, loginByApi, loginByForm } from './support/fixtures.js';
-import { dialog, openTenantAgenda, renameBoxes } from './support/pages.js';
+import { dialog, openTenantAgenda, renameBoxes, showInvoices } from './support/pages.js';
 
 /**
  * Sin scroll horizontal: ni el documento ni #app (el contenedor que se desplaza en la app logueada)
@@ -111,6 +111,27 @@ test('celular: Profesionales no tiene scroll horizontal', async ({ page }) => {
   await page.goto('/admin/profesionales');
   await expect(page.getByRole('table')).toBeVisible();
   await expectNoHorizontalScroll(page);
+});
+
+test('celular: en Facturación se ven el monto, el estado y los botones sin correr la tabla', async ({
+  page,
+}) => {
+  const rows = await showInvoices(page);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await loginByApi(page, USERS.yanina);
+  await page.goto('/admin/facturacion');
+  const table = page.locator('.table-wrap');
+  await expect(table.getByRole('button', { name: 'Facturar' })).toHaveCount(5);
+  await expect(table.locator('.badge')).toHaveCount(rows.length);
+  await expectNoHorizontalScroll(page);
+  expect(await table.evaluate((el) => el.scrollWidth - el.clientWidth), 'la tabla se corre').toBe(0);
+  const { x: left, width } = await table.boundingBox();
+  for (const el of await table.locator('.badge, button, .invoice-amount').all()) {
+    const box = await el.boundingBox();
+    const name = await el.innerText();
+    expect(box.x, `«${name}» empieza afuera`).toBeGreaterThanOrEqual(left);
+    expect(box.x + box.width, `«${name}» termina afuera`).toBeLessThanOrEqual(left + width);
+  }
 });
 
 test('el nombre de cada consultorio se lee entero en la agenda, en celular y en tablet', async ({
