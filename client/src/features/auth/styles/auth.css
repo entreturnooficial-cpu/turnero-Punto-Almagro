@@ -13,18 +13,128 @@
   padding-left: max(48px, env(safe-area-inset-left, 0px));
   padding-right: 48px;
 }
-/* Con foto: va sola y ocupa todo ese lado, recortada a su medida. */
-.auth-hero.con-foto {
-  position: relative;
-  overflow: hidden;
-  min-height: clamp(180px, 30vh, 280px); /* en el celular va arriba, sin nada que le dé alto */
+/* Con fotos del lugar: la elegida ocupa todo lo que queda, abajo van todas en chico y al final la presentación.
+   Queda quieto mientras se baja por un formulario largo («Pedir acceso»). */
+.auth-hero.con-fotos {
+  position: sticky;
+  top: 0;
+  align-self: start;
+  height: min(100%, 100vh);
+  min-height: 460px;
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0;
 }
-.hero-foto {
+.place {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.place-stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--accent-strong);
+  touch-action: pan-y;
+}
+/* La que entra aparece por encima; la otra se va recién cuando quedó tapada, así no se ve el fondo. */
+.place-stage img {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+  opacity: 0;
+  transition: opacity 0s 0.8s;
+}
+.place-stage img.on {
+  z-index: 1;
+  opacity: 1;
+  transition: opacity 0.8s ease;
+}
+.place-title {
+  position: absolute;
+  z-index: 2;
+  left: 16px;
+  bottom: 14px;
+  padding: 5px 13px;
+  border-radius: 999px;
+  background: rgba(12, 24, 22, 0.74);
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 700;
+}
+.place-strip {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  background: var(--accent-strong);
+}
+.place-strip button {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: clamp(54px, 10vh, 96px);
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.place-strip img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.62;
+  transition: opacity 0.2s;
+}
+.place-strip button:is(:hover, [aria-current='true']) img {
+  opacity: 1;
+}
+.place-strip button[aria-current='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 3px var(--accent-ink);
+}
+.place-strip button:focus-visible {
+  outline-color: var(--accent-ink);
+  outline-offset: -5px;
+}
+.hero-band {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 20px 28px 24px;
+}
+.hero-band .auth-logo {
+  flex: none;
+  width: 92px;
+  height: 92px;
+}
+.hero-band .auth-logo.own {
+  width: auto;
+  max-width: 150px;
+  height: auto;
+  max-height: 92px;
+}
+.hero-band .hero-words {
+  gap: 6px;
+}
+.auth-hero .hero-band h1 {
+  font-size: clamp(1.3rem, 2.1vw, 1.85rem);
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.hero-band .hero-sub {
+  max-width: 62ch;
+  font-size: 0.92rem;
 }
 .auth-hero-inner {
   max-width: 520px;
@@ -64,6 +174,11 @@
   line-height: 1.08;
   letter-spacing: -0.03em;
   color: var(--accent-ink);
+}
+.hero-words {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
 }
 .hero-sub {
   font-size: 1.05rem;
@@ -229,6 +344,16 @@
   .hero-preview {
     display: none;
   }
+  .auth-hero.con-fotos {
+    position: static;
+    height: auto;
+    min-height: 0;
+    padding: 0;
+  }
+  .place-stage {
+    flex: none;
+    height: clamp(210px, 42vh, 420px);
+  }
 }
 @container app (max-width: 720px) {
   .auth-hero {
@@ -246,6 +371,71 @@
   }
   .auth-card h2 {
     font-size: 1.45rem;
+  }
+  /* En el celular, la tira de fotos chicas pasa a ser una fila de puntos encima de la foto (se desliza con el dedo). */
+  .place {
+    position: relative;
+  }
+  .place-stage {
+    height: clamp(190px, 31vh, 280px);
+  }
+  .place-title {
+    left: 12px;
+    bottom: 11px;
+    font-size: 0.78rem;
+  }
+  .place-strip {
+    position: absolute;
+    z-index: 2;
+    right: 6px;
+    bottom: 10px;
+    display: flex;
+    gap: 0;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: rgba(12, 24, 22, 0.74);
+  }
+  .place-strip button,
+  .place-strip button[aria-current='true']::after {
+    width: 24px;
+    height: 27px;
+    display: grid;
+    place-items: center;
+    box-shadow: none;
+  }
+  .place-strip img {
+    display: none;
+  }
+  .place-strip button::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #fff;
+    opacity: 0.5;
+  }
+  .place-strip button[aria-current='true']::before {
+    opacity: 1;
+  }
+  .hero-band {
+    gap: 14px;
+    padding: 14px var(--gutter-r) 16px var(--gutter-l);
+  }
+  .hero-band .auth-logo {
+    width: 62px;
+    height: 62px;
+  }
+  .hero-band .auth-logo.own {
+    max-width: 104px;
+    max-height: 62px;
+    padding: 8px 10px;
+  }
+  .auth-hero .hero-band h1 {
+    font-size: 1.2rem;
+  }
+  .hero-band .hero-sub {
+    font-size: 0.82rem;
+    line-height: 1.4;
   }
 }
 

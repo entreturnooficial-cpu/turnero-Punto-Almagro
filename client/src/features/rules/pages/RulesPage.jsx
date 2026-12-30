@@ -12,6 +12,8 @@ import {
 } from '../../settings/index.js';
 import { useSession } from '../../auth/index.js';
 import { useBoxes, boxStyle } from '../../boxes/index.js';
+import { PhotoGallery } from '../../../shared/ui/PhotoGallery.jsx';
+import { photosOf } from '../../../shared/utils/photos.js';
 import { daysLabel } from '../utils/days.js';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
 
@@ -61,13 +63,7 @@ export function RulesPage() {
           <div className="info-grid">
             {boxes.data.map((b) => (
               <article key={b.id} className="info-box" style={boxStyle(boxes.data, b.id)}>
-                {b.hasPhoto && (
-                  <img
-                    className="info-photo"
-                    src={catalogApi.photoUrl('boxes', b.id)}
-                    alt={`Foto de ${b.name}`}
-                  />
-                )}
+                <PhotoGallery photos={photosOf('boxes', b)} name={b.name} />
                 <h3>
                   <i className="box-dot" />
                   {b.name}

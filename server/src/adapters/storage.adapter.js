@@ -8,15 +8,20 @@ import {
   ListObjectsV2Command,
   DeleteObjectCommand,
 } from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
 const SERVER_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 
+/** Que no esté el archivo no es una falla: devuelve null. */
+const missing = (code) => (err) => {
+  if (err.code === code || err.name === code) return null;
+  throw err;
+};
+
 /**
- * Dónde se guardan los archivos (fotos y copias de seguridad). Con credenciales de Cloudflare R2 usa el bucket (privado, se lee
- * con una URL firmada que vence en 5 minutos); si no, una carpeta local (desarrollo).
+ * Dónde se guardan los archivos (fotos y copias de seguridad). Con credenciales de Cloudflare R2 usa el bucket (privado: solo
+ * lo lee la API); si no, una carpeta local (desarrollo).
  *   put(key, buffer, mime)  → guarda
- *   locate(key)             → { url } (R2) o { file } (ruta local) para mostrarlo
+ *   open(key)               → lo devuelve de a pedazos (un stream), o null si no está
  *   list(prefix)            → [{ key, lastModified }] (para las copias de seguridad)
  *   remove(key)             → borra
  */
@@ -34,11 +39,11 @@ export function createStorage(env, { localDir = path.join(SERVER_ROOT, 'uploads'
           new PutObjectCommand({ Bucket: env.R2_BUCKET, Key: key, Body: buffer, ContentType: mime }),
         );
       },
-      async locate(key) {
-        const url = await getSignedUrl(s3, new GetObjectCommand({ Bucket: env.R2_BUCKET, Key: key }), {
-          expiresIn: 300,
-        });
-        return { url };
+      async open(key) {
+        const found = await s3
+          .send(new GetObjectCommand({ Bucket: env.R2_BUCKET, Key: key }))
+          .catch(missing('NoSuchKey'));
+        return found?.Body ?? null;
       },
       async list(prefix) {
         const out = [];
@@ -70,10 +75,9 @@ export function createStorage(env, { localDir = path.join(SERVER_ROOT, 'uploads'
       await fs.mkdir(path.dirname(file), { recursive: true });
       await fs.writeFile(file, buffer);
     },
-    async locate(key) {
-      const file = resolve(key);
-      await fs.access(file);
-      return { file };
+    async open(key) {
+      const file = await fs.open(resolve(key)).catch(missing('ENOENT'));
+      return file?.createReadStream() ?? null;
     },
     async list(prefix) {
       // prefix es una carpeta ("backups/"): se listan los archivos de adentro.

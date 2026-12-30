@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { validate } from '../middlewares/validate.middleware.js';
 import { requireAuth, requireRole } from '../middlewares/auth.middleware.js';
 import { photoUpload } from '../middlewares/upload.middleware.js';
-import { idParams, isoDate, minute } from '../validations/common.validation.js';
+import { idParams, isoDate, minute, photoIdField } from '../validations/common.validation.js';
+import { CACHE, sendImage } from '../utils/send-image.util.js';
 
 const money = z.number({ error: 'Ingresá el precio por hora.' }).int().min(0).max(10_000_000);
 const categoryBody = z
@@ -25,6 +26,7 @@ const machineBody = z
   })
   .strict();
 const kindParams = z.object({ kind: z.enum(['boxes', 'machines']), id: idParams.shape.id });
+const photoParams = kindParams.extend({ photo: photoIdField });
 const slotQuery = z.object({
   date: isoDate,
   start: z.coerce.number().pipe(minute),
@@ -82,20 +84,28 @@ export function catalogController({ catalogService, machinesService }) {
     },
   );
 
-  /** Fotos: cualquiera con sesión las ve; solo la administradora las cambia. */
+  /** Fotos: cualquiera con sesión las ve; solo la administradora las suma, elige cuál va primera y las quita. */
+  const album = ({ valid: { params } }) => catalogService.photosOf(params.kind, params.id);
+  router.get('/:kind/:id/photos/:photo', validate({ params: photoParams }), async (req, res) => {
+    await sendImage(res, await (await album(req)).open(req.valid.params.photo), CACHE.person);
+  });
+  /** La principal: la piden las páginas que quedaron abiertas de cuando era una sola. Se puede sacar en unos días. */
   router.get('/:kind/:id/photo', validate({ params: kindParams }), async (req, res) => {
-    const loc = await catalogService.photoLocation(req.valid.params.kind, req.valid.params.id);
-    if (loc.url) return res.redirect(302, loc.url);
-    res.set('Cache-Control', 'private, max-age=300');
-    res.type(loc.mime).sendFile(loc.file);
+    await sendImage(res, await (await album(req)).open(), 'private, max-age=300');
   });
-  router.post('/:kind/:id/photo', admin, validate({ params: kindParams }), photoUpload, async (req, res) => {
-    const item = await catalogService.savePhoto(req.valid.params.kind, req.valid.params.id, req.file);
-    res.json({ item });
+  router.post('/:kind/:id/photos', admin, validate({ params: kindParams }), photoUpload, async (req, res) => {
+    res.json({ item: await (await album(req)).add(req.file) });
   });
-  router.delete('/:kind/:id/photo', admin, validate({ params: kindParams }), async (req, res) => {
-    await catalogService.removePhoto(req.valid.params.kind, req.valid.params.id);
-    res.status(204).end();
+  router.post(
+    '/:kind/:id/photos/:photo/first',
+    admin,
+    validate({ params: photoParams }),
+    async (req, res) => {
+      res.json({ item: await (await album(req)).makeFirst(req.valid.params.photo) });
+    },
+  );
+  router.delete('/:kind/:id/photos/:photo', admin, validate({ params: photoParams }), async (req, res) => {
+    res.json({ item: await (await album(req)).remove(req.valid.params.photo) });
   });
 
   return router;

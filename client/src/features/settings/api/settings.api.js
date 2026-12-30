@@ -7,12 +7,15 @@ export const settingsApi = {
 export const adminSettingsApi = {
   holidays: () => api.get('/settings/holidays'),
   updateColor: (color) => api.patch('/branding', { color }),
-  /** kind: 'cover' (la foto de la entrada) o 'logo'. */
-  uploadImage: (kind, file) => {
+  /** where: 'logo' o 'covers' (las fotos de la entrada: se suma una). */
+  uploadImage: (where, file) => {
     const form = new FormData();
     form.append('file', file);
-    return api.upload(`/branding/${kind}`, form);
+    return api.upload(`/branding/${where}`, form);
   },
-  removeImage: (kind) => api.delete(`/branding/${kind}`),
+  removeLogo: () => api.delete('/branding/logo'),
+  renameCover: ({ id, title }) => api.patch(`/branding/covers/${id}`, { title }),
+  makeCoverFirst: (id) => api.post(`/branding/covers/${id}/first`),
+  removeCover: (id) => api.delete(`/branding/covers/${id}`),
   update: (patch) => api.patch('/settings', patch).then((r) => r.settings),
 };

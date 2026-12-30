@@ -9,7 +9,7 @@ vi.mock('../../shared/api/download.js', () => ({ downloadFile: vi.fn().mockResol
 
 afterEach(() => vi.unstubAllGlobals());
 
-const branding = { url: 'https://puntoalmagro.entreturno.com.ar', color: '', logo: null, cover: '' };
+const branding = { url: 'https://puntoalmagro.entreturno.com.ar', color: '', logo: null, covers: [] };
 const open = async () => {
   mockApi(adminApi({ 'GET /public/branding': () => [200, branding] }));
   const user = userEvent.setup();

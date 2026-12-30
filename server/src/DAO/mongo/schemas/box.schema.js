@@ -1,5 +1,7 @@
 import mongoose from 'mongoose';
 import { jsonOptions } from '../../../utils/to-json.util.js';
+import { photoId, photoList } from '../../../utils/photo.util.js';
+import { photoSchema } from './photo.schema.js';
 
 export const boxSchema = new mongoose.Schema(
   {
@@ -11,14 +13,16 @@ export const boxSchema = new mongoose.Schema(
     order: { type: Number, default: 0 },
     // Un box inactivo no aparece en la agenda ni se puede reservar (las reservas hechas se mantienen).
     active: { type: Boolean, default: true },
-    photo: { key: String, mime: String },
+    photos: [photoSchema()], // la primera es la principal
+    photo: photoSchema(), // la única, de cuando era una sola: pasa a la lista con el primer cambio
   },
   { timestamps: true },
 );
 boxSchema.set(
   'toJSON',
   jsonOptions((b) => {
-    b.hasPhoto = Boolean(b.photo?.key);
+    b.photos = photoList(b.photos, b.photo).map(photoId);
+    b.hasPhoto = b.photos.length > 0;
     delete b.photo;
   }),
 );

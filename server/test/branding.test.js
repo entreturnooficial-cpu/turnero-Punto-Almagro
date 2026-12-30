@@ -2,6 +2,7 @@ import QRCode from 'qrcode';
 import request from 'supertest';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { loginAs, makeApp, seed } from './helpers.js';
+import { Settings } from '../src/DAO/mongo/models/index.js';
 
 // Un PNG de 300 × 100: con el encabezado alcanza para saber cuánto mide.
 const PNG = Buffer.alloc(200, 1);
@@ -23,15 +24,17 @@ describe('cómo se ve la página', () => {
   });
   const anyone = (path) => request(ctx.app).get(`/api/public${path}`);
   const send = (kind, file, who = yanina) => who.post(`/api/branding/${kind}`).attach('file', file, 'x');
+  const ids = (res) => res.body.covers.map((c) => c.id);
 
   it('de fábrica no tiene nada propio', async () => {
     expect((await anyone('/branding')).body).toEqual({
       url: 'http://localhost:5173',
       color: '',
       logo: null,
+      covers: [],
       cover: '',
     });
-    for (const kind of ['logo', 'cover']) expect((await anyone(`/${kind}`)).status).toBe(404);
+    for (const path of ['/logo', '/covers/ab12cd34']) expect((await anyone(path)).status).toBe(404);
   });
 
   it('el color se cambia y se vuelve al de siempre', async () => {
@@ -66,25 +69,63 @@ describe('cómo se ve la página', () => {
     expect(await mail()).not.toHaveProperty('logo');
   });
 
-  it('el logo tiene que ser JPG o PNG, y la foto, una imagen', async () => {
+  it('el logo tiene que ser JPG o PNG, y las fotos, imágenes', async () => {
     const webp = Buffer.concat([Buffer.from('RIFF0000WEBPVP8 '), Buffer.alloc(50)]);
     const text = Buffer.from('esto no es una imagen');
     expect((await send('logo', webp)).body.error.message).toBe('El logo tiene que ser JPG o PNG.');
     expect((await send('logo', text)).status).toBe(400);
-    expect((await send('cover', webp)).status).toBe(200);
-    expect((await send('cover', text)).status).toBe(400);
-    expect((await yanina.post('/api/branding/cover')).status).toBe(400);
+    expect((await yanina.post('/api/branding/logo')).body.error.message).toBe('Elegí una imagen.');
+    expect((await send('covers', webp)).status).toBe(200);
+    expect((await send('covers', text)).status).toBe(400);
+    expect((await yanina.post('/api/branding/covers')).status).toBe(400);
   });
 
-  it('la foto de la entrada se cambia y se saca', async () => {
-    const first = (await send('cover', JPG)).body.cover;
-    expect(first).toMatch(VERSION);
-    const photo = await anyone('/cover');
-    expect(photo.headers['content-type']).toBe('image/jpeg');
+  it('las fotos de la entrada las ve cualquiera, y el navegador las guarda', async () => {
+    const [id] = ids(await send('covers', JPG));
+    expect(id).toMatch(VERSION);
+    const photo = await anyone(`/covers/${id}`);
+    expect(photo.headers).toMatchObject({
+      'content-type': 'image/jpeg',
+      'cache-control': 'public, max-age=31536000, immutable',
+    });
     expect(photo.body.equals(JPG)).toBe(true);
-    expect((await send('cover', JPG)).body.cover).not.toBe(first);
-    expect((await yanina.delete('/api/branding/cover')).body.cover).toBe('');
-    expect((await anyone('/cover')).status).toBe(404);
+  });
+
+  it('a cada foto de la entrada se le pone qué se ve; se ordenan y se quitan', async () => {
+    await send('covers', JPG);
+    const [a, b] = ids(await send('covers', PNG));
+    const cover = (id) => `/api/branding/covers/${id}`;
+    await yanina.patch(cover(b)).send({ title: '  Sala de espera ' });
+    expect((await anyone('/branding')).body.covers).toEqual([
+      { id: a, title: '' },
+      { id: b, title: 'Sala de espera' },
+    ]);
+    expect((await yanina.post(`${cover(b)}/first`)).body.covers).toEqual([
+      { id: b, title: 'Sala de espera' }, // al pasar primera no pierde el texto
+      { id: a, title: '' },
+    ]);
+    expect((await yanina.patch(cover(b)).send({ title: 'x'.repeat(41) })).status).toBe(400);
+    expect(ids(await yanina.delete(cover(b)))).toEqual([a]);
+    expect((await anyone(`/covers/${b}`)).status).toBe(404);
+    expect((await yanina.patch(cover(b)).send({ title: 'Nada' })).status).toBe(404);
+  });
+
+  it('la que ya estaba cargada, de cuando era una sola, pasa a ser la primera de la lista', async () => {
+    const key = 'fotos/entrada/ab12cd34.jpg';
+    await ctx.storage.put(key, JPG, 'image/jpeg');
+    await Settings.updateOne({ key: 'main' }, { $set: { 'branding.cover': { key, mime: 'image/jpeg' } } });
+    const seen = async () => (await anyone('/branding')).body;
+    expect(await seen()).toMatchObject({ covers: [{ id: 'ab12cd34', title: '' }], cover: 'ab12cd34' });
+    for (const path of ['/covers/ab12cd34', '/cover?v=ab12cd34'])
+      expect((await anyone(path)).body.equals(JPG)).toBe(true);
+    await yanina.patch('/api/branding/covers/ab12cd34').send({ title: 'Recepción' });
+    const [, other] = ids(await send('covers', JPG));
+    expect((await seen()).covers).toEqual([
+      { id: 'ab12cd34', title: 'Recepción' },
+      { id: other, title: '' },
+    ]);
+    for (const id of ['ab12cd34', other]) await yanina.delete(`/api/branding/covers/${id}`);
+    expect(await seen()).toMatchObject({ covers: [], cover: '' });
   });
 
   it('el código QR abre la página y es una imagen grande', async () => {
@@ -97,9 +138,12 @@ describe('cómo se ve la página', () => {
 
   it('todo eso lo maneja solo la administradora, y dónde está guardado no sale en los ajustes', async () => {
     await send('logo', PNG);
+    const [id] = ids(await send('covers', PNG));
     expect((await laura.patch('/api/branding').send({ color: '' })).status).toBe(403);
     expect((await send('logo', PNG, laura)).status).toBe(403);
     expect((await laura.delete('/api/branding/logo')).status).toBe(403);
+    expect((await send('covers', PNG, laura)).status).toBe(403);
+    expect((await laura.delete(`/api/branding/covers/${id}`)).status).toBe(403);
     expect((await laura.get('/api/branding/qr.png')).status).toBe(403);
     expect((await request(ctx.app).get('/api/branding/qr.png')).status).toBe(401);
     expect((await laura.get('/api/settings')).body.settings).not.toHaveProperty('branding');

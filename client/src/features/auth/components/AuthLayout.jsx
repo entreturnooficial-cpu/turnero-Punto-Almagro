@@ -1,5 +1,5 @@
 import { Outlet } from 'react-router';
-import { coverUrl, logoUrl, useBranding } from '../../../shared/branding/useBranding.js';
+import { coverPhotos, logoUrl, useBranding } from '../../../shared/branding/useBranding.js';
 import { Hero } from './Hero.jsx';
 import '../styles/auth.css';
 
@@ -50,9 +50,10 @@ function HeroPreview() {
 export function AuthLayout() {
   const branding = useBranding();
   const own = logoUrl(branding);
+  const photos = coverPhotos(branding);
   return (
     <div className="auth">
-      <Hero photo={coverUrl(branding)}>
+      <Hero photos={photos}>
         {own ? (
           <img className="auth-logo own" src={own} alt="Punto Almagro · Consultorios y gabinetes" />
         ) : (
@@ -64,12 +65,14 @@ export function AuthLayout() {
             height="112"
           />
         )}
-        <h1>Tu lugar para atender, cómodo y habilitado.</h1>
-        <p className="hero-sub">
-          Consultorios y gabinetes habilitados por el Gobierno de la Ciudad y el Ministerio de Salud. Reservás
-          por turnos y pagás online.
-        </p>
-        <HeroPreview />
+        <div className="hero-words">
+          <h1>Tu lugar para atender, cómodo y habilitado.</h1>
+          <p className="hero-sub">
+            Consultorios y gabinetes habilitados por el Gobierno de la Ciudad y el Ministerio de Salud.
+            Reservás por turnos y pagás online.
+          </p>
+        </div>
+        {!photos.length && <HeroPreview />}
       </Hero>
       <main className="auth-panel">
         <div className="auth-card">

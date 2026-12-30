@@ -1,0 +1,101 @@
+/* Ajustes: las fotos de un box, una máquina o la entrada. */
+.photos-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+.photos-main {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  border-radius: 10px;
+}
+.photos-thumbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(62px, 1fr));
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.photos-thumbs li {
+  position: relative;
+}
+.photos-thumbs li:only-child {
+  grid-column: 1 / -1; /* todavía no hay ninguna: el botón, a lo ancho */
+}
+.photos-thumbs :is(button, label) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  overflow: hidden;
+  cursor: pointer;
+}
+.photos-thumbs img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.photos-thumbs button[aria-current='true'] {
+  outline: 2.5px solid var(--accent);
+  outline-offset: 1px;
+}
+.photos-thumbs label {
+  border: 1.5px dashed var(--line-strong);
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+.photos-thumbs li:only-child label {
+  height: 96px;
+  font-size: 0.92rem;
+}
+.photos-thumbs label:hover {
+  background: var(--accent-soft);
+}
+.photos-thumbs label.disabled {
+  opacity: 0.6;
+  pointer-events: none;
+}
+.photos-thumbs label .spinner {
+  width: 16px;
+  height: 16px;
+  border-width: 2px;
+}
+.photos-thumbs input:focus-visible + label {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.photos-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+
+/* En cada máquina hay un renglón: solo las chicas. */
+.catalog-foot .photos-editor {
+  flex: 1 1 100%;
+}
+.catalog-foot .photos-main {
+  display: none;
+}
+.catalog-foot .photos-thumbs {
+  grid-template-columns: repeat(auto-fill, 76px);
+}
+.catalog-foot .photos-thumbs li:only-child {
+  grid-column: auto / span 2;
+}
+.catalog-foot .photos-thumbs li:only-child label {
+  height: 48px;
+  font-size: 0.8rem;
+}

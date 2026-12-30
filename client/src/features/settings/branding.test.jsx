@@ -12,9 +12,13 @@ vi.mock('../../shared/utils/shrinkPhoto.js', () => ({
   shrinkPhoto: async (f) => f,
 }));
 
-const NONE = { url: 'https://ejemplo.com', color: '', logo: null, cover: '' };
+const NONE = { url: 'https://ejemplo.com', color: '', logo: null, covers: [] };
 const LOGO = { version: 'ab12cd34', width: 300, height: 100 };
 const file = () => new File(['x'], 'foto.png', { type: 'image/png' });
+const COVERS = [
+  { id: 'aaaaaaaa', title: 'Recepción' },
+  { id: 'bbbbbbbb', title: '' },
+];
 
 beforeEach(() => localStorage.clear());
 afterEach(() => {
@@ -32,7 +36,6 @@ describe('Ajustes → Cómo se ve tu página', () => {
         'PATCH /branding': (b) => save(b)(),
         'POST /branding/logo': save({ logo: LOGO }),
         'DELETE /branding/logo': save({ logo: null }),
-        'POST /branding/cover': save({ cover: '99aa88bb' }),
         ...routes,
       }),
     );
@@ -67,6 +70,46 @@ describe('Ajustes → Cómo se ve tu página', () => {
     expect(panel.getByLabelText('Color de la página')).toHaveValue('#1b6a5f');
   });
 
+  it('suma varias fotos de la entrada juntas y queda elegida la última', async () => {
+    let covers = [];
+    const upload = () => {
+      covers = [...covers, { id: `0000000${covers.length}`, title: '' }];
+      return [200, { ...NONE, covers }];
+    };
+    const { panel, user } = await open(NONE, { 'POST /branding/covers': upload });
+    await user.upload(panel.getByLabelText('Subir fotos'), [file(), file()]);
+    expect(await screen.findByText('Fotos guardadas.')).toBeInTheDocument();
+    expect(panel.getAllByRole('button', { name: /^Elegir la foto/ })).toHaveLength(2);
+    expect(panel.getByRole('button', { name: 'Elegir la foto 2' })).toHaveAttribute('aria-current', 'true');
+    expect(panel.getByLabelText('Sumar')).toBeInTheDocument();
+  });
+
+  it('a cada foto se le escribe qué se ve, se pone primera y se quita', async () => {
+    const [a, b] = COVERS;
+    const { fetch, panel, user } = await open(
+      { ...NONE, covers: COVERS },
+      {
+        'PATCH /branding/covers/bbbbbbbb': ({ title }) => [200, { ...NONE, covers: [a, { ...b, title }] }],
+        'POST /branding/covers/bbbbbbbb/first': () => [200, { ...NONE, covers: [b, a] }],
+        'DELETE /branding/covers/bbbbbbbb': () => [200, { ...NONE, covers: [a] }],
+      },
+    );
+    expect(await panel.findByLabelText('Qué se ve')).toHaveValue('Recepción');
+    expect(panel.queryByRole('button', { name: 'Poner primera' })).toBeNull(); // ya es la primera
+    await user.click(panel.getByRole('button', { name: 'Elegir la foto 2' }));
+    await user.type(panel.getByLabelText('Qué se ve'), 'Sala de espera{Enter}');
+    expect(await screen.findByText('Guardado.')).toBeInTheDocument();
+    const [, sent] = fetch.mock.calls.find(([, o]) => o.method === 'PATCH');
+    expect(JSON.parse(sent.body)).toEqual({ title: 'Sala de espera' });
+
+    await user.click(panel.getByRole('button', { name: 'Poner primera' }));
+    expect(await screen.findByText('Ahora es la primera.')).toBeInTheDocument();
+    expect(panel.getByRole('button', { name: 'Elegir la foto 1' })).toHaveAttribute('aria-current', 'true');
+    await user.click(panel.getByRole('button', { name: 'Quitar esta foto' }));
+    expect(await screen.findByText('Se quitó la foto.')).toBeInTheDocument();
+    expect(panel.getAllByRole('button', { name: /^Elegir la foto/ })).toHaveLength(1);
+  });
+
   it('si la imagen no sirve, dice por qué', async () => {
     const message = 'El logo tiene que ser JPG o PNG.';
     const { panel, user } = await open(NONE, { 'POST /branding/logo': () => [400, { error: { message } }] });
@@ -90,13 +133,17 @@ describe('la página con lo que eligió', () => {
     render(<App />);
   };
 
-  it('con foto de entrada, va sola; el color pinta toda la página', async () => {
-    enter({ cover: '99aa88bb', color: '#1e3a5f' });
-    expect(await screen.findByRole('img', { name: 'Punto Almagro' })).toHaveAttribute(
+  it('con fotos de la entrada se ve el lugar, y sigue diciendo que está habilitado; el color pinta toda la página', async () => {
+    enter({ covers: COVERS, color: '#1e3a5f' });
+    expect(await screen.findByRole('img', { name: 'Recepción' })).toHaveAttribute(
       'src',
-      '/api/public/cover?v=99aa88bb',
+      '/api/public/covers/aaaaaaaa',
     );
-    expect(screen.queryByText('Tu lugar para atender, cómodo y habilitado.')).toBeNull();
+    expect(screen.getByRole('list', { name: 'Fotos del lugar' }).children).toHaveLength(2);
+    expect(
+      screen.getByText(/habilitados por el Gobierno de la Ciudad y el Ministerio de Salud/),
+    ).toBeInTheDocument();
+    expect(document.querySelector('.hero-preview')).toBeNull(); // el dibujo de la agenda va solo sin fotos
     await waitFor(() => expect(document.documentElement).toHaveClass('con-marca'));
   });
 

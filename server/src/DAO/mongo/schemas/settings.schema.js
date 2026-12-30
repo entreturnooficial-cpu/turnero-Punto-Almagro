@@ -1,9 +1,5 @@
 import mongoose from 'mongoose';
-
-const image = (extra) => ({
-  type: new mongoose.Schema({ key: String, mime: String, ...extra }, { _id: false }),
-  default: null,
-});
+import { photoSchema } from './photo.schema.js';
 
 export const settingsSchema = new mongoose.Schema(
   {
@@ -45,8 +41,9 @@ export const settingsSchema = new mongoose.Schema(
     // Cómo se ve la página (services/branding.service.js). Vacío: el logo y el verde de Punto Almagro.
     branding: {
       color: { type: String, default: '', match: /^(?:|#[0-9a-fA-F]{6})$/ },
-      logo: image({ width: Number, height: Number }), // va arriba de la página y de los mails
-      cover: image(), // la foto de la pantalla de entrada
+      logo: { type: photoSchema({ width: Number, height: Number }), default: null }, // va arriba de la página y de los mails
+      covers: [photoSchema({ title: String })], // las fotos de la pantalla de entrada, con lo que se ve en cada una
+      cover: photoSchema(), // la única, de cuando era una sola: pasa a la lista con el primer cambio
     },
   },
   { timestamps: true },

@@ -1,5 +1,7 @@
 import mongoose from 'mongoose';
 import { jsonOptions } from '../../../utils/to-json.util.js';
+import { photoId, photoList } from '../../../utils/photo.util.js';
+import { photoSchema } from './photo.schema.js';
 
 const { ObjectId } = mongoose.Schema.Types;
 
@@ -27,14 +29,16 @@ export const machineSchema = new mongoose.Schema(
     pricePerHour: { type: Number, required: true, min: 0 },
     order: { type: Number, default: 0 },
     active: { type: Boolean, default: true },
-    photo: { key: String, mime: String },
+    photos: [photoSchema()], // la primera es la principal
+    photo: photoSchema(), // la única, de cuando era una sola: pasa a la lista con el primer cambio
   },
   { timestamps: true },
 );
 machineSchema.set(
   'toJSON',
   jsonOptions((m) => {
-    m.hasPhoto = Boolean(m.photo?.key);
+    m.photos = photoList(m.photos, m.photo).map(photoId);
+    m.hasPhoto = m.photos.length > 0;
     delete m.photo;
   }),
 );
