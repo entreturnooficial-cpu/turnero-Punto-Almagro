@@ -1,6 +1,6 @@
 /* global document, window -- el código de page.evaluate corre en el navegador */
 import { test, expect, USERS, loginByApi, loginByForm } from './support/fixtures.js';
-import { dialog, openTenantAgenda } from './support/pages.js';
+import { dialog, openTenantAgenda, renameBoxes } from './support/pages.js';
 
 /**
  * Sin scroll horizontal: ni el documento ni #app (el contenedor que se desplaza en la app logueada)
@@ -37,6 +37,17 @@ async function expectNoOuterScroll(page) {
     () => document.documentElement.scrollHeight - document.documentElement.clientHeight,
   );
   expect(extra, `${page.url()}: el documento sobra ${extra} px por fuera de #app`).toBeLessThanOrEqual(1);
+}
+
+/** El texto entra en su lugar: ni cortado ni encima de lo que tiene al lado. */
+async function expectWholeText(locator, name) {
+  await expect(locator).toBeVisible();
+  const extra = await locator.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getBoundingClientRect().right - el.getBoundingClientRect().right;
+  });
+  expect(extra, `«${name}» se sale ${extra} px`).toBeLessThanOrEqual(1);
 }
 
 test.use({ reducedMotion: 'reduce' }); // la hoja aparece sin la animación de entrada
@@ -102,22 +113,32 @@ test('celular: Profesionales no tiene scroll horizontal', async ({ page }) => {
   await expectNoHorizontalScroll(page);
 });
 
-test('celular: el nombre de cada consultorio se lee entero en la agenda', async ({ page, freeDay }) => {
-  const names = { 'Box 1': 'Consultorio 1', 'Box 2': 'Gabinete', 'Box 3': 'Consultorio 3' };
-  // Solo en esta página: en la base los boxes siguen con su nombre, que usan las otras pruebas.
-  await page.route('**/api/agenda**', async (route) => {
-    const response = await route.fetch();
-    const body = (await response.text()).replace(/Box [123]/g, (name) => names[name]);
-    await route.fulfill({ response, body });
-  });
-  await page.setViewportSize({ width: 360, height: 740 });
+test('el nombre de cada consultorio se lee entero en la agenda, en celular y en tablet', async ({
+  page,
+  freeDay,
+}) => {
+  const names = {
+    'Box 1': 'Consultorio 1',
+    'Box 2': 'Consultorio de kinesiología',
+    'Box 3': 'Consultorio 3',
+  };
+  await renameBoxes(page, names);
   await loginByApi(page, USERS.laura);
-  await page.goto(`/agenda?dia=${freeDay}`);
-  for (const name of Object.values(names)) {
-    const label = page.getByRole('button', { name: `Qué tiene ${name}` }).getByText(name);
-    await expect(label).toBeVisible();
-    expect(await label.evaluate((el) => el.scrollWidth > el.clientWidth), `«${name}» cortado`).toBe(false);
+  for (const width of [360, 768]) {
+    await page.setViewportSize({ width, height: 740 });
+    await page.goto(`/agenda?dia=${freeDay}`);
+    for (const name of Object.values(names)) {
+      await expectWholeText(page.getByRole('button', { name: `Qué tiene ${name}` }).getByText(name), name);
+    }
   }
+});
+
+test('celular: en «Ingresos por box» un nombre largo no pisa la barra de al lado', async ({ page }) => {
+  await renameBoxes(page, { 'Box 1': 'Otorrinolaringología' });
+  await loginByApi(page, USERS.yanina);
+  await page.goto('/admin/resumen');
+  const row = page.locator('.bar-row').first();
+  await expectWholeText(row.getByText('Otorrinolaringología'), 'Otorrinolaringología');
 });
 
 test('celular: ninguna pantalla se desplaza por fuera del marco', async ({ page, openAs }) => {
