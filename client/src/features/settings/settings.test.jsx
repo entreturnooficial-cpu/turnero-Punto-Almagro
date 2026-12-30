@@ -97,7 +97,7 @@ describe('ajustes', () => {
       expect(screen.queryByRole('heading', { name: 'Fotos de los boxes' })).toBeNull();
       expect(panel.getByRole('button', { name: 'Agregar un box' })).toBeInTheDocument();
       for (const { name } of boxes) {
-        expect(card(name).getByLabelText('Subir foto')).toBeInTheDocument();
+        expect(card(name).getByLabelText('Subir fotos')).toBeInTheDocument();
         expect(card(name).getByLabelText('Nombre')).toHaveValue(name);
         expect(card(name).getByRole('button', { name: `Sacar ${name}` })).toBeInTheDocument();
       }

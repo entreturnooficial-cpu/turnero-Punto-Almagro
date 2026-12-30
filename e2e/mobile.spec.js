@@ -1,6 +1,6 @@
 /* global document, window -- el código de page.evaluate corre en el navegador */
 import { test, expect, USERS, loginByApi, loginByForm } from './support/fixtures.js';
-import { H, adminBook } from './support/data.js';
+import { H, TINY_PNG, adminBook } from './support/data.js';
 import { dialog, openRentMachine, openTenantAgenda, renameBoxes, showInvoices } from './support/pages.js';
 
 /**
@@ -52,6 +52,27 @@ async function expectWholeText(locator, name) {
 }
 
 test.use({ reducedMotion: 'reduce' }); // la hoja aparece sin la animación de entrada
+
+test('celular: con fotos del lugar, al ingresar se ven y el formulario entra sin bajar', async ({ page }) => {
+  const covers = [
+    { id: 'aaaaaaaa', title: 'Recepción' },
+    { id: 'bbbbbbbb', title: 'Una sala de espera con un nombre largo' },
+    { id: 'cccccccc', title: '' },
+  ];
+  const branding = { url: '', color: '', logo: null, covers };
+  await page.route('**/api/public/branding', (route) => route.fulfill({ json: branding }));
+  await page.route('**/api/public/covers/*', (route) =>
+    route.fulfill({ contentType: 'image/png', body: TINY_PNG }),
+  );
+  await page.goto('/ingresar');
+  await expect(page.getByText('Recepción')).toBeVisible();
+  await page.getByRole('button', { name: /^Foto 2/ }).tap();
+  await expect(page.getByText(covers[1].title)).toBeVisible();
+  await expectNoHorizontalScroll(page);
+  await expectNoOuterScroll(page);
+  const button = await page.getByRole('button', { name: 'Ingresar' }).boundingBox();
+  expect(button.y + button.height).toBeLessThanOrEqual(page.viewportSize().height);
+});
 
 test('celular: ingresar, agenda sin scroll horizontal y la reserva se abre como hoja', async ({
   page,

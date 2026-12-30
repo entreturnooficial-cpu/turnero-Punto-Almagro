@@ -24,7 +24,7 @@ const READ = {
   },
 };
 
-/** Un box: su foto y sus datos. Cada dato se guarda al salir del campo; si está mal, lo dice y no lo borra. */
+/** Un box: sus fotos y sus datos. Cada dato se guarda al salir del campo; si está mal, lo dice y no lo borra. */
 function BoxCard({ box, busy, onLeave }) {
   const toast = useToast();
   const refresh = useRefreshAll();
@@ -62,7 +62,7 @@ function BoxCard({ box, busy, onLeave }) {
 
   return (
     <li className={`box-card${active ? '' : ' off'}`} aria-label={box.name}>
-      <PhotoControl kind="boxes" item={box} label={box.name} />
+      <PhotoControl kind="boxes" item={box} />
       <label className="field">
         <span>Nombre</span>
         <input type="text" maxLength={60} {...field('name')} />
@@ -106,7 +106,7 @@ function BoxCard({ box, busy, onLeave }) {
   );
 }
 
-/** Ajustes → Boxes: todo lo de los boxes en un solo lugar (foto, datos, sumar, desactivar y sacar). */
+/** Ajustes → Boxes: todo lo de los boxes en un solo lugar (fotos, datos, sumar, desactivar y sacar). */
 export function BoxesPanel({ boxes }) {
   const toast = useToast();
   const refresh = useRefreshAll();
@@ -120,7 +120,7 @@ export function BoxesPanel({ boxes }) {
   });
   const add = useMutation({
     mutationFn: adminBoxesApi.create,
-    ...options((b) => `Agregaste ${b.name}. Ponele su foto y su precio.`),
+    ...options((b) => `Agregaste ${b.name}. Ponele sus fotos y su precio.`),
   });
   const remove = useMutation({
     mutationFn: (b) => adminBoxesApi.remove(b.id),
@@ -144,8 +144,8 @@ export function BoxesPanel({ boxes }) {
         </h2>
         <p className="muted small">
           Los cambios se guardan solos. El precio de un box lo pagan todas las profesionales, salvo las que
-          tengan un precio arreglado; si lo dejás vacío, cada una paga el de su categoría. La foto la ven en
-          el reglamento y al reservar.
+          tengan un precio arreglado; si lo dejás vacío, cada una paga el de su categoría. Las fotos las ven
+          en el reglamento y al reservar.
         </p>
       </div>
       <ul className="box-cards">
@@ -178,7 +178,7 @@ export function BoxesPanel({ boxes }) {
         onClose={() => setLeaving(null)}
         onOk={() => remove.mutate(leaving, { onSettled: () => setLeaving(null) })}
       >
-        Se borran su descripción, su precio y su foto. Si ya tuvo reservas no se puede sacar, pero sí
+        Se borran su descripción, su precio y sus fotos. Si ya tuvo reservas no se puede sacar, pero sí
         desactivar.
       </ConfirmDialog>
     </section>

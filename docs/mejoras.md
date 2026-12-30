@@ -20,6 +20,7 @@ Revisión completa de la demo pensando en su objetivo: **convencer a la Dra. Yan
 | **Agregar días** | En el mismo paso, "Agregar días" muestra la semana con el mismo box y horario: se tocan los días libres (por ejemplo miércoles y jueves) y se pagan todos juntos, sin reservar cada uno por separado. Con "4 semanas" u "8 semanas", cada día sumado también se repite esas semanas (miércoles a sábado durante 4 semanas son 16 turnos) y se ve en una grilla con una fila por semana; las fechas ocupadas se saltean. Hasta 56 turnos por reserva. Si una máquina elegida está ocupada alguno de esos días, avisa cuál y no se cobra. |
 | **Tope de la seña** | Si una reserva, sumada a lo que la profesional todavía debe de otras, pasa el monto que fija Yanina en Ajustes ($280.000 al empezar), se paga completa: así nadie deja solo la seña de una reserva grande, ni la parte en varias chicas para esquivarlo. La opción de seña aparece apagada y dice por qué. |
 | **Máquinas por hora** | En «Máquinas» se alquila un equipo solo por las horas que hace falta, dentro de un turno ya reservado: se ve qué horas están libres, se paga por Mercado Pago y se puede quitar sin cancelar el turno. Dos profesionales pueden usar la misma máquina la misma mañana a distinta hora. |
+| **Fotos del lugar** | Antes de pedir acceso ya se ve el lugar por dentro: la recepción, la sala de espera y los consultorios. Adentro, cada box tiene sus fotos, que se pasan con el dedo y se ven en grande. Yanina las suma, las ordena y las quita en Ajustes. |
 | **Lista de espera** | Al tocar un horario "Ocupado" se puede pedir "Avisame si se libera". Si alguien cancela, se rechaza un pago o Yanina libera el horario, le llega un mail y una notificación. |
 | **Agregar a Google Calendar** | Cada reserva próxima tiene un botón para sumarla al calendario del celular. |
 | **Etiqueta "Semanal" o "Varios días"** | Las reservas hechas juntas se identifican en "Mis reservas": "Semanal" si caen todas el mismo día de la semana y "Varios días" si se sumaron días distintos. |
@@ -42,7 +43,7 @@ Revisión completa de la demo pensando en su objetivo: **convencer a la Dra. Yan
 ## Sugerencias para conversar con Yanina
 
 1. **Reglamento definitivo**: reemplazar los términos de ejemplo (Ajustes → Términos y condiciones).
-2. **Qué tiene cada box** y **fotos**: se cargan en Ajustes → Boxes. Las fotos harían la página mucho más atractiva.
+2. **Qué tiene cada box**: se carga en Ajustes → Boxes, junto con sus fotos.
 3. **Horarios reales y sus horarios fijos**: para dejar bloqueados de entrada los momentos en que usa el consultorio.
 4. **Precio por franja**: ¿cobrar distinto la tarde o el sábado? Hoy hay un solo precio por hora.
 5. **Abono mensual o packs** con descuento para inquilinos estables (complementa las reservas semanales).

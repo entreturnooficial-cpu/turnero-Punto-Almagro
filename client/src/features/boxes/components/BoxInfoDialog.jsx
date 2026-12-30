@@ -1,5 +1,6 @@
 import { Modal } from '../../../shared/ui/Modal.jsx';
-import { api } from '../../../shared/api/client.js';
+import { PhotoGallery } from '../../../shared/ui/PhotoGallery.jsx';
+import { photosOf } from '../../../shared/utils/photos.js';
 import { minToStr, money } from '../../../shared/utils/format.js';
 import { priceForBox } from '../../settings/utils/pricing.js';
 
@@ -27,13 +28,7 @@ export function BoxInfoDialog({ box, style, settings, pricePerHour, agreedPrice,
     >
       {box && (
         <>
-          {box.hasPhoto && (
-            <img
-              className="info-photo"
-              src={api.url(`/catalog/boxes/${box.id}/photo`)}
-              alt={`Foto de ${box.name}`}
-            />
-          )}
+          <PhotoGallery photos={photosOf('boxes', box)} name={box.name} />
           {box.desc && <p className="lead">{box.desc}</p>}
           {settings && (
             <dl className="details">

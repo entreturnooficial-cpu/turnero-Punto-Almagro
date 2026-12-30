@@ -3,11 +3,11 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ErrorState, FormError, Spinner } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { useRefreshAll } from '../../../shared/hooks/useRefreshAll.js';
-import { shrinkPhoto } from '../../../shared/utils/shrinkPhoto.js';
+import { photosOf } from '../../../shared/utils/photos.js';
 import { catalogApi } from '../api/catalog.api.js';
-import { PhotoPicker } from './PhotoPicker.jsx';
+import { savedPhotos, uploadPhotos } from '../utils/uploadPhotos.js';
+import { PhotosEditor } from './PhotosEditor.jsx';
 
-const MAX_BYTES = 5 * 1024 * 1024; // lo que deja subir la API
 const toInt = (v) => (v === '' ? NaN : Number(v));
 
 /**
@@ -158,41 +158,44 @@ function CatalogPanel({
   );
 }
 
-/** Subir, ver o quitar la foto de un box o una máquina. */
-export function PhotoControl({ kind, item, label }) {
-  const qc = useQueryClient();
+/** Las fotos de un box o una máquina. kind: 'boxes' o 'machines'. */
+export function PhotoControl({ kind, item }) {
   const toast = useToast();
   const refresh = useRefreshAll();
-  const [version, setVersion] = useState(() => Date.now());
-  const [has, setHas] = useState(Boolean(item.hasPhoto));
-  const fail = (err) => toast(err.message, { kind: 'error' });
-  const done = (msg, nowHas) => {
-    setHas(nowHas);
-    setVersion(Date.now());
-    qc.invalidateQueries({ queryKey: kind === 'boxes' ? ['boxes'] : ['machines'] });
-    refresh();
-    toast(msg);
-  };
-  const upload = useMutation({
-    // Las del celular pesan más de lo que se deja subir: se achican.
-    mutationFn: async (file) =>
-      catalogApi.uploadPhoto(kind, item.id, file.size > MAX_BYTES ? await shrinkPhoto(file) : file),
-    onSuccess: () => done('Foto guardada.', true),
-    onError: fail,
+  const change = (mutationFn, message) => ({
+    mutationFn,
+    onSuccess: (_item, sent) => toast(message(sent)),
+    onError: (err) => toast(err.message, { kind: 'error' }),
+    onSettled: refresh, // también si falló: de varias fotos, las anteriores ya quedaron
   });
-  const remove = useMutation({
-    mutationFn: () => catalogApi.removePhoto(kind, item.id),
-    onSuccess: () => done('Se quitó la foto.', false),
-    onError: fail,
-  });
+  const add = useMutation(
+    change((files) => uploadPhotos(files, (file) => catalogApi.addPhoto(kind, item.id, file)), savedPhotos),
+  );
+  const first = useMutation(
+    change(
+      (id) => catalogApi.makeFirst(kind, item.id, id),
+      () => 'Ahora es la primera.',
+    ),
+  );
+  const remove = useMutation(
+    change(
+      (id) => catalogApi.removePhoto(kind, item.id, id),
+      () => 'Se quitó la foto.',
+    ),
+  );
 
   return (
-    <PhotoPicker
-      src={has ? catalogApi.photoUrl(kind, item.id, version) : ''}
-      alt={`Foto de ${label}`}
-      busy={upload.isPending || remove.isPending}
-      onPick={(file) => upload.mutate(file)}
-      onRemove={() => remove.mutate()}
+    <PhotosEditor
+      photos={photosOf(kind, item)}
+      busy={add.isPending || first.isPending || remove.isPending}
+      onAdd={(files) =>
+        add.mutateAsync(files).then(
+          (saved) => saved.photos.at(-1),
+          () => null,
+        )
+      }
+      onFirst={(id) => first.mutate(id)}
+      onRemove={(id) => remove.mutate(id)}
     />
   );
 }
@@ -225,7 +228,7 @@ export function MachinesPanel() {
       textKey="desc"
       textLabel="Descripción (opcional)"
       noun="máquina"
-      renderExtra={(m) => <PhotoControl kind="machines" item={m} label={m.name} />}
+      renderExtra={(m) => <PhotoControl kind="machines" item={m} />}
     />
   );
 }

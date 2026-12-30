@@ -1,7 +1,8 @@
-/* Ajustes → Cómo se ve tu página: el logo, el color y la foto de la entrada, uno al lado del otro. */
+/* Ajustes → Cómo se ve tu página: el logo, el color y las fotos de la entrada, uno al lado del otro. */
 .branding-items {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  align-items: start;
   gap: 16px;
 }
 .branding-item {
@@ -16,19 +17,23 @@
 .branding-item :is(h3, p) {
   margin: 0;
 }
-.branding-item :is(.photo-control, .branding-actions) {
+.branding-item :is(.logo-picker, .branding-actions, .photos-editor) {
   margin-top: auto;
   padding-top: 4px;
 }
-.branding-item .photo-control,
+.logo-picker,
 .branding-actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 10px;
 }
-.branding-item .empty-photo {
-  display: none;
+.logo-picker img {
+  height: 42px;
+  min-width: 42px;
+  max-width: 112px;
+  border-radius: 8px;
+  object-fit: contain;
 }
 .color-input {
   width: 56px;

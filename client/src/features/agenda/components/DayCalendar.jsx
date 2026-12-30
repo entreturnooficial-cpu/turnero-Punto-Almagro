@@ -12,7 +12,7 @@ import {
   weekday,
 } from '../../../shared/utils/format.js';
 import { boxStyle } from '../../boxes/index.js';
-import { useSwipe } from '../hooks/useSwipe.js';
+import { useSwipe } from '../../../shared/hooks/useSwipe.js';
 import { dayInfo, isHoliday } from '../utils/day-info.js';
 import { CalTop } from './CalTop.jsx';
 

@@ -52,7 +52,7 @@ export const machines = [
     pricePerHour: 3000,
     order: 0,
     active: true,
-    hasPhoto: false,
+    photos: [],
   },
 ];
 

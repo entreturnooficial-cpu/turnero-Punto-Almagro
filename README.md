@@ -84,7 +84,7 @@ Con las credenciales **de prueba** de Mercado Pago se usa el checkout real de sa
 - Al reservar pueden anotar el servicio que van a dar y sumar **máquinas** (se cobran por hora y no se pueden usar en dos boxes a la vez). Se reserva hasta N semanas adelante y el turno queda guardado el plazo para pagar que fije Yanina.
 - **Máquinas por hora:** desde «Máquinas» alquilan una para un turno que ya tienen confirmado, eligiendo a qué hora la usan, y pagan solo esas horas por Mercado Pago. Mientras pagan queda guardada; si el pago llega cuando ya no se puede sumar, se devuelve entero. La máquina sigue al turno si se cambia de día, y se puede quitar sin cancelarlo con la misma anticipación que da la devolución total.
 - **Mis reservas:** cancelar viendo la devolución, **cambiar de día** (en el mismo box, las veces y con la anticipación que fije Yanina; lo pagado sigue valiendo; a otro box lo pasa solo ella), responder si le sirve cuando Yanina lo pasa de box por un imprevisto (confirmar, elegir otro día sin gastar su cambio, en ese box o en el que había elegido, o cancelar con devolución completa), pagar por Mercado Pago el saldo o lo pendiente y agregar el turno a Google Calendar.
-- **Reglamento:** boxes y máquinas con fotos, horarios, su precio por hora, términos y política de cancelación.
+- **Reglamento:** boxes y máquinas con sus fotos (se pasan con el dedo y se ven en grande al tocarlas), horarios, su precio por hora, términos y política de cancelación.
 - **Campanita** con los avisos (los mismos que llegan por mail).
 
 **Administradora**
@@ -96,8 +96,8 @@ Con las credenciales **de prueba** de Mercado Pago se usa el checkout real de sa
 - **Domicilio fiscal desde ARCA:** cuando la administradora aprueba una cuenta, su domicilio fiscal se trae del padrón de ARCA con la CUIT (solo si no es consumidora final y si coinciden nombre y apellido con los que tiene ARCA). En "Completar datos" está el botón "Traer de ARCA". Para que ande, el titular del certificado autoriza en ARCA el servicio «Consulta a Padrón Alcance 13» (`ws_sr_padron_a13`) para su computador fiscal (Administrador de Relaciones de Clave Fiscal). Nadie más tiene que autorizar nada.
 - **Ajustes:** duración de turnos, horarios, días, precio general, seña (y hasta qué monto se puede pagar con seña), datos bancarios, política de cancelación (y si la seña no se devuelve nunca), reglas de reserva (semanas adelante, plazo para pagar, turnos con saldo, cambios de día), términos (con historial de versiones), aviso de datos personales, datos de facturación, categorías, máquinas y la cuenta de Mercado Pago. Además:
   - **Alquiler de máquinas por hora:** el mínimo de horas, y si una máquina se puede pasar de un box a otro en el medio de un turno (si no, queda tomada todo el turno de quien la alquila).
-  - **Boxes:** agregar, desactivar y sacar, cada uno con su foto, su precio y lo que tiene. No deja desactivar uno con reservas por delante, sacar uno que tuvo reservas ni quedarse sin ninguno activo.
-  - **Cómo se ve tu página:** logo (también va en los mails), color y foto de la pantalla de entrada. Lo que no se cambia queda como viene de fábrica.
+  - **Boxes:** agregar, desactivar y sacar, cada uno con sus fotos (hasta 8; la primera es la principal), su precio y lo que tiene. No deja desactivar uno con reservas por delante, sacar uno que tuvo reservas ni quedarse sin ninguno activo.
+  - **Cómo se ve tu página:** logo (también va en los mails), color y fotos del lugar para la pantalla de entrada (hasta 8, con lo que se ve en cada una: pasan solas y abajo se elige). Lo que no se cambia queda como viene de fábrica.
   - **Tu link:** la dirección para pasarles a los profesionales y su código QR para bajar o imprimir.
 - **Verla como profesional** (en Ajustes y en «Tu cuenta»): abre la página en otra pestaña como la ve un profesional, con la categoría que elija. Desde ahí no se reserva ni se cambia nada.
 

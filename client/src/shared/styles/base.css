@@ -1585,25 +1585,6 @@ textarea[aria-invalid='true'] {
   align-items: center;
   gap: 12px;
 }
-.photo-control {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.photo-thumb {
-  width: 56px;
-  height: 42px;
-  border-radius: 8px;
-  object-fit: cover;
-  background: var(--surface-2, var(--line));
-  display: inline-block;
-}
-.photo-thumb.whole {
-  width: auto;
-  min-width: 42px;
-  max-width: 112px;
-  object-fit: contain;
-}
 .btn.disabled {
   opacity: 0.6;
   pointer-events: none;
@@ -1619,16 +1600,6 @@ textarea[aria-invalid='true'] {
     grid-column: 1 / -1;
     justify-content: flex-end;
   }
-}
-
-.info-photo {
-  display: block;
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  object-fit: cover;
-  border-radius: calc(var(--radius) - 6px);
-  margin-bottom: 10px;
-  background: var(--line);
 }
 
 /* ============ Barra con muchas secciones (la administradora tiene 6) ============ */

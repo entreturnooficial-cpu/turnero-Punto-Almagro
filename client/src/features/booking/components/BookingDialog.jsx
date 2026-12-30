@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-quer
 import { Modal } from '../../../shared/ui/Modal.jsx';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { FormError } from '../../../shared/ui/feedback.jsx';
+import { photosOf } from '../../../shared/utils/photos.js';
 import {
   addDays,
   fmtDateShort,
@@ -355,7 +356,7 @@ export function BookingDialog({ slot, settings, onClose }) {
                         )
                       }
                     />
-                    {m.hasPhoto && <img src={bookingApi.photoUrl('machines', m.id)} alt="" />}
+                    {m.photos?.length > 0 && <img src={photosOf('machines', m)[0].src} alt="" />}
                     <span>
                       <strong>{m.name}</strong>
                       <small>

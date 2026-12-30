@@ -4,6 +4,8 @@ import { Link } from 'react-router';
 import { EmptyState, ErrorState, PageLoader } from '../../../shared/ui/feedback.jsx';
 import { money } from '../../../shared/utils/format.js';
 import { catalogApi } from '../../settings/index.js';
+import { PhotoGallery } from '../../../shared/ui/PhotoGallery.jsx';
+import { photosOf } from '../../../shared/utils/photos.js';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
 import { RentMachineDialog } from '../components/RentMachineDialog.jsx';
 
@@ -38,13 +40,7 @@ export function MachinesPage() {
             <div className="info-grid">
               {active.map((m) => (
                 <article key={m.id} className="info-box">
-                  {m.hasPhoto && (
-                    <img
-                      className="info-photo"
-                      src={catalogApi.photoUrl('machines', m.id)}
-                      alt={`Foto de ${m.name}`}
-                    />
-                  )}
+                  <PhotoGallery photos={photosOf('machines', m)} name={m.name} />
                   <h2>{m.name}</h2>
                   <p className="small">{money(m.pricePerHour)} la hora</p>
                   {m.desc && <p className="muted small">{m.desc}</p>}

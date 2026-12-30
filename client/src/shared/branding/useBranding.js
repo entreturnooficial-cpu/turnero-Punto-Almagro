@@ -3,7 +3,7 @@ import { api } from '../api/client.js';
 
 export const BRANDING_KEY = ['branding'];
 /** Como viene de fábrica: el logo y el verde de Punto Almagro. */
-const DEFAULT = { url: '', color: '', logo: null, cover: '' };
+const DEFAULT = { url: '', color: '', logo: null, covers: [] };
 
 /** La última que se vio en este navegador, para no mostrar un instante el verde de fábrica al abrir la página. */
 const STORE = 'onzari-marca';
@@ -24,7 +24,7 @@ async function fetchBranding() {
   return branding;
 }
 
-/** Cómo se ve la página: el color, el logo y la foto de la entrada que eligió la administradora. */
+/** Cómo se ve la página: el color, el logo y las fotos de la entrada que eligió la administradora. */
 export function useBranding() {
   const { data } = useQuery({
     queryKey: BRANDING_KEY,
@@ -36,8 +36,14 @@ export function useBranding() {
   return data ?? DEFAULT;
 }
 
-/** La foto de la entrada, o '' si no subió ninguna. */
-export const coverUrl = ({ cover }) => (cover ? api.url(`/public/cover?v=${cover}`) : '');
+/** Las fotos de la entrada, con lo que se ve en cada una (title, puede estar vacío). */
+export const coverPhotos = ({ covers = [] }) =>
+  covers.map(({ id, title }) => ({
+    id,
+    title,
+    src: api.url(`/public/covers/${id}`),
+    alt: title || 'Punto Almagro',
+  }));
 
 /** El logo que subió, o '' si no subió ninguno. */
 export const logoUrl = ({ logo }) => (logo ? api.url(`/public/logo?v=${logo.version}`) : '');

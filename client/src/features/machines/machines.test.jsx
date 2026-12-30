@@ -15,7 +15,7 @@ const twoMachines = [
     pricePerHour: 5000,
     order: 1,
     active: true,
-    hasPhoto: false,
+    photos: [],
   },
   { id: 'm3', name: 'Equipo dado de baja', desc: '', pricePerHour: 1000, order: 2, active: false },
 ];

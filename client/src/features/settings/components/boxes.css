@@ -1,4 +1,4 @@
-/* Ajustes → Boxes: una tarjeta por box, con su foto arriba, y al final la de agregar. */
+/* Ajustes → Boxes: una tarjeta por box, con sus fotos arriba, y al final la de agregar. */
 .box-cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
@@ -21,21 +21,6 @@
 }
 .box-card p {
   margin: 0;
-}
-.box-card .photo-control {
-  flex-wrap: wrap;
-}
-.box-card .photo-thumb {
-  flex: 1 0 100%;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 16 / 10;
-  border-radius: 10px;
-}
-.box-card .empty-photo {
-  box-sizing: border-box;
-  border: 1.5px dashed var(--line-strong);
-  background: var(--surface);
 }
 .box-card-foot {
   display: flex;

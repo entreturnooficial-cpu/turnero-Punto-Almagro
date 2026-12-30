@@ -1,26 +1,19 @@
 import { useId } from 'react';
 
-/**
- * Subir, cambiar o quitar una foto, con su miniatura. src vacío: todavía no hay.
- * noun: cómo se la nombra en el botón. whole: la miniatura la muestra entera (un logo), sin recortarla.
- */
-export function PhotoPicker({ src, alt, busy, noun = 'foto', whole = false, onPick, onRemove }) {
+/** Subir, cambiar o quitar el logo, con su miniatura entera. src vacío: todavía no hay. */
+export function LogoPicker({ src, busy, onPick, onRemove }) {
   const id = useId();
   return (
-    <div className="photo-control">
-      {src ? (
-        <img src={src} alt={alt} className={`photo-thumb${whole ? ' whole' : ''}`} />
-      ) : (
-        <span className="photo-thumb empty-photo" aria-hidden="true" />
-      )}
+    <div className="logo-picker">
+      {src && <img src={src} alt="Logo" />}
       <label htmlFor={id} className={`btn btn-ghost btn-sm${busy ? ' disabled' : ''}`}>
         {busy && <span className="spinner" aria-hidden="true" />}
-        {src ? `Cambiar ${noun}` : `Subir ${noun}`}
+        {src ? 'Cambiar logo' : 'Subir logo'}
       </label>
       <input
         id={id}
         type="file"
-        accept="image/jpeg,image/png,image/webp"
+        accept="image/jpeg,image/png"
         className="sr-only"
         disabled={busy}
         onChange={(e) => {

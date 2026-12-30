@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '../../../shared/ui/useToast.js';
-import { BRANDING_KEY, coverUrl, logoUrl, useBranding } from '../../../shared/branding/useBranding.js';
-import { shrinkLogo, shrinkPhoto } from '../../../shared/utils/shrinkPhoto.js';
+import { BRANDING_KEY, coverPhotos, logoUrl, useBranding } from '../../../shared/branding/useBranding.js';
+import { shrinkLogo } from '../../../shared/utils/shrinkPhoto.js';
 import { adminSettingsApi } from '../api/settings.api.js';
-import { PhotoPicker } from './PhotoPicker.jsx';
+import { savedPhotos, uploadPhotos } from '../utils/uploadPhotos.js';
+import { LogoPicker } from './LogoPicker.jsx';
+import { PhotosEditor } from './PhotosEditor.jsx';
 import './branding.css';
 
 const FACTORY_COLOR = '#1b6a5f';
@@ -14,12 +16,16 @@ function useBrandingChange(mutationFn, message) {
   const toast = useToast();
   const qc = useQueryClient();
   return useMutation({
+    scope: { id: 'branding' }, // de a uno: dos cambios seguidos no se pisan
     mutationFn,
     onSuccess: (updated, sent) => {
       qc.setQueryData(BRANDING_KEY, updated);
       toast(typeof message === 'function' ? message(sent) : message);
     },
-    onError: (err) => toast(err.message, { kind: 'error' }),
+    onError: (err) => {
+      qc.invalidateQueries({ queryKey: BRANDING_KEY }); // de varias fotos, las anteriores ya quedaron
+      toast(err.message, { kind: 'error' });
+    },
   });
 }
 
@@ -65,22 +71,18 @@ function ColorField({ color }) {
   );
 }
 
-/** Una imagen de la página: se sube, se cambia o se quita, y se guarda en el momento. */
-function ImageField({ kind, title, help, src, noun, shrink, saved, removed }) {
+function LogoField({ src }) {
   const upload = useBrandingChange(
-    async (file) => adminSettingsApi.uploadImage(kind, await shrink(file)),
-    saved,
+    async (file) => adminSettingsApi.uploadImage('logo', await shrinkLogo(file)),
+    'Logo guardado.',
   );
-  const remove = useBrandingChange(() => adminSettingsApi.removeImage(kind), removed);
+  const remove = useBrandingChange(adminSettingsApi.removeLogo, 'Volvió el logo de siempre.');
   return (
     <div className="branding-item">
-      <h3 className="sub">{title}</h3>
-      <p className="muted small">{help}</p>
-      <PhotoPicker
+      <h3 className="sub">Logo</h3>
+      <p className="muted small">Va arriba de la página y en los mails. JPG o PNG.</p>
+      <LogoPicker
         src={src}
-        alt={title}
-        noun={noun}
-        whole={kind === 'logo'}
         busy={upload.isPending || remove.isPending}
         onPick={(file) => upload.mutate(file)}
         onRemove={() => remove.mutate()}
@@ -89,7 +91,62 @@ function ImageField({ kind, title, help, src, noun, shrink, saved, removed }) {
   );
 }
 
-/** Ajustes → Cómo se ve tu página: el color, el logo y la foto de la entrada. */
+/** Lo que se ve en una foto de la entrada. Se guarda al salir del campo. */
+function PhotoTitle({ title, onSave }) {
+  const [text, setText] = useState(title);
+  return (
+    <label className="field">
+      <span>Qué se ve</span>
+      <input
+        type="text"
+        maxLength={40}
+        placeholder="Por ejemplo, Recepción"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => text.trim() !== title && onSave(text.trim())}
+        onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+      />
+    </label>
+  );
+}
+
+/** Las fotos del lugar que se ven al ingresar y al pedir acceso. */
+function CoversField({ photos }) {
+  const add = useBrandingChange(
+    (files) => uploadPhotos(files, (file) => adminSettingsApi.uploadImage('covers', file)),
+    savedPhotos,
+  );
+  const rename = useBrandingChange(adminSettingsApi.renameCover, 'Guardado.');
+  const first = useBrandingChange(adminSettingsApi.makeCoverFirst, 'Ahora es la primera.');
+  const remove = useBrandingChange(adminSettingsApi.removeCover, 'Se quitó la foto.');
+  return (
+    <div className="branding-item">
+      <h3 className="sub">Fotos de la entrada</h3>
+      <p className="muted small">
+        El lugar por dentro: la recepción, los consultorios. Se ven al ingresar y al pedir acceso, una después
+        de otra.
+      </p>
+      <PhotosEditor
+        photos={photos}
+        busy={add.isPending || first.isPending || remove.isPending}
+        onAdd={(files) =>
+          add.mutateAsync(files).then(
+            (branding) => branding.covers.at(-1).id,
+            () => null,
+          )
+        }
+        onFirst={(id) => first.mutate(id)}
+        onRemove={(id) => remove.mutate(id)}
+      >
+        {({ id, title }) => (
+          <PhotoTitle key={id} title={title} onSave={(text) => rename.mutate({ id, title: text })} />
+        )}
+      </PhotosEditor>
+    </div>
+  );
+}
+
+/** Ajustes → Cómo se ve tu página: el logo, el color y las fotos de la entrada. */
 export function BrandingPanel() {
   const branding = useBranding();
   return (
@@ -101,27 +158,9 @@ export function BrandingPanel() {
         <p className="muted small">Lo que no cambies queda como está ahora.</p>
       </div>
       <div className="branding-items">
-        <ImageField
-          kind="logo"
-          title="Logo"
-          help="Va arriba de la página y en los mails. JPG o PNG."
-          noun="logo"
-          src={logoUrl(branding)}
-          shrink={shrinkLogo}
-          saved="Logo guardado."
-          removed="Volvió el logo de siempre."
-        />
+        <LogoField src={logoUrl(branding)} />
         <ColorField key={branding.color} color={branding.color} />
-        <ImageField
-          kind="cover"
-          title="Foto de la entrada"
-          help="Ocupa todo el lado izquierdo de la pantalla para ingresar, sola y sin texto."
-          noun="foto"
-          src={coverUrl(branding)}
-          shrink={shrinkPhoto}
-          saved="Foto guardada."
-          removed="Se quitó la foto."
-        />
+        <CoversField photos={coverPhotos(branding)} />
       </div>
     </section>
   );
