@@ -26,7 +26,7 @@ Revisión completa de la demo pensando en su objetivo: **convencer a la Dra. Yan
 ### Para Yanina
 | Mejora | Por qué |
 |---|---|
-| **Vista semanal** | Además de la vista por día, un tablero con los 3 boxes y los 7 días de un vistazo. Tocando un día se abre en detalle. |
+| **Día, semana o mes** | La profesional, en Reservar, y la administradora, en su Agenda, eligen cómo mirarla. La semana es un tablero con todos los boxes y los 7 días, y se reserva tocando un horario. En el mes, cada día dice cuántos turnos libres quedan y qué hay anotado (la profesional ve solo lo suyo). Tocando un día se abre en detalle. |
 | **Reservar para un inquilino** | Desde un horario libre: elige al profesional, si cobró todo, la seña o nada, y si fue en efectivo o por transferencia. Al inquilino le llega el mail. |
 | **Devoluciones** | Botón "Ya la devolví": la devolución sale de la lista y se le avisa al inquilino. |
 | **Ficha de cada inquilino** | Tocando el nombre se ve el total abonado, las horas usadas, las cancelaciones y sus próximos turnos. |

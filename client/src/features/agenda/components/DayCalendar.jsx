@@ -1,4 +1,3 @@
-import { useRef } from 'react';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { Spinner } from '../../../shared/ui/feedback.jsx';
 import {
@@ -6,31 +5,16 @@ import {
   addDays,
   fmtDate,
   fmtWeek,
-  isPast,
   localNow,
   minToStr,
   startOfWeek,
   today,
   weekday,
 } from '../../../shared/utils/format.js';
-
-const isHoliday = (day) => Boolean(day?.closedReason?.startsWith('Feriado'));
-const boxVar = (i) => ({ '--box': `var(--box${(i % 3) + 1})` });
-
-/** Cuántos turnos libres tiene un día (para la tira de días). */
-function dayStats(dayData) {
-  let free = 0;
-  let total = 0;
-  let ahead = 0; // bloques que todavía no terminaron
-  for (const items of Object.values(dayData?.boxes ?? {})) {
-    for (const it of items) {
-      if (it.kind === 'libre' && !it.past) free++;
-      if (it.kind !== 'hueco') total++;
-      if (!isPast(dayData.date, it.end)) ahead++;
-    }
-  }
-  return { free, total, ahead };
-}
+import { boxStyle } from '../../boxes/index.js';
+import { useSwipe } from '../hooks/useSwipe.js';
+import { dayInfo, isHoliday } from '../utils/day-info.js';
+import { CalTop } from './CalTop.jsx';
 
 function DayStrip({ weekStart, day, days, onPick }) {
   const t = today();
@@ -39,29 +23,8 @@ function DayStrip({ weekStart, day, days, onPick }) {
       {Array.from({ length: 7 }, (_, i) => {
         const date = addDays(weekStart, i);
         const data = days?.find((d) => d.date === date);
-        const { free, total, ahead } = dayStats(data);
-        const past = date < t;
-        const closed = data && total === 0;
-        const pct = total && !past ? Math.round((free / total) * 100) : 0;
-        const info = !data
-          ? ''
-          : closed
-            ? isHoliday(data)
-              ? 'Feriado'
-              : 'Cerrado'
-            : past || (date === t && ahead === 0)
-              ? date === t
-                ? 'Terminado'
-                : 'Pasado'
-              : free === 0
-                ? 'Completo'
-                : `${free} ${free === 1 ? 'libre' : 'libres'}`;
-        const cls = [
-          'day-btn',
-          date === day && 'active',
-          date === t && 'is-today',
-          (closed || past || (data && free === 0)) && 'dim',
-        ]
+        const { pct, text: info, dim } = dayInfo(data);
+        const cls = ['day-btn', date === day && 'active', date === t && 'is-today', dim && 'dim']
           .filter(Boolean)
           .join(' ');
         return (
@@ -89,25 +52,15 @@ function DayStrip({ weekStart, day, days, onPick }) {
 /**
  * Agenda de un día con una columna por box y los bloques en proporción a su duración.
  * renderItem(item, box, date, pos) dibuja cada bloque; pos.style lo ubica en la grilla.
- * La usa la inquilina y, en la etapa siguiente, la administradora.
+ * La usan la inquilina y la administradora.
  */
 export function DayCalendar({ agenda, settings, nav, renderItem, onBoxInfo, isFetching = false }) {
   const { day, weekStart, dir, goTo, shiftDay, shiftWeek } = nav;
-  const touch = useRef(null);
   const boxes = agenda?.boxes ?? [];
   const dayData = agenda?.days.find((d) => d.date === day);
   const t = today();
 
-  const onTouchStart = (e) => {
-    touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
-  };
-  const onTouchEnd = (e) => {
-    if (!touch.current) return;
-    const dx = e.changedTouches[0].clientX - touch.current.x;
-    const dy = e.changedTouches[0].clientY - touch.current.y;
-    touch.current = null;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) shiftDay(dx < 0 ? 1 : -1);
-  };
+  const swipe = useSwipe(shiftDay);
 
   let grid;
   if (!dayData || !settings) {
@@ -157,12 +110,12 @@ export function DayCalendar({ agenda, settings, nav, renderItem, onBoxInfo, isFe
         <div className={`tl${anim}`} key={day} style={{ '--cols': boxes.length }}>
           <div className="tl-head">
             <span />
-            {boxes.map((b, i) => (
+            {boxes.map((b) => (
               <button
                 key={b.id}
                 type="button"
                 className="tl-boxhead"
-                style={boxVar(i)}
+                style={boxStyle(boxes, b.id)}
                 onClick={() => onBoxInfo?.(b)}
                 aria-label={`Qué tiene ${b.name}`}
               >
@@ -181,7 +134,13 @@ export function DayCalendar({ agenda, settings, nav, renderItem, onBoxInfo, isFe
               ))}
             </div>
             {boxes.map((b, bi) => (
-              <div key={b.id} className="tl-col" style={boxVar(bi)} role="list" aria-label={b.name}>
+              <div
+                key={b.id}
+                className="tl-col"
+                style={boxStyle(boxes, b.id)}
+                role="list"
+                aria-label={b.name}
+              >
                 {lists[bi].map((it, n) => {
                   const pos = {
                     style: {
@@ -212,31 +171,8 @@ export function DayCalendar({ agenda, settings, nav, renderItem, onBoxInfo, isFe
 
   const away = weekStart !== startOfWeek(t) || day !== t;
   return (
-    <div className="cal" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} aria-busy={isFetching}>
-      <div className="cal-top">
-        <button
-          type="button"
-          className="icon-btn round"
-          onClick={() => shiftWeek(-1)}
-          aria-label="Semana anterior"
-        >
-          <Icon name="left" />
-        </button>
-        <strong className="week-label">{fmtWeek(weekStart)}</strong>
-        <button
-          type="button"
-          className="icon-btn round"
-          onClick={() => shiftWeek(1)}
-          aria-label="Semana siguiente"
-        >
-          <Icon name="right" />
-        </button>
-        {away && (
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => shiftWeek(0)}>
-            Hoy
-          </button>
-        )}
-      </div>
+    <div className="cal" aria-busy={isFetching} {...swipe}>
+      <CalTop label={fmtWeek(weekStart)} unit="Semana" away={away} onShift={shiftWeek} />
       <DayStrip weekStart={weekStart} day={day} days={agenda?.days} onPick={goTo} />
       <div className="day-bar">
         <button

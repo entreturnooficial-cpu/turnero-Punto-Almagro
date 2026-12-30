@@ -2,6 +2,9 @@ import { describe, it, expect } from 'vitest';
 import {
   localNow,
   addDays,
+  addMonths,
+  daysBetween,
+  monthRange,
   startOfWeek,
   range,
   shortRange,
@@ -10,6 +13,7 @@ import {
   money,
   fmtDate,
   fmtDateShort,
+  fmtMonth,
   fmtWeek,
   isPast,
   strToMin,
@@ -25,6 +29,18 @@ describe('format (fechas y plata, como la demo)', () => {
     expect(startOfWeek('2026-11-29')).toBe('2026-11-23');
   });
 
+  it('un mes se ve en semanas enteras y nunca pasa de los 42 días que entrega la API', () => {
+    expect(addMonths('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addMonths('2027-01-15', -1)).toBe('2026-12-01');
+    expect(monthRange('2026-11-25')).toEqual({ from: '2026-10-26', to: '2026-12-06' });
+    for (let n = 0; n < 48; n++) {
+      const { from, to } = monthRange(addMonths('2026-01-31', n));
+      const days = daysBetween(from, to) + 1;
+      expect(days % 7).toBe(0);
+      expect(days).toBeLessThanOrEqual(42);
+    }
+  });
+
   it('formatea horas, rangos y duraciones', () => {
     expect(range(480, 720)).toBe('08:00 a 12:00');
     expect(shortRange(480, 870)).toBe('8 a 14:30 h');
@@ -38,6 +54,7 @@ describe('format (fechas y plata, como la demo)', () => {
     expect(fmtDateShort('2026-11-25')).toBe('Mié 25/11');
     expect(fmtWeek('2026-11-23')).toBe('23 al 29 de noviembre');
     expect(fmtWeek('2026-11-30')).toBe('30 de noviembre al 6 de diciembre');
+    expect(fmtMonth('2027-01-14')).toBe('Enero de 2027');
     expect(relDays('2026-11-26', '2026-11-25')).toBe('Mañana');
   });
 

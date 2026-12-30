@@ -120,6 +120,23 @@ export function fmtStamp(instant) {
   return `${get('day')}/${get('month')} ${get('hour')}:${get('minute')}`;
 }
 export const monthName = (i) => MONTHS[i];
+
+/** El día 1 del mes que está n meses después (o antes, si es negativo) del de esa fecha. */
+export function addMonths(iso, n) {
+  const d = toUtc(`${iso.slice(0, 7)}-01`);
+  d.setUTCMonth(d.getUTCMonth() + n);
+  return fromUtc(d);
+}
+/** Los días que se ven al mirar un mes: semanas enteras, del lunes de la primera al domingo de la última. */
+export function monthRange(iso) {
+  const last = addDays(addMonths(iso, 1), -1);
+  return { from: startOfWeek(addMonths(iso, 0)), to: addDays(startOfWeek(last), 6) };
+}
+/** "Enero de 2027" */
+export function fmtMonth(iso) {
+  const name = MONTHS[Number(iso.slice(5, 7)) - 1];
+  return `${name[0].toUpperCase()}${name.slice(1)} de ${iso.slice(0, 4)}`;
+}
 /** Hora de un instante en Argentina: "14:05". */
 export function fmtTime(instant) {
   return new Intl.DateTimeFormat('es-AR', {
