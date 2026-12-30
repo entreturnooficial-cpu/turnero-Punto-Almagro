@@ -8,10 +8,10 @@ import {
   listBookingsQuery,
   rescheduleBody,
   confirmBoxChangeBody,
-  rentMachineBody,
   machineParams,
-  machineStartQuery,
-  machineStartBody,
+  rentMachineBody,
+  rentalStartBody,
+  rentalStartQuery,
 } from '../validations/bookings.validation.js';
 import { balanceBody } from '../validations/payments.validation.js';
 
@@ -66,46 +66,6 @@ export function bookingsController({ bookingsService, cancellationsService, paym
     });
   });
 
-  /* ---------- Máquinas alquiladas por horas ---------- */
-
-  /** Qué horas de ese turno se puede alquilar la máquina. */
-  router.get('/:id/machines/:machineId/hours', validate({ params: machineParams }), async (req, res) => {
-    res.json(await bookingsService.machineHours(req.user, req.valid.params.id, req.valid.params.machineId));
-  });
-
-  /** Alquilarla: la retiene mientras se paga y devuelve el link de Mercado Pago. */
-  router.post(
-    '/:id/machines',
-    requireRole('tenant'),
-    requireApproved,
-    validate({ params: idParams, body: rentMachineBody }),
-    async (req, res) => {
-      res.status(201).json({
-        checkout: await paymentsService.checkoutForMachine(req.user, req.valid.params.id, req.valid.body),
-      });
-    },
-  );
-
-  /** Cuánto se devuelve si se quita del turno (la profesional, con la anticipación de siempre). */
-  router.get(
-    '/:id/machines/:machineId/refund-preview',
-    validate({ params: machineParams, query: machineStartQuery }),
-    async (req, res) => {
-      const { id, machineId } = req.valid.params;
-      res.json(await cancellationsService.previewMachine(req.user, id, { machineId, ...req.valid.query }));
-    },
-  );
-
-  /** Quitarla del turno, que sigue en pie. */
-  router.post(
-    '/:id/machines/:machineId/remove',
-    validate({ params: machineParams, body: machineStartBody }),
-    async (req, res) => {
-      const { id, machineId } = req.valid.params;
-      res.json(await cancellationsService.removeMachine(req.user, id, { machineId, ...req.valid.body }));
-    },
-  );
-
   /** La profesional acepta el box al que la pasaron por un imprevisto. */
   router.post(
     '/:id/box-change/confirm',
@@ -115,6 +75,52 @@ export function bookingsController({ bookingsService, cancellationsService, paym
       res.json({
         reservation: await bookingsService.confirmBoxChange(req.user, req.valid.params.id, req.valid.body),
       });
+    },
+  );
+
+  /* ---------- Máquinas alquiladas por horas ---------- */
+
+  /** A qué horas de ese turno se puede alquilar la máquina. */
+  router.get('/:id/machines/:machineId/hours', validate({ params: machineParams }), async (req, res) => {
+    const { id, machineId } = req.valid.params;
+    res.json(await bookingsService.machineHours(req.user, id, machineId));
+  });
+
+  /** Alquilarla: queda guardada mientras se paga y devuelve el link de Mercado Pago. */
+  router.post(
+    '/:id/machines',
+    requireRole('tenant'),
+    requireApproved,
+    validate({ params: idParams, body: rentMachineBody }),
+    async (req, res) => {
+      const checkout = await paymentsService.checkoutForMachine(
+        req.user,
+        req.valid.params.id,
+        req.valid.body,
+      );
+      res.status(201).json({ checkout });
+    },
+  );
+
+  /** Cuánto se devuelve si se la quita del turno, y si todavía se puede. */
+  router.get(
+    '/:id/machines/:machineId/refund-preview',
+    validate({ params: machineParams, query: rentalStartQuery }),
+    async (req, res) => {
+      const { id, machineId } = req.valid.params;
+      const { start } = req.valid.query;
+      res.json(await cancellationsService.previewMachine(req.user, id, { machineId, start }));
+    },
+  );
+
+  /** Quitarla: el turno sigue en pie. */
+  router.post(
+    '/:id/machines/:machineId/remove',
+    validate({ params: machineParams, body: rentalStartBody }),
+    async (req, res) => {
+      const { id, machineId } = req.valid.params;
+      const { start } = req.valid.body;
+      res.json(await cancellationsService.removeMachine(req.user, id, { machineId, start }));
     },
   );
 

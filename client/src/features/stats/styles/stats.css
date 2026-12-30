@@ -66,6 +66,7 @@ button.kpi:hover {
   gap: 7px;
   font-weight: 600;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .bar {
   height: 12px;

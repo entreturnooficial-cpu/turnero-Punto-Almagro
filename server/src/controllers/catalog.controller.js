@@ -61,7 +61,7 @@ export function catalogController({ catalogService, machinesService }) {
   router.get('/machines', async (req, res) => {
     res.json({ machines: await catalogService.listMachines({ includeInactive: isAdmin(req) }) });
   });
-  /** Para la reserva: las máquinas activas y si están libres durante todo ese horario. */
+  /** Para la reserva: las máquinas activas y si están libres en ese horario. */
   router.get('/machines/availability', validate({ query: slotQuery }), async (req, res) => {
     res.json({ machines: await machinesService.availability(req.valid.query) });
   });

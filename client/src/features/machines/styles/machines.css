@@ -1,0 +1,110 @@
+/* Máquinas: el botón de cada una y la ventana para alquilarla por horas (las tarjetas son las de rules.css). */
+.machines-how {
+  margin-bottom: 12px;
+}
+.info-box > .btn {
+  margin-top: 12px;
+}
+.rent {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+/* En un celular angosto el botón de pagar parte el texto: si no, agranda la ventana más allá de la pantalla. */
+.rent .btn {
+  white-space: normal;
+}
+.hour-pick {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.hour-pick legend {
+  font-weight: 700;
+  padding: 0;
+  margin-bottom: 4px;
+}
+.hour-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.hour {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 56px;
+  padding: 10px 6px;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+.hour strong {
+  font-size: 0.95rem;
+}
+.hour small {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+.hour.is-free:hover {
+  border-color: var(--accent);
+}
+.hour:disabled {
+  border-style: dashed;
+  background: var(--surface-2);
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.hour.is-mine {
+  border-style: solid;
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.hour.on {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.hour.is-mine small,
+.hour.on small {
+  color: inherit;
+}
+.rent-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.rent-total.on {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+.rent-total strong {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-variant-numeric: tabular-nums;
+}
+
+@container app (max-width: 720px) {
+  .info-box > .btn {
+    width: 100%;
+    min-height: 44px;
+  }
+  .hour-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

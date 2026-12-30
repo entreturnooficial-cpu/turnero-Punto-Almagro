@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRefreshAll } from '../../../shared/hooks/useRefreshAll.js';
 import { reservationsApi } from '../api/reservations.api.js';
 
 export const MY_RESERVATIONS_KEY = ['reservations', 'mine'];
@@ -18,31 +19,28 @@ export function useRefundPreview(id) {
   });
 }
 
+/** Cuánto vuelve si se quita una máquina alquilada: rental = { id, machineId, start }. */
+export function useMachineRefund(rental) {
+  return useQuery({
+    queryKey: ['machine-refund', rental.id, rental.machineId, rental.start],
+    queryFn: () => reservationsApi.machineRefund(rental),
+    staleTime: 0,
+    gcTime: 0,
+  });
+}
+
+/** La usan la profesional y la administradora: cambia la agenda, los pagos y la reserva. */
+export function useRemoveMachine() {
+  const refresh = useRefreshAll();
+  return useMutation({ mutationFn: reservationsApi.removeMachine, onSuccess: refresh });
+}
+
 /** Si no se pudo (por ejemplo, se lo volvieron a cambiar), también se trae de nuevo para que vea lo último. */
 export function useConfirmBoxChange() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: reservationsApi.confirmBoxChange,
     onSettled: () => qc.invalidateQueries({ queryKey: MY_RESERVATIONS_KEY }),
-  });
-}
-
-/** "Si la quitás te devolvemos $X" de una máquina alquilada por horas (which = { id, machineId, start }). */
-export function useMachineRefund(which) {
-  return useQuery({
-    queryKey: ['reservations', which?.id, 'machine-refund', which?.machineId, which?.start],
-    queryFn: () => reservationsApi.machineRefund(which),
-    enabled: Boolean(which),
-    staleTime: 0,
-    gcTime: 0,
-  });
-}
-
-export function useRemoveMachine() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: reservationsApi.removeMachine,
-    onSuccess: () => qc.invalidateQueries({ queryKey: MY_RESERVATIONS_KEY }),
   });
 }
 

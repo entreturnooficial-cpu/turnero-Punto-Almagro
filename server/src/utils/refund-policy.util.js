@@ -10,7 +10,11 @@
  * Si cancela la administración, se devuelve todo lo abonado (es la forma de hacer una excepción).
  * También si la administración le cambió el box por un imprevisto y ella prefiere cancelar.
  * Si la profesional cambió el turno de día, los días se cuentan desde la fecha más temprana que tuvo.
+ *
+ * Quitar una máquina alquilada por horas sin cancelar el turno (machineRefundFor): con cancelDays o más se
+ * devuelve entera; con menos ya no se puede, salvo que la quite la administración.
  */
+import { rentedTotal } from './machine.util.js';
 import { awaitsAnswer } from './reservation.util.js';
 import { daysUntil } from './time.util.js';
 
@@ -19,36 +23,26 @@ export function amountPaid(r) {
   return r.paid ?? 0;
 }
 
-const depositOf = (settings, r) => r.deposit ?? Math.round(((r.total ?? 0) * settings.depositPct) / 100);
+const depositOf = (settings, r) =>
+  r.deposit ?? Math.round((((r.total ?? 0) - rentedTotal(r)) * settings.depositPct) / 100);
 
-/**
- * ¿Avisa con la anticipación que pide el consultorio (cancelDays)? since: aclaración de desde qué fecha se
- * cuenta, si el turno se había cambiado de día.
- */
+/** ¿Avisa con la anticipación de la política? since aclara desde qué fecha se cuenta, si cambió el turno de día. */
 function noticeOf(settings, r, now) {
   const from = r.policyFrom?.date ? r.policyFrom : r;
-  const moved =
-    Boolean(r.policyFrom?.date) && (r.policyFrom.date !== r.date || r.policyFrom.start !== r.start);
+  const moved = from.date !== r.date || from.start !== r.start;
   return {
     early: daysUntil(from.date, from.start, now) >= settings.cancelDays,
     since: moved ? ' (se cuenta desde la fecha que tenía el turno antes de cambiarlo)' : '',
   };
 }
 
-/**
- * Quitar una máquina alquilada por horas, sin cancelar el turno: con la anticipación de siempre se devuelve
- * todo lo que se pagó por ella; después ya no se puede quitar. La administración la quita cuando quiera.
- */
-export function machineRefundFor(settings, r, m, now, { byAdmin = false } = {}) {
+/** Lo que se devuelve al quitar de un turno una máquina alquilada por horas, y si todavía se puede (allowed). */
+export function machineRefundFor(settings, r, machine, now, { byAdmin = false } = {}) {
+  const all = { allowed: true, amount: machine.amount };
   if (byAdmin)
-    return {
-      allowed: true,
-      amount: m.amount,
-      rule: 'La quita la administración: se devuelve todo lo que se pagó por la máquina.',
-    };
+    return { ...all, rule: 'La quita la administración: se devuelve todo lo que se pagó por la máquina.' };
   const { early, since } = noticeOf(settings, r, now);
-  if (early || awaitsAnswer(r))
-    return { allowed: true, amount: m.amount, rule: 'Se devuelve todo lo que pagaste por la máquina.' };
+  if (early || awaitsAnswer(r)) return { ...all, rule: 'Se devuelve todo lo que pagaste por la máquina.' };
   return {
     allowed: false,
     amount: 0,

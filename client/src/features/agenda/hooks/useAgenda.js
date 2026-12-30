@@ -4,8 +4,9 @@ import { addDays, daysBetween, monthRange } from '../../../shared/utils/format.j
 
 export const AGENDA_KEY = ['agenda'];
 
-/** Agenda de from a to (como mucho 42 días: un mes entero entra). Se refresca sola cada minuto. */
-export function useAgendaRange({ from, to }) {
+/** Agenda de lo que se está mirando (nav): el mes entero, o la semana del día elegido. Se refresca sola cada minuto. */
+export function useViewAgenda({ view, day, weekStart }) {
+  const { from, to } = view === 'mes' ? monthRange(day) : { from: weekStart, to: addDays(weekStart, 6) };
   return useQuery({
     queryKey: [...AGENDA_KEY, 'range', from, to],
     queryFn: () => agendaApi.range(from, to),
@@ -13,15 +14,6 @@ export function useAgendaRange({ from, to }) {
     refetchInterval: 60_000,
   });
 }
-
-/** Agenda de la semana que empieza en weekStart (lunes). */
-export const useWeekAgenda = (weekStart) => useAgendaRange({ from: weekStart, to: addDays(weekStart, 6) });
-
-/** La agenda que hace falta para la vista que se está mirando: el mes entero, o la semana del día elegido. */
-export const useViewAgenda = (view, nav) =>
-  useAgendaRange(
-    view === 'mes' ? monthRange(nav.day) : { from: nav.weekStart, to: addDays(nav.weekStart, 6) },
-  );
 
 /**
  * Cómo está un horario (box, desde, hasta) en un día de la agenda, para quien reserva:

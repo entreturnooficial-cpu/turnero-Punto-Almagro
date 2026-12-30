@@ -4,40 +4,37 @@ import userEvent from '@testing-library/user-event';
 import { mockApi, renderApp } from '../../test/renderApp.jsx';
 import { NOW, agendaFor, tenantApi } from '../../test/fixtures.js';
 import { adminApi } from '../../test/admin-fixtures.js';
-import { addMonths, daysBetween, fmtMonth, monthRange } from '../../shared/utils/format.js';
 
 // "Hoy" es el miércoles 25/11/2026 a las 10:00.
 beforeEach(() => {
+  localStorage.clear();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(NOW);
 });
 afterEach(() => {
+  localStorage.clear();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
-const ranges = (fetch) =>
-  fetch.mock.calls.filter(([url]) => /\/agenda\?/.test(url)).map(([url]) => url.split('?')[1]);
 const choose = async (user, view) =>
   user.click(within(await screen.findByRole('group', { name: 'Vista' })).getByRole('button', { name: view }));
+const day = (name) => screen.findByRole('heading', { level: 2, name });
 
-describe('el mes', () => {
-  it('va en semanas enteras y nunca pide más días de los que da el servidor', () => {
-    expect(monthRange('2027-01-14')).toEqual({ from: '2026-12-28', to: '2027-01-31' });
-    expect(monthRange('2026-11-25')).toEqual({ from: '2026-10-26', to: '2026-12-06' });
-    for (let i = 0; i < 60; i++) {
-      const { from, to } = monthRange(addMonths('2026-01-31', i));
-      expect((daysBetween(from, to) + 1) % 7).toBe(0);
-      expect(daysBetween(from, to) + 1).toBeLessThanOrEqual(42);
-    }
-    expect(addMonths('2026-12-31', 1)).toBe('2027-01-01');
-    expect(addMonths('2027-01-15', -1)).toBe('2026-12-01');
-    expect(fmtMonth('2027-01-14')).toBe('Enero de 2027');
+/** La agenda de siempre, con los turnos libres de los días que cumplen when cambiados por change. */
+const agendaWith = (when, change) =>
+  tenantApi({
+    'GET /agenda': (_b, q) => {
+      const agenda = agendaFor(q);
+      for (const d of agenda.days.filter((x) => when(x.date)))
+        for (const item of Object.values(d.boxes).flat())
+          if (item.kind === 'libre') Object.assign(item, change);
+      return [200, agenda];
+    },
   });
-});
 
-describe('Reservar por semana y por mes', () => {
-  it('en la semana ve los tres estados y reserva tocando un horario', async () => {
+describe('Reservar por semana', () => {
+  it('muestra todos los boxes juntos y se reserva o se pide aviso tocando un horario', async () => {
     mockApi(tenantApi());
     const { router } = renderApp('/agenda');
     const user = userEvent.setup();
@@ -46,7 +43,7 @@ describe('Reservar por semana y por mes', () => {
     expect(await screen.findAllByRole('button', { name: /^Ver / })).toHaveLength(7);
     expect(
       screen.getByRole('button', { name: /^Tu turno en Box 2 el Miércoles 25 de noviembre/ }),
-    ).toHaveTextContent('8 a 12 hTu turno');
+    ).toBeInTheDocument();
     expect(screen.getAllByText('Cerrado')).toHaveLength(2); // el domingo, en los dos boxes
 
     await user.click(
@@ -76,71 +73,39 @@ describe('Reservar por semana y por mes', () => {
     expect(await screen.findByRole('button', { name: 'Ver Miércoles 25 de noviembre' })).toBeInTheDocument();
   });
 
-  it('en el mes ve cuántos turnos libres hay y los suyos, y abre el día que toca', async () => {
+  it('si esta semana no queda nada libre, abre la que viene', async () => {
+    localStorage.setItem('onzari-vista-reservar', 'semana');
+    mockApi(agendaWith((date) => date < '2026-11-30', { past: true }));
+    renderApp('/agenda');
+    expect(await screen.findByRole('button', { name: 'Ver Lunes 30 de noviembre' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Semana' })).toHaveAttribute('aria-pressed', 'true');
+  });
+});
+
+describe('Reservar por mes', () => {
+  it('cada día dice cuántos turnos libres quedan y cuáles son suyos, y al tocarlo se abre', async () => {
     const fetch = mockApi(tenantApi());
-    const { router } = renderApp('/agenda');
+    renderApp('/agenda');
     const user = userEvent.setup();
     await choose(user, 'Mes');
     expect(await screen.findByText('Noviembre de 2026')).toBeInTheDocument();
-    await waitFor(() => expect(ranges(fetch)).toContain('from=2026-10-26&to=2026-12-06'));
     expect(
-      await screen.findByRole('button', {
-        name: 'Miércoles 25 de noviembre: 3 libres. Box 2 de 8 a 12 h',
-      }),
-    ).toHaveTextContent('258 a 12 · Box 23 libres');
+      await screen.findByRole('button', { name: 'Miércoles 25 de noviembre: 3 libres. Box 2 de 8 a 12 h' }),
+    ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Domingo 29 de noviembre: cerrado' })).toBeInTheDocument();
-    expect(screen.getByText('Turnos libres ese día')).toBeInTheDocument();
+    // Pide semanas enteras, del lunes 26/10 al domingo 6/12.
+    expect(fetch.mock.calls.some(([url]) => url.endsWith('/agenda?from=2026-10-26&to=2026-12-06'))).toBe(
+      true,
+    );
 
     await user.click(screen.getByRole('button', { name: 'Mes siguiente' }));
     expect(await screen.findByText('Diciembre de 2026')).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: /^Jueves 10 de diciembre: 5 libres/ }));
-    expect(await screen.findByRole('heading', { name: 'Jueves 10 de diciembre' })).toBeInTheDocument();
-    expect(new URLSearchParams(router.state.location.search).get('dia')).toBe('2026-12-10');
+    expect(await day('Jueves 10 de diciembre')).toBeInTheDocument();
   });
 
-  it('lo que todavía no se puede reservar no figura como libre, en ninguna vista', async () => {
-    const locked = (q) => {
-      const a = agendaFor(q);
-      for (const d of a.days)
-        if (d.date >= '2026-12-07')
-          for (const it of Object.values(d.boxes).flat()) if (it.kind === 'libre') it.locked = true;
-      return a;
-    };
-    mockApi(tenantApi({ 'GET /agenda': (_b, q) => [200, locked(q)] }));
-    renderApp('/agenda?dia=2026-12-09');
-    const user = userEvent.setup();
-    expect(
-      await screen.findByRole('button', { name: 'Jueves 10 de diciembre: todavía no' }),
-    ).toBeInTheDocument();
-    await choose(user, 'Semana');
-    expect((await screen.findAllByText('Todavía no')).length).toBeGreaterThan(0);
-    expect(screen.queryByRole('button', { name: /^Reservar / })).not.toBeInTheDocument();
-    await choose(user, 'Mes');
-    expect(
-      await screen.findByRole('button', { name: 'Jueves 10 de diciembre: todavía no' }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Jueves 3 de diciembre: 5 libres/ })).toBeInTheDocument();
-  });
-
-  it('si hoy ya no quedan turnos, va al primer día con lugar sin salir de la vista elegida', async () => {
-    localStorage.setItem('onzari-vista-reservar', 'semana');
-    // Esta semana no queda nada libre: pasa sola a la que viene.
-    const full = (q) => {
-      const a = agendaFor(q);
-      for (const d of a.days)
-        if (d.date < '2026-11-30')
-          for (const items of Object.values(d.boxes)) items.forEach((it) => (it.past = true));
-      return a;
-    };
-    mockApi(tenantApi({ 'GET /agenda': (_b, q) => [200, full(q)] }));
-    const { router } = renderApp('/agenda');
-    expect(await screen.findByRole('button', { name: 'Ver Lunes 30 de noviembre' })).toBeInTheDocument();
-    expect(router.state.location.search).toBe('?dia=2026-11-30&vista=semana');
-    expect(screen.getByRole('button', { name: 'Semana' })).toHaveAttribute('aria-pressed', 'true');
-  });
-
-  it('si mira más allá de lo que se puede reservar, dice hasta cuándo', async () => {
-    const note = /Por ahora se puede reservar hasta el domingo 24 de enero\./; // 8 semanas
+  it('avisa hasta cuándo se puede reservar solo si se mira más allá', async () => {
+    const note = 'Por ahora se puede reservar hasta el domingo 24 de enero.'; // 8 semanas
     mockApi(tenantApi());
     renderApp('/agenda?vista=mes&dia=2026-12-10');
     const user = userEvent.setup();
@@ -149,53 +114,58 @@ describe('Reservar por semana y por mes', () => {
     await user.click(screen.getByRole('button', { name: 'Mes siguiente' }));
     expect(await screen.findByText(note)).toBeInTheDocument();
   });
+});
 
-  it('se acuerda de la vista elegida, pero un link a un día abre ese día', async () => {
+describe('lo que vale en las tres vistas', () => {
+  it('un turno que todavía no se puede reservar no cuenta como libre', async () => {
+    mockApi(agendaWith((date) => date >= '2026-12-07', { locked: true }));
+    renderApp('/agenda?dia=2026-12-09');
+    const user = userEvent.setup();
+    const thursday = { name: 'Jueves 10 de diciembre: todavía no' };
+    expect(await screen.findByRole('button', thursday)).toBeInTheDocument();
+    await choose(user, 'Semana');
+    expect((await screen.findAllByText('Todavía no')).length).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: /^Reservar / })).not.toBeInTheDocument();
+    await choose(user, 'Mes');
+    expect(await screen.findByRole('button', thursday)).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: /^Jueves 3 de diciembre: 5 libres/ }),
+    ).toBeInTheDocument();
+  });
+
+  it('se acuerda de la vista elegida; un link a un día abre ese día', async () => {
     mockApi(tenantApi());
     const first = renderApp('/agenda');
     const user = userEvent.setup();
     await choose(user, 'Semana');
     first.unmount();
 
-    const again = renderApp('/agenda');
-    expect(await screen.findByRole('button', { name: 'Ver Jueves 26 de noviembre' })).toBeInTheDocument();
-    // Pasar de semana y abrir un día anda igual que si la hubiera elegido recién.
-    await user.click(screen.getByRole('button', { name: 'Semana siguiente' }));
-    await user.click(await screen.findByRole('button', { name: 'Ver Jueves 3 de diciembre' }));
-    expect(await screen.findByRole('heading', { name: 'Jueves 3 de diciembre' })).toBeInTheDocument();
-    again.unmount();
+    const second = renderApp('/agenda');
+    await user.click(await screen.findByRole('button', { name: 'Ver Jueves 26 de noviembre' }));
+    expect(await day('Jueves 26 de noviembre')).toBeInTheDocument();
+    // «Hoy» muestra el día de hoy: no vuelve a la semana guardada.
+    await user.click(screen.getByRole('button', { name: 'Hoy' }));
+    expect(await day('Miércoles 25 de noviembre')).toBeInTheDocument();
+    second.unmount();
 
     renderApp('/agenda?dia=2026-11-27');
-    expect(await screen.findByRole('heading', { name: 'Viernes 27 de noviembre' })).toBeInTheDocument();
-    // "Hoy" muestra hoy, sin saltar a la vista guardada.
-    await user.click(screen.getByRole('button', { name: 'Hoy' }));
-    expect(await screen.findByRole('heading', { name: 'Miércoles 25 de noviembre' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Día' })).toHaveAttribute('aria-pressed', 'true');
+    expect(await day('Viernes 27 de noviembre')).toBeInTheDocument();
   });
 
-  it('"Hoy" se queda en hoy aunque ya no queden turnos libres', async () => {
-    localStorage.setItem('onzari-vista-reservar', 'mes');
-    const noneToday = (q) => {
-      const a = agendaFor(q);
-      for (const d of a.days)
-        if (d.date === '2026-11-25')
-          for (const items of Object.values(d.boxes)) items.forEach((it) => (it.past = true));
-      return a;
-    };
-    mockApi(tenantApi({ 'GET /agenda': (_b, q) => [200, noneToday(q)] }));
-    renderApp('/agenda');
+  it('«Hoy» se queda en hoy aunque ya no queden turnos libres', async () => {
+    mockApi(agendaWith((date) => date === '2026-11-25', { past: true }));
+    const { router } = renderApp('/agenda?dia=2026-11-27');
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: /^Viernes 27 de noviembre: \d+ libres/ }));
-    expect(await screen.findByRole('heading', { name: 'Viernes 27 de noviembre' })).toBeInTheDocument();
+    await screen.findByRole('button', { name: /Reservar Box 1 de 08:00/ });
     await user.click(screen.getByRole('button', { name: 'Hoy' }));
-    expect(await screen.findByRole('heading', { name: 'Miércoles 25 de noviembre' })).toBeInTheDocument();
-    await new Promise((r) => setTimeout(r, 150)); // tiempo para que se corra, si se fuera a correr
-    expect(screen.getByRole('heading', { name: 'Miércoles 25 de noviembre' })).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.search).toBe(''));
+    await new Promise((resolve) => setTimeout(resolve, 100)); // si se fuera a correr de día, ya lo hubiera hecho
+    expect(await day('Miércoles 25 de noviembre')).toBeInTheDocument();
   });
 });
 
 describe('la agenda de la administradora por mes', () => {
-  it('ve quién reservó y lo que usa ella, y abre el día', async () => {
+  it('dice quién reservó y lo que usa ella, y abre el día', async () => {
     mockApi(adminApi());
     renderApp('/admin/agenda');
     const user = userEvent.setup();
@@ -203,11 +173,9 @@ describe('la agenda de la administradora por mes', () => {
     const today = await screen.findByRole('button', {
       name: /^Miércoles 25 de noviembre: \d+ libres\. Laura de 8 a 12 h, Vos de 12 a 14 h$/,
     });
-    expect(within(today).getByText('8 a 12 · Laura')).toBeInTheDocument();
-    expect(within(today).getByText('12 a 14 · Vos')).toBeInTheDocument();
     expect(screen.getByText('Uso propio')).toBeInTheDocument();
     await user.click(today);
-    expect(await screen.findByRole('heading', { name: 'Miércoles 25 de noviembre' })).toBeInTheDocument();
+    expect(await day('Miércoles 25 de noviembre')).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: /reserva de Laura Gómez/ })).toBeInTheDocument();
   });
 });

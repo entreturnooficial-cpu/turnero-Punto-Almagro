@@ -71,6 +71,8 @@ La URL base es la variable `baseUrl` (`http://localhost:4000/api`). Para el link
 | `GET /api/bookings/mine` · `GET /api/bookings` · `GET /:id` | inquilino · admin · dueño o admin | Reservas |
 | `POST /api/bookings/:id/reschedule` `{ boxId, date, start, end, newTotal? }` · `GET /:id/box-prices` | dueño o admin · admin | Cambiar de día; al pasarlo de box, la admin puede cambiar el precio (`newTotal`) |
 | `GET /api/bookings/:id/refund-preview` · `POST /:id/cancel` | dueño o admin | Devolución y cancelación |
+| `GET /api/bookings/:id/machines/:machineId/hours` · `POST /:id/machines` `{ machineId, start, end }` | dueño | Alquilar una máquina por horas: qué horas están libres · guardarla y dar el link de MP |
+| `GET /api/bookings/:id/machines/:machineId/refund-preview?start=` · `POST …/remove` `{ start }` | dueño o admin | Quitar una máquina alquilada: cuánto se devuelve · quitarla |
 | `POST /api/bookings/:id/refunded` | admin | Marcar devolución hecha |
 | `POST /api/bookings/:id/receipt` (multipart `file`, `op`) · `GET` | dueño · dueño o admin | Comprobante de transferencia |
 | `POST /api/bookings/:id/verify` `{ ok }` | admin | Aprobar o rechazar la transferencia |

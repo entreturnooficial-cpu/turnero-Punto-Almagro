@@ -9,45 +9,50 @@ import {
   today,
   weekday,
 } from '../../../shared/utils/format.js';
+import { boxStyle } from '../../boxes/index.js';
 import { useSwipe } from '../hooks/useSwipe.js';
-import { boxVar, isHoliday } from '../utils/days.js';
+import { isHoliday } from '../utils/day-info.js';
 import { CalTop } from './CalTop.jsx';
 
+/** Hasta cuántos boxes entran a lo ancho de un celular; con más, la grilla se corre de costado. */
+const FIT_PHONE = 3;
+
 /**
- * La semana entera en una grilla. En la compu, una fila por box y una columna por día; en el celular, al
- * revés, así entra sin correrla de costado (--d y --b dicen el día y el box de cada celda).
- * renderChip(item, box, date) dibuja cada turno.
+ * La semana entera en una grilla: una fila por box y una columna por día. En el celular va al revés, un renglón por
+ * día y una columna por box: por eso cada celda dice en qué día (--d) y en qué box (--b) está.
+ * renderChip(item, box, date) dibuja cada bloque. La usan la profesional y la administradora.
  */
-export function WeekView({ agenda, nav, onOpenDay, renderChip, isFetching = false }) {
+export function WeekView({ agenda, nav, renderChip, isFetching = false }) {
   const t = today();
   const days = Array.from({ length: 7 }, (_, i) => addDays(nav.weekStart, i));
   const boxes = agenda?.boxes ?? [];
   const byDate = Object.fromEntries((agenda?.days ?? []).map((d) => [d.date, d]));
   const loaded = days.every((d) => byDate[d]);
+  const fits = boxes.length <= FIT_PHONE;
   const swipe = useSwipe(nav.shiftWeek);
 
   return (
-    <div className="cal" {...swipe} aria-busy={isFetching}>
+    <div className="cal" aria-busy={isFetching} {...(fits && swipe)}>
       <CalTop
         label={fmtWeek(nav.weekStart)}
         unit="Semana"
-        onShift={nav.shiftWeek}
         away={nav.weekStart !== startOfWeek(t)}
+        onShift={nav.shiftWeek}
       />
       {!loaded ? (
         <div className="tl-empty">
           <Spinner label="Cargando la semana…" />
         </div>
       ) : (
-        <div className="wk-scroll">
-          <div className="wk" style={{ '--n': boxes.length }}>
+        <div className={`wk-scroll${fits ? ' fits' : ''}`}>
+          <div className="wk" style={{ '--boxes': boxes.length }}>
             {days.map((d, di) => (
               <button
                 key={d}
                 type="button"
-                className={`wk-day${d === t ? ' is-today' : ''}${d < t ? ' past' : ''}`}
+                className={`wk-day${d === t ? ' is-today' : ''}`}
                 style={{ '--d': di }}
-                onClick={() => onOpenDay(d)}
+                onClick={() => nav.openDay(d)}
                 aria-label={`Ver ${fmtDate(d)}`}
               >
                 <span>{d === t ? 'Hoy' : DAYS_SHORT[weekday(d)]}</span>
@@ -55,7 +60,7 @@ export function WeekView({ agenda, nav, onOpenDay, renderChip, isFetching = fals
               </button>
             ))}
             {boxes.map((b, bi) => [
-              <div key={b.id} className="wk-box" style={{ ...boxVar(bi), '--b': bi }}>
+              <div key={b.id} className="wk-box" style={{ ...boxStyle(boxes, b.id), '--b': bi }}>
                 <i className="box-dot" />
                 <span>{b.name}</span>
               </div>,
@@ -83,7 +88,7 @@ export function WeekView({ agenda, nav, onOpenDay, renderChip, isFetching = fals
           </div>
         </div>
       )}
-      <p className="swipe-hint">Deslizá para cambiar de semana</p>
+      {fits && <p className="swipe-hint">Deslizá para cambiar de semana</p>}
     </div>
   );
 }

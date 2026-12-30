@@ -2,100 +2,103 @@ import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
 import { checkoutDao } from '../DAO/mongo/checkout-mongo.dao.js';
 import { availabilityDao } from '../DAO/mongo/availability-mongo.dao.js';
 import { catalogDao } from '../DAO/mongo/catalog-mongo.dao.js';
-import { machinePrice, machineSpan } from '../utils/agenda.util.js';
+import { blocksMachine, isRented, machineHours, minRental, rentalPrice } from '../utils/machine.util.js';
 import { machineRefundFor } from '../utils/refund-policy.util.js';
 import { awaitsAnswer } from '../utils/reservation.util.js';
-import { fmtDate, isPast, overlap } from '../utils/time.util.js';
+import { fmtDate, isPast } from '../utils/time.util.js';
 import { badRequest, conflict } from '../handlers/errors/custom-error.js';
 
 /**
- * Máquinas: en qué horas está tomada cada una y el alquiler por horas.
- *
- * Una máquina se usa siempre en el box de un turno. La que se suma al reservar va por todo el turno; la
- * que se alquila desde «Máquinas» va por las horas que elige la profesional (start y end en la reserva) y
- * se paga aparte, entera. Mientras se paga, la retiene el propio cobro (checkout.rental, hasta holdUntil).
- *
- * Con machinesMove en false (la máquina no se puede pasar de un box a otro en el medio de un turno), queda
- * tomada durante todo el turno de quien la alquiló, aunque la pague menos horas.
+ * Las máquinas: cuándo está tomada cada una y el alquiler por horas dentro de un turno.
+ * Mientras una profesional paga el alquiler, la máquina se la guarda ese mismo cobro (checkout.rental, hasta
+ * holdUntil). Cuando se acredita, pasa a la reserva.
  */
 export function createMachinesService({ settingsService, availabilityService, clock }) {
-  /** Cuándo están tomadas esas máquinas ese día, por un turno o por alguien que la está pagando. */
-  async function usesOf(machineIds, date, session = null) {
+  /** Los usos de esas máquinas en un día: los de las reservas y los que se están pagando (held). */
+  async function usesOn(machineIds, date, session = null) {
     const ids = machineIds.map(String);
-    const out = [];
-    for (const r of await reservationDao.findWithMachines(ids, date, clock(), session)) {
-      const turn = { start: r.start, end: r.end };
-      for (const m of r.machines)
-        if (ids.includes(String(m.machine)))
-          out.push({ machine: String(m.machine), reservation: String(r._id), turn, ...machineSpan(turn, m) });
-    }
-    for (const c of await checkoutDao.findHeldRentals(ids, date, clock(), session)) {
-      const { machine, start, end, turn } = c.rental;
-      out.push({
-        machine: String(machine),
-        reservation: String(c.reservations[0]),
-        turn: { start: turn.start, end: turn.end },
-        start,
-        end,
+    const [reservations, rentals] = [
+      await reservationDao.findWithMachines(ids, date, clock(), session),
+      await checkoutDao.findHeldRentals(ids, date, clock(), session),
+    ];
+    return [
+      ...reservations.flatMap((r) =>
+        r.machines
+          .filter((m) => ids.includes(String(m.machine)))
+          .map((m) => ({
+            machine: String(m.machine),
+            reservation: String(r._id),
+            turn: { start: r.start, end: r.end },
+            hours: machineHours(r, m),
+          })),
+      ),
+      ...rentals.map(({ rental, reservations: [id] }) => ({
+        machine: String(rental.machine),
+        reservation: String(id),
+        turn: { start: rental.turn.start, end: rental.turn.end },
+        hours: { start: rental.start, end: rental.end },
         held: true,
-      });
-    }
-    return out;
+      })),
+    ];
   }
-
-  /** ¿Ese uso impide usar la máquina en `span`, dentro de un turno de `turn`? */
-  const blocks = (use, { span, turn, reservationId = null }, settings) =>
-    settings.machinesMove === false && use.reservation !== reservationId
-      ? overlap(use.turn, turn)
-      : overlap(use, span);
 
   /**
-   * Corta si alguna de esas máquinas está tomada en las horas en que se quiere usar.
-   *  - without: la reserva que se está moviendo (sus máquinas se mueven con ella);
-   *  - reservationId: el turno al que se le suma la máquina.
+   * La primera de esas máquinas que está tomada cuando se la quiere usar, o undefined.
+   *  - moving: la reserva que se está cambiando de día (lo suyo se mueve con ella);
+   *  - within: el turno que le suma la máquina (lo que ella misma dejó a medio pagar no la frena).
    */
-  async function assertFree(
-    machines,
-    { date, start, end },
-    { session = null, without, reservationId, settings: known } = {},
-  ) {
-    if (!machines.length) return;
-    const settings = known ?? (await settingsService.get());
-    const turn = { start, end };
-    const uses = await usesOf(
-      machines.map((m) => m.machine),
-      date,
-      session,
+  async function findTaken(machines, turn, { settings, session = null, moving, within }) {
+    const uses = (
+      await usesOn(
+        machines.map((m) => m.machine),
+        turn.date,
+        session,
+      )
+    ).filter((u) =>
+      moving ? u.reservation !== String(moving) : !(u.held && u.reservation === String(within)),
     );
-    for (const m of machines) {
-      const want = {
-        span: machineSpan(turn, m),
-        turn,
-        reservationId: reservationId && String(reservationId),
-      };
-      const taken = uses.some(
+    return machines.find((m) =>
+      uses.some(
         (u) =>
           u.machine === String(m.machine) &&
-          !(without && u.reservation === String(without)) &&
-          blocks(u, want, settings),
-      );
-      if (taken)
-        throw conflict(`${m.name ?? 'Una máquina'} ya está reservada el ${fmtDate(date)} en ese horario.`);
-    }
+          blocksMachine(
+            u,
+            { turn, hours: machineHours(turn, m), sameTurn: u.reservation === String(within) },
+            settings,
+          ),
+      ),
+    );
   }
 
-  /** Máquinas activas y si están libres durante todo ese horario (para sumarlas al reservar). */
+  /** Corta si alguna de esas máquinas está tomada en ese turno ({ date, start, end }). */
+  async function assertFree(machines, turn, options) {
+    if (!machines.length) return;
+    const taken = await findTaken(machines, turn, options);
+    if (taken) throw conflict(`${taken.name} ya está reservada el ${fmtDate(turn.date)} en ese horario.`);
+  }
+
+  /** Las máquinas activas y si están libres durante todo ese horario (para sumarlas al reservar). */
   async function availability({ date, start, end }) {
-    const [list, settings] = [await catalogDao.listMachines(), await settingsService.get()];
-    const uses = await usesOf(
+    const [list, settings] = await Promise.all([catalogDao.listMachines(), settingsService.get()]);
+    const uses = await usesOn(
       list.map((m) => m._id),
       date,
     );
     const turn = { start, end };
     return list.map((m) => ({
       ...m.toJSON(),
-      available: !uses.some((u) => u.machine === String(m._id) && blocks(u, { span: turn, turn }, settings)),
+      available: !uses.some(
+        (u) => u.machine === String(m._id) && blocksMachine(u, { turn, hours: turn }, settings),
+      ),
     }));
+  }
+
+  /* ---------- Alquiler por horas ---------- */
+
+  function assertRentable(r) {
+    if (r.status !== 'confirmada')
+      throw badRequest('Para alquilar una máquina, el turno tiene que estar confirmado.');
+    if (isPast(r.date, r.end, availabilityService.now())) throw badRequest('Ese turno ya pasó.');
   }
 
   async function activeMachine(id) {
@@ -104,114 +107,105 @@ export function createMachinesService({ settingsService, availabilityService, cl
     return machine;
   }
 
-  /** Lo mínimo que se alquila en ese turno, en minutos (si el turno es más corto, todo el turno). */
-  const minimum = (settings, r) => Math.min((settings.machineMinHours ?? 1) * 60, r.end - r.start);
-
-  function assertRentable(r) {
-    if (r.status !== 'confirmada')
-      throw badRequest('Para alquilar una máquina, el turno tiene que estar confirmado.');
-    if (isPast(r.date, r.end, availabilityService.now())) throw badRequest('Ese turno ya pasó.');
-  }
-
   /**
-   * Las horas de un turno para alquilar una máquina: cuáles no se pueden elegir (sin decir quién la tiene)
-   * y cuáles ya son de este turno.
+   * Las horas de un turno para alquilar una máquina: las que están tomadas (sin decir por quién), las que ya
+   * alquiló para ese turno, hasta qué hora ya pasó y desde cuántos minutos se alquila.
    */
   async function hoursFor(r, machineId) {
     assertRentable(r);
-    const machine = await activeMachine(machineId);
-    const settings = await settingsService.get();
-    const turn = { start: r.start, end: r.end };
+    const [machine, settings] = [await activeMachine(machineId), await settingsService.get()];
     const now = availabilityService.now();
-    const own = String(r._id);
-    const uses = await usesOf([machine._id], r.date);
-    const clip = (u) => ({ start: Math.max(u.start, r.start), end: Math.min(u.end, r.end) });
-    const busy = uses
-      // Lo que ella misma dejó a medio pagar no la frena: si elige de nuevo, eso se suelta.
-      .filter((u) => u.reservation !== own && blocks(u, { span: turn, turn, reservationId: own }, settings))
-      .map((u) => (settings.machinesMove === false ? { ...turn } : clip(u)));
+    const turn = { start: r.start, end: r.end };
+    const inTurn = ({ start, end }) => ({ start: Math.max(start, r.start), end: Math.min(end, r.end) });
+    const uses = await usesOn([machine._id], r.date);
+    const isOwn = (u) => u.reservation === String(r._id);
     return {
       machine: { id: String(machine._id), name: machine.name, pricePerHour: machine.pricePerHour },
       ...turn,
-      busy,
-      mine: uses.filter((u) => u.reservation === own && !u.held).map(clip),
-      ...(r.date === now.date && now.min > r.start && { passed: now.min }), // hasta qué hora ya pasó
-      minMinutes: minimum(settings, r),
+      busy: uses
+        .filter((u) => !isOwn(u) && blocksMachine(u, { turn, hours: turn }, settings))
+        .map((u) => (settings.machinesMove === false ? turn : inTurn(u.hours))),
+      mine: uses.filter((u) => isOwn(u) && !u.held).map((u) => inTurn(u.hours)),
+      ...(r.date === now.date && now.min > r.start && { passed: now.min }),
+      minMinutes: minRental(settings, r),
       removable: machineRefundFor(settings, r, { amount: 0 }, now).allowed, // si la alquila, ¿después la puede quitar?
     };
   }
 
-  /**
-   * Retiene la máquina esas horas mientras se paga: crea el cobro, que es lo que la guarda. payer: con qué se
-   * cobra (provider y mpAccount). Si en ese turno había dejado otra a medio pagar, la suelta.
-   */
-  async function hold(r, { machineId, start, end }, payer) {
+  /** Revisa el pedido y arma lo que se alquila, con el precio de hoy. */
+  async function rentalFor(r, { machineId, start, end }, settings) {
     assertRentable(r);
     const machine = await activeMachine(machineId);
-    const settings = await settingsService.get();
     if (start < r.start || end > r.end) throw badRequest('Elegí horas que estén dentro de tu turno.');
     if (isPast(r.date, start, availabilityService.now())) throw badRequest('Esa hora ya pasó. Elegí otra.');
-    const min = minimum(settings, r);
+    const min = minRental(settings, r);
     if (end - start < min)
       throw badRequest(
-        `Las máquinas se alquilan por ${min / 60} ${min === 60 ? 'hora' : 'horas'} como mínimo.`,
+        `Las máquinas se alquilan por ${min === 60 ? '1 hora' : `${min / 60} horas`} como mínimo.`,
       );
-    const amount = machinePrice({ start, end }, machine.pricePerHour);
+    const amount = rentalPrice({ start, end }, machine.pricePerHour);
     if (!(amount > 0))
       throw badRequest('Esa máquina no tiene un precio cargado. Consultalo con la administración.');
-    const entry = {
-      machine: machine._id,
-      name: machine.name,
-      pricePerHour: machine.pricePerHour,
-      start,
-      end,
-    };
+    const { _id, name, pricePerHour } = machine;
+    return { machine: _id, name, pricePerHour, start, end, amount };
+  }
 
-    return availabilityDao.withBoxDayLocks([{ boxId: machine._id, date: r.date }], async (session) => {
+  /**
+   * Guarda la máquina mientras se paga. openCheckout(rental, session) crea el cobro, que es el que la retiene
+   * el plazo para pagar. Si en ese turno había dejado otra a medio pagar, la suelta.
+   */
+  async function hold(r, input, openCheckout) {
+    const settings = await settingsService.get();
+    const rental = await rentalFor(r, input, settings);
+    return availabilityDao.withBoxDayLocks([{ boxId: rental.machine, date: r.date }], async (session) => {
       const now = clock();
       await checkoutDao.releaseRentals(r._id, now, session);
-      await assertFree([entry], r, { session, reservationId: r._id, settings });
-      return checkoutDao.create(
+      await assertFree([rental], r, { settings, session, within: r._id });
+      return openCheckout(
         {
-          tenant: r.tenant._id ?? r.tenant,
-          reservations: [r._id],
-          kind: 'maquina',
-          amount,
-          amountEach: amount,
-          ...payer,
-          rental: {
-            ...entry,
-            date: r.date,
-            turn: { start: r.start, end: r.end },
-            holdUntil: new Date(now.getTime() + (settings.payWindowMin ?? 15) * 60_000),
-          },
+          ...rental,
+          date: r.date,
+          turn: { start: r.start, end: r.end },
+          holdUntil: new Date(now.getTime() + (settings.payWindowMin ?? 15) * 60_000),
         },
         session,
       );
     });
   }
 
+  /** Suelta lo que ese turno tenía a medio pagar. */
+  const release = (r) => checkoutDao.releaseRentals(r._id, clock());
+
   /**
-   * Se acreditó el pago: suma la máquina al turno. Devuelve la reserva, o null si ya no se puede (el turno se
-   * canceló o se cambió de día, o el pago llegó tarde y la máquina la tomó otra profesional).
+   * Se acreditó el pago: la máquina pasa al turno. Devuelve la reserva, o null si ya no se puede (el turno se
+   * canceló o se cambió, o el pago llegó tarde y la máquina la tomó otra profesional).
    */
   async function attach(checkout, payment) {
-    const { machine, name, pricePerHour, date, start, end } = checkout.rental;
-    const entry = { machine, name, pricePerHour, start, end, amount: checkout.amount };
+    const { rental } = checkout;
+    const { machine, name, pricePerHour, date, start, end } = rental;
+    const entry = {
+      machine,
+      name,
+      pricePerHour,
+      start,
+      end,
+      amount: checkout.amount,
+      mpPaymentId: payment.mpPaymentId,
+    };
     return availabilityDao.withBoxDayLocks([{ boxId: machine, date }], async (session) => {
       const [r] = await reservationDao.findByIds(checkout.reservations, session);
-      if (!r || r.status !== 'confirmada' || r.date !== date || start < r.start || end > r.end) return null;
+      const stillFits = r?.status === 'confirmada' && r.date === date && start >= r.start && end <= r.end;
+      if (!stillFits) return null;
       const settings = await settingsService.get();
-      const own = String(r._id);
-      const want = { span: { start, end }, turn: { start: r.start, end: r.end }, reservationId: own };
-      const taken = (await usesOf([machine], date, session)).some(
-        // Este mismo cobro (y otro que haya abierto para el mismo turno) no cuenta.
-        (u) => !(u.held && u.reservation === own) && blocks(u, want, settings),
-      );
-      if (taken) return null;
+      if (await findTaken([entry], r, { settings, session, within: r._id })) return null;
+      await checkoutDao.endHold(checkout._id, clock(), session); // desde acá la guarda la reserva
       return reservationDao.addMachine(r, entry, payment, session, { waiting: awaitsAnswer(r) });
     });
   }
 
-  return { assertFree, availability, hoursFor, hold, attach };
+  /** La máquina alquilada por horas de un turno que empieza a esa hora, o undefined. */
+  const findRental = (r, { machineId, start }) =>
+    (r.machines ?? []).find((m) => isRented(m) && String(m.machine) === machineId && m.start === start);
+
+  return { assertFree, availability, hoursFor, hold, release, attach, findRental };
 }

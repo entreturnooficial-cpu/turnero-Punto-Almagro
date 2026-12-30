@@ -15,7 +15,8 @@ import {
   cambioDeBoxConfirmado,
 } from '../utils/mail-templates.util.js';
 import { money } from '../utils/money.util.js';
-import { answered, awaitsAnswer, turnTotal } from '../utils/reservation.util.js';
+import { isRented, rentedTotal } from '../utils/machine.util.js';
+import { answered, awaitsAnswer } from '../utils/reservation.util.js';
 import {
   ABANDONED_WINDOW_HOURS,
   HOLD_GRACE_MINUTES,
@@ -40,14 +41,14 @@ export function createBookingsService({
   const toDto = (r) => new ReservationDto(r, availabilityService.now());
 
   /**
-   * Precio por hora de una profesional en un box: el propio del box, si la administradora le puso
-   * uno; si no, el de la categoría de ella, o el general de los ajustes.
+   * Precio por hora de una profesional en un box: el que arregló con la administradora; si no, el propio
+   * del box; si no, el de la categoría de ella, o el general de los ajustes.
    */
   async function priceFor(tenant, settings, box = null) {
     const id = tenant.category?._id ?? tenant.category;
     const category = id ? await catalogDao.findCategory(id) : null;
     return {
-      pricePerHour: priceForBox(box, category?.pricePerHour ?? settings.pricePerHour),
+      pricePerHour: priceForBox(box, category?.pricePerHour ?? settings.pricePerHour, tenant.agreedPrice),
       categoryName: category?.name ?? '',
     };
   }
@@ -110,13 +111,13 @@ export function createBookingsService({
    * Tope de la seña (depositCap): con seña, lo que la profesional tiene sin terminar de pagar (sus
    * reservas con saldo, y las señadas que esperan el pago) más esta reserva no puede pasar de ese
    * monto; si pasa, la paga completa. Así nadie deja solo la seña de una reserva grande, ni la parte
-   * en varias chicas. null = sin tope.
+   * en varias chicas. Las máquinas alquiladas por horas no cuentan: se pagan enteras. null = sin tope.
    */
   async function assertDepositCap(tenant, settings, payType, amount) {
     const cap = settings.depositCap;
     if (payType !== 'sena' || cap === null || cap === undefined) return;
     const owing = await reservationDao.findOwing(tenant._id, clock());
-    const owed = owing.reduce((sum, r) => sum + turnTotal(r), 0);
+    const owed = owing.reduce((sum, r) => sum + (r.total ?? 0) - rentedTotal(r), 0);
     if (owed + amount <= cap) return;
     throw conflict(
       owed
@@ -222,7 +223,7 @@ export function createBookingsService({
     return { reservations: created.map(toDto), amountDue: toPay * created.length };
   }
 
-  /** Las horas de un turno suyo para alquilar una máquina (cuáles están tomadas y desde cuántas se alquila). */
+  /** A qué horas de un turno suyo puede alquilar una máquina. */
   async function machineHours(viewer, id, machineId) {
     return machinesService.hoursFor(await getFor(viewer, id), machineId);
   }
@@ -388,8 +389,8 @@ export function createBookingsService({
    * Cambiar un turno de día (o de horario/box). La profesional: solo turnos confirmados, rescheduleMax
    * veces, hasta rescheduleDaysBefore días antes, con la misma duración y en su mismo box. La
    * administradora mueve cualquier turno activo, también a otro box (ver newPrice), sin gastarle el
-   * cambio. Lo pagado sigue valiendo y las máquinas se mueven (las alquiladas por horas, a las mismas horas
-   * desde que empieza el turno).
+   * cambio. Lo pagado sigue valiendo y las máquinas se mueven con él; las alquiladas por horas, a la misma
+   * altura del turno (si la tenía las dos últimas horas, sigue siendo las dos últimas).
    * Si la pasaron de box por un imprevisto y no le sirve (ver boxChangeAfter), la profesional lo mueve sin
    * esos límites, en el box nuevo o en el que había elegido (salvo ese mismo día, que es el del problema).
    * Para la devolución, los días se cuentan desde la fecha más temprana que tuvo por cambios de ella.
@@ -445,12 +446,16 @@ export function createBookingsService({
     const wanted = requested ?? (newTotal !== undefined && newTotal > r.total);
     if (price?.total > r.total && isAdmin && !wanted)
       throw badRequest('Si el cambio es por un imprevisto, no se le cobra de más.');
-    const shift = start - r.start;
     const machines = (r.machines ?? []).map((m) => ({
       machine: m.machine,
       name: m.name,
       pricePerHour: m.pricePerHour,
-      ...(m.amount !== undefined && { start: m.start + shift, end: m.end + shift, amount: m.amount }),
+      ...(isRented(m) && {
+        start: m.start + start - r.start,
+        end: m.end + start - r.start,
+        amount: m.amount,
+        mpPaymentId: m.mpPaymentId,
+      }),
     }));
     const locks = [
       { boxId: fromBox, date: r.date },
@@ -473,7 +478,7 @@ export function createBookingsService({
       input.reservations = input.reservations.filter((x) => String(x._id) !== String(r._id));
       if (!isSlotFree(input, start, end))
         throw conflict(`El horario del ${fmtDate(date)} ya no está disponible. Elegí otro.`);
-      await machinesService.assertFree(machines, { date, start, end }, { session, settings, without: r._id });
+      await machinesService.assertFree(machines, { date, start, end }, { session, settings, moving: r._id });
       undone =
         answering && price ? await refundsService.undoBoxChange(r._id, price.total - r.total, session) : 0;
       const saved = await reservationDao.moveTo(

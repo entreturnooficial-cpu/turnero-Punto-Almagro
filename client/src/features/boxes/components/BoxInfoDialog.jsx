@@ -4,11 +4,11 @@ import { minToStr, money } from '../../../shared/utils/format.js';
 import { priceForBox } from '../../settings/utils/pricing.js';
 
 /**
- * Qué tiene un box y cuánto sale el turno: su precio propio, si tiene; si no, `pricePerHour` (el de
- * la categoría de quien mira, o el general).
+ * Qué tiene un box y cuánto sale el turno: `agreedPrice`, si quien mira tiene un precio arreglado; si no,
+ * el propio del box; si no, `pricePerHour` (el de la categoría de quien mira, o el general).
  */
-export function BoxInfoDialog({ box, style, settings, pricePerHour, onClose }) {
-  const price = priceForBox(box, pricePerHour ?? settings?.pricePerHour);
+export function BoxInfoDialog({ box, style, settings, pricePerHour, agreedPrice, onClose }) {
+  const price = priceForBox(box, pricePerHour ?? settings?.pricePerHour, agreedPrice);
   return (
     <Modal
       open={Boolean(box)}

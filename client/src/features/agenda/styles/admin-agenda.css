@@ -12,7 +12,6 @@
 .agenda-bar .seg {
   align-self: flex-end;
   flex: none;
-  margin-left: auto;
 }
 a.alert-chip {
   text-decoration: none;

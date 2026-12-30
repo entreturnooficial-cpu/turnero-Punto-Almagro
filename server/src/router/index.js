@@ -12,6 +12,7 @@ import { bookingsController } from '../controllers/bookings.controller.js';
 import { paymentsController } from '../controllers/payments.controller.js';
 import { notificationsController } from '../controllers/notifications.controller.js';
 import { waitlistController } from '../controllers/waitlist.controller.js';
+import { brandingController } from '../controllers/branding.controller.js';
 import { statsController } from '../controllers/stats.controller.js';
 
 /** Monta cada controller en su ruta. `deps` = { env, logger, ...services }. */
@@ -20,6 +21,7 @@ export function router(app, deps) {
   app.use('/api/auth', authController(deps));
   app.use('/api/users', usersController(deps));
   app.use('/api/settings', settingsController(deps));
+  app.use('/api/branding', brandingController(deps));
   app.use('/api/boxes', boxesController(deps));
   app.use('/api/agenda', agendaController(deps));
   app.use('/api/bookings', bookingsController(deps));

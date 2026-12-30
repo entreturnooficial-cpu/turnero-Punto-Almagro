@@ -26,9 +26,9 @@ const isSimulated = (paymentId) => String(paymentId ?? '').startsWith('sim-');
 export function createRefundsService({ logger, notifier, clock, mpGateway }) {
   /**
    * Anota las devoluciones de una reserva: primero contra los pagos de Mercado Pago (del más nuevo al
-   * más viejo, sin pasarse de lo cobrado en cada uno) y el resto, a mano. first: qué pagos van antes que los demás.
+   * más viejo, sin pasarse de lo cobrado en cada uno) y el resto, a mano. paymentId: el que va antes que los demás.
    */
-  async function plan(r, amount, reason, session = null, first = () => false) {
+  async function plan(r, amount, reason, session = null, paymentId = null) {
     if (!(amount > 0)) return [];
     const already = await refundDao.findForReservation(r._id);
     const usedByPayment = new Map();
@@ -38,9 +38,10 @@ export function createRefundsService({ logger, notifier, clock, mpGateway }) {
         usedByPayment.set(x.mpPaymentId, (usedByPayment.get(x.mpPaymentId) ?? 0) + x.amount);
       }
     }
+    const isFirst = (p) => Number(p.mpPaymentId === paymentId);
     const mpPayments = (r.payments ?? [])
       .filter((p) => p.method === 'mp' && p.status === 'aprobado' && p.mpPaymentId)
-      .sort((a, b) => first(b) - first(a) || new Date(b.at) - new Date(a.at));
+      .sort((a, b) => isFirst(b) - isFirst(a) || new Date(b.at) - new Date(a.at));
     const tenantId = r.tenant?._id ?? r.tenant;
     const list = [];
     let left = amount;
@@ -89,9 +90,9 @@ export function createRefundsService({ logger, notifier, clock, mpGateway }) {
   /** La diferencia, si la administradora lo pasó a un box más barato. Se anota en la misma transacción. */
   const planBoxChange = (r, amount, session) => plan(r, amount, 'cambio_box', session);
 
-  /** Lo que se pagó por una máquina que se quita del turno: sale del pago de esa máquina. */
-  const planMachine = (r, amount, session) =>
-    plan(r, amount, 'maquina', session, (p) => p.kind === 'maquina' && p.amount === amount);
+  /** Lo que pagó por una máquina que se quita del turno: vuelve por ese mismo pago. También en la transacción. */
+  const planMachine = (r, machine, amount, session) =>
+    plan(r, amount, 'maquina', session, machine.mpPaymentId);
 
   /**
    * El turno vuelve a su precio anterior: la diferencia que la administradora todavía no devolvió en mano ya

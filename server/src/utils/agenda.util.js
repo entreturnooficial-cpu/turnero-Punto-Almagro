@@ -3,36 +3,29 @@
  * Lo que ve cada uno (la privacidad) está en DTOs/agenda-item.dto.js.
  * Todo recibe los datos ya filtrados por box y día, más `now` = localNow().
  */
+import { isRented, rentedTotal } from './machine.util.js';
 import { isPast, overlap } from './time.util.js';
 import { isOpenDay } from './holidays.util.js';
 
 /**
- * Precio por hora de un box: el propio, si la administradora le puso uno; si no, `fallback`
- * (el de la categoría de la profesional, o el general de los ajustes).
+ * Precio por hora de una profesional en un box. En orden: el que la administradora arregló con ella
+ * (`agreed`), que vale en cualquier box; el propio del box, si tiene; si no, `fallback` (el de la
+ * categoría de la profesional, o el general de los ajustes).
  */
-export const priceForBox = (box, fallback) =>
-  Number.isFinite(box?.pricePerHour) ? box.pricePerHour : fallback;
-
-/** Las horas de una máquina en un turno: las que se alquiló aparte o, si no dice, todo el turno. */
-export const machineSpan = (turn, m) =>
-  Number.isFinite(m.start) && Number.isFinite(m.end)
-    ? { start: m.start, end: m.end }
-    : { start: turn.start, end: turn.end };
-
-/** Lo que sale una máquina por esas horas. */
-export const machinePrice = ({ start, end }, pricePerHour) => Math.round(((end - start) / 60) * pricePerHour);
+export const priceForBox = (box, fallback, agreed = null) =>
+  [agreed, box?.pricePerHour].find(Number.isFinite) ?? fallback;
 
 /**
  * Precio de un rango: horas × precio por hora (el del box, o el de la categoría de la profesional,
- * o el general) más las máquinas, cada una por sus horas (las del turno, si no se alquiló por menos).
- * La seña es el porcentaje del total.
+ * o el general) más las máquinas: las que van todo el turno, por las mismas horas; las alquiladas por
+ * horas, lo que se pagó por ellas. La seña es el porcentaje del total.
  */
 export function quote(settings, start, end, { pricePerHour = settings.pricePerHour, machines = [] } = {}) {
   const hours = (end - start) / 60;
-  const total = machines.reduce(
-    (sum, m) => sum + machinePrice(machineSpan({ start, end }, m), m.pricePerHour),
-    Math.round(hours * pricePerHour),
-  );
+  const wholeTurn = machines.filter((m) => !isRented(m));
+  const total =
+    Math.round(hours * pricePerHour + wholeTurn.reduce((a, m) => a + hours * m.pricePerHour, 0)) +
+    rentedTotal({ machines });
   return { hours, total, deposit: Math.round((total * settings.depositPct) / 100) };
 }
 

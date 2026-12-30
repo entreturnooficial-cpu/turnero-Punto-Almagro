@@ -1,7 +1,7 @@
 /* global document, window -- el código de page.evaluate corre en el navegador */
 import { test, expect, USERS, loginByApi, loginByForm } from './support/fixtures.js';
-import { adminBook, H } from './support/data.js';
-import { dialog, openTenantAgenda } from './support/pages.js';
+import { H, adminBook } from './support/data.js';
+import { dialog, openRentMachine, openTenantAgenda, renameBoxes, showInvoices } from './support/pages.js';
 
 /**
  * Sin scroll horizontal: ni el documento ni #app (el contenedor que se desplaza en la app logueada)
@@ -38,6 +38,17 @@ async function expectNoOuterScroll(page) {
     () => document.documentElement.scrollHeight - document.documentElement.clientHeight,
   );
   expect(extra, `${page.url()}: el documento sobra ${extra} px por fuera de #app`).toBeLessThanOrEqual(1);
+}
+
+/** El texto entra en su lugar: ni cortado ni encima de lo que tiene al lado. */
+async function expectWholeText(locator, name) {
+  await expect(locator).toBeVisible();
+  const extra = await locator.evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getBoundingClientRect().right - el.getBoundingClientRect().right;
+  });
+  expect(extra, `«${name}» se sale ${extra} px`).toBeLessThanOrEqual(1);
 }
 
 test.use({ reducedMotion: 'reduce' }); // la hoja aparece sin la animación de entrada
@@ -84,7 +95,6 @@ test('celular: las pantallas de la administradora no tienen scroll horizontal', 
   for (const [path, title] of [
     ['/admin/agenda', 'Agenda de boxes'],
     ['/admin/agenda?vista=semana', 'Agenda de boxes'],
-    ['/admin/agenda?vista=mes', 'Agenda de boxes'],
     ['/admin/pagos', 'Pagos'],
     ['/admin/resumen', null],
     ['/admin/ajustes', null],
@@ -97,82 +107,27 @@ test('celular: las pantallas de la administradora no tienen scroll horizontal', 
   }
 });
 
-test('celular: la semana y el mes de Reservar entran sin correrlos de costado', async ({ page, freeDay }) => {
-  await page.setViewportSize({ width: 360, height: 740 });
-  await loginByApi(page, USERS.laura);
-  await page.goto(`/agenda?vista=semana&dia=${freeDay}`);
-  await expect(page.getByRole('button', { name: /^Ver / })).toHaveCount(7);
-  await expectNoHorizontalScroll(page);
-  // Tampoco adentro de la grilla: cada día es un renglón.
-  const grid = page.locator('.wk-scroll');
-  expect(await grid.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
-  await page.getByRole('group', { name: 'Vista' }).getByRole('button', { name: 'Mes' }).tap();
-  await expect(page.getByRole('button', { name: 'Mes siguiente' })).toBeVisible();
-  await expectNoHorizontalScroll(page);
-  await expectNoOuterScroll(page);
-});
-
-test('celular: en Facturación se ve cómo está cada factura y su botón sin correr la tabla', async ({
+test('celular: la semana y el mes entran a lo ancho, en Reservar y en la Agenda de Yanina', async ({
   page,
+  openAs,
 }) => {
-  // Una de cada estado, como las manda el servidor (acá no hay turnos del mes pasado para facturar).
-  const invoice = (status, more = {}) => ({
-    id: status,
-    status,
-    period: '2026-11',
-    pointOfSale: 4,
-    number: 12,
-    notes: [],
-    reservations: ['r'],
-    ...more,
-  });
-  const row = (id, name, more = {}) => ({
-    tenant: {
-      id,
-      name,
-      cuit: '27123456780',
-      ivaCondition: 'monotributo',
-      address: 'Calle de Prueba 100, CABA',
-    },
-    amount: 1120000,
-    hours: 32,
-    reservations: ['r1'],
-    items: [],
-    missing: null,
-    invoice: null,
-    billed: [],
-    ...more,
-  });
-  const reason = 'La CUIT del receptor no figura activa en el padrón de ARCA.';
-  const rows = [
-    row('1', 'Maximiliano Fernández Etcheverry'),
-    row('2', 'Diego Sosa', { missing: 'CUIT y domicilio fiscal' }),
-    row('3', 'Sofía Medina', {
-      invoice: invoice('rechazada', { notes: [{ codigo: 10015, mensaje: reason }] }),
-    }),
-    row('4', 'Nicolás Herrera', { reservations: [], invoice: invoice('incierta') }),
-    row('5', 'Carla Benítez', { reservations: [], invoice: invoice('emitida', { cae: '86471000000117' }) }),
-    row('6', 'Valeria Paz', {
-      amount: 400000,
-      allAmount: 1120000,
-      billed: [invoice('emitida', { id: 'otra', from: '2026-11-01', to: '2026-11-15' })],
-    }),
-  ];
-  await page.route(/\/api\/invoices\?/, (route) => route.fulfill({ json: { mode: 'prueba', rows } }));
-  await page.setViewportSize({ width: 360, height: 740 });
-  await loginByApi(page, USERS.yanina);
-  await page.goto('/admin/facturacion');
-  const table = page.locator('.invoice-table');
-  await expect(table.getByRole('button', { name: 'Facturar' })).toHaveCount(5);
-  await expectNoHorizontalScroll(page);
-  expect(
-    await page.locator('.table-wrap').evaluate((el) => el.scrollWidth - el.clientWidth),
-  ).toBeLessThanOrEqual(0);
-  // Todo lo que hay que ver o tocar entra a lo ancho: los estados, los montos y los botones.
-  for (const el of await table.locator('.badge, .btn, .link-btn, .invoice-amount').all()) {
-    const box = await el.boundingBox();
-    expect(box.x, await el.innerText()).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width, await el.innerText()).toBeLessThanOrEqual(360);
+  await loginByApi(page, USERS.laura);
+  const yanina = await openAs(USERS.yanina);
+  for (const [who, path] of [
+    [page, '/agenda'],
+    [yanina, '/admin/agenda'],
+  ]) {
+    await who.setViewportSize({ width: 360, height: 740 });
+    for (const [view, day] of [
+      ['semana', /^Ver /],
+      ['mes', /: \d+ libres?/],
+    ]) {
+      await who.goto(`${path}?vista=${view}`);
+      await expect(who.getByRole('button', { name: day }).last()).toBeVisible();
+      await expectNoHorizontalScroll(who);
+      const extra = await who.locator('.cal').evaluate((el) => el.scrollWidth - el.clientWidth);
+      expect(extra, `${path} por ${view} sobra ${extra} px`).toBe(0);
+    }
   }
 });
 
@@ -183,39 +138,72 @@ test('celular: Profesionales no tiene scroll horizontal', async ({ page }) => {
   await expectNoHorizontalScroll(page);
 });
 
-test('celular: el nombre de cada consultorio se lee entero en la agenda', async ({ page, freeDay }) => {
-  const names = { 'Box 1': 'Consultorio 1', 'Box 2': 'Gabinete', 'Box 3': 'Consultorio 3' };
-  // Solo en esta página: en la base los boxes siguen con su nombre, que usan las otras pruebas.
-  await page.route('**/api/agenda**', async (route) => {
-    const response = await route.fetch();
-    const body = (await response.text()).replace(/Box [123]/g, (name) => names[name]);
-    await route.fulfill({ response, body });
-  });
+test('celular: en Facturación se ven el monto, el estado y los botones sin correr la tabla', async ({
+  page,
+}) => {
+  const rows = await showInvoices(page);
   await page.setViewportSize({ width: 360, height: 740 });
-  await loginByApi(page, USERS.laura);
-  await page.goto(`/agenda?dia=${freeDay}`);
-  for (const name of Object.values(names)) {
-    const label = page.getByRole('button', { name: `Qué tiene ${name}` }).getByText(name);
-    await expect(label).toBeVisible();
-    expect(await label.evaluate((el) => el.scrollWidth > el.clientWidth), `«${name}» cortado`).toBe(false);
+  await loginByApi(page, USERS.yanina);
+  await page.goto('/admin/facturacion');
+  const table = page.locator('.table-wrap');
+  await expect(table.getByRole('button', { name: 'Facturar' })).toHaveCount(5);
+  await expect(table.locator('.badge')).toHaveCount(rows.length);
+  await expectNoHorizontalScroll(page);
+  expect(await table.evaluate((el) => el.scrollWidth - el.clientWidth), 'la tabla se corre').toBe(0);
+  const { x: left, width } = await table.boundingBox();
+  for (const el of await table.locator('.badge, button, .invoice-amount').all()) {
+    const box = await el.boundingBox();
+    const name = await el.innerText();
+    expect(box.x, `«${name}» empieza afuera`).toBeGreaterThanOrEqual(left);
+    expect(box.x + box.width, `«${name}» termina afuera`).toBeLessThanOrEqual(left + width);
   }
 });
 
-test('celular: alquilar una máquina por horas entra en la pantalla', async ({ page, adminApi, freeDay }) => {
+test('celular: alquilar una máquina por horas entra en la pantalla y se toca bien', async ({
+  page,
+  adminApi,
+  freeDay,
+}) => {
   await adminBook(adminApi, { email: USERS.laura, box: 'Box 3', date: freeDay, start: H(8), end: H(12) });
-  await page.setViewportSize({ width: 360, height: 740 });
+  await page.setViewportSize({ width: 320, height: 640 });
   await loginByApi(page, USERS.laura);
-  await page.goto('/maquinas');
-  await page.getByRole('button', { name: 'Alquilar Radiofrecuencia' }).tap();
-  const sheet = dialog(page, 'Alquilar Radiofrecuencia');
-  const [, month, day] = freeDay.split('-').map(Number);
-  const select = sheet.getByLabel('¿En qué turno la vas a usar?');
-  const option = select.locator('option', { hasText: ` ${day}/${month} · Box 3` });
-  await select.selectOption(await option.getAttribute('value'));
-  await sheet.getByRole('button', { name: /^9 a 10 h/ }).tap();
-  await expect(sheet.getByRole('button', { name: 'Pagar $3.000 con Mercado Pago' })).toBeEnabled();
+  const sheet = await openRentMachine(page, 'Radiofrecuencia', { box: 'Box 3', date: freeDay });
+  await sheet.getByRole('button', { name: /^8 a 9 h/ }).tap();
+  await sheet.getByRole('button', { name: /^11 a 12 h/ }).tap();
+  await expect(sheet.getByRole('button', { name: 'Pagar $12.000 con Mercado Pago' })).toBeEnabled();
+  expect((await sheet.boundingBox()).width).toBe(320);
+  for (const hour of await sheet.locator('.hour').all())
+    expect((await hour.boundingBox()).height).toBeGreaterThanOrEqual(44);
   await expectNoHorizontalScroll(page);
   await expectNoOuterScroll(page);
+});
+
+test('el nombre de cada consultorio se lee entero en la agenda, en celular y en tablet', async ({
+  page,
+  freeDay,
+}) => {
+  const names = {
+    'Box 1': 'Consultorio 1',
+    'Box 2': 'Consultorio de kinesiología',
+    'Box 3': 'Consultorio 3',
+  };
+  await renameBoxes(page, names);
+  await loginByApi(page, USERS.laura);
+  for (const width of [360, 768]) {
+    await page.setViewportSize({ width, height: 740 });
+    await page.goto(`/agenda?dia=${freeDay}`);
+    for (const name of Object.values(names)) {
+      await expectWholeText(page.getByRole('button', { name: `Qué tiene ${name}` }).getByText(name), name);
+    }
+  }
+});
+
+test('celular: en «Ingresos por box» un nombre largo no pisa la barra de al lado', async ({ page }) => {
+  await renameBoxes(page, { 'Box 1': 'Otorrinolaringología' });
+  await loginByApi(page, USERS.yanina);
+  await page.goto('/admin/resumen');
+  const row = page.locator('.bar-row').first();
+  await expectWholeText(row.getByText('Otorrinolaringología'), 'Otorrinolaringología');
 });
 
 test('celular: ninguna pantalla se desplaza por fuera del marco', async ({ page, openAs }) => {
@@ -226,7 +214,7 @@ test('celular: ninguna pantalla se desplaza por fuera del marco', async ({ page,
 
   const yanina = await openAs(USERS.yanina);
   await yanina.goto('/admin/ajustes');
-  await expect(yanina.getByRole('heading', { name: 'Fotos de los boxes' })).toBeVisible();
+  await expect(yanina.getByRole('heading', { name: 'Boxes', exact: true })).toBeVisible();
   await expectNoOuterScroll(yanina);
   await yanina.goto('/admin/profesionales');
   await expect(yanina.getByRole('table')).toBeVisible();

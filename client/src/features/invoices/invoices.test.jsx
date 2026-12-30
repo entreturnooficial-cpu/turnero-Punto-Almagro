@@ -513,8 +513,8 @@ describe('facturación', () => {
     mockApi(adminApi({ 'GET /invoices': () => [200, { mode: 'prueba', rows: [rejected] }] }));
     renderApp('/admin/facturacion');
     expect(await screen.findByText('10015: Dato mal | Aviso nuestro')).toBeInTheDocument();
-    // El número no se usó: ARCA se lo da a la que sigue, así que acá no se muestra.
     expect(screen.getByText('Rechazada por ARCA')).toBeInTheDocument();
+    // Ese número no se usó: le toca a la próxima factura.
     expect(screen.queryByText(/00000009/)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Facturar' })).toBeInTheDocument();
   });

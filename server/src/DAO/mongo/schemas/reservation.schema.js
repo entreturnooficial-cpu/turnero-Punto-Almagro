@@ -38,8 +38,8 @@ export const reservationSchema = new mongoose.Schema(
     pricePerHour: Number, // el precio por hora del box que se cobró
     categoryName: String,
     service: { type: String, trim: true, default: '' }, // qué va a hacer la profesional (lo ve la administradora)
-    // Sin start ni end, la máquina va por todo el turno (se sumó al reservar). Con start y end, por esas horas:
-    // se alquiló aparte y amount es lo que se pagó por ella (ya incluido en total y en paid).
+    // Las que se suman al reservar van por todo el turno. Las alquiladas por horas llevan además a qué hora y
+    // lo que se pagó por ellas (ya incluido en total y paid).
     machines: [
       {
         machine: { type: ObjectId, ref: 'Machine' },
@@ -48,6 +48,7 @@ export const reservationSchema = new mongoose.Schema(
         start: Number,
         end: Number,
         amount: Number,
+        mpPaymentId: String,
         _id: false,
       },
     ],

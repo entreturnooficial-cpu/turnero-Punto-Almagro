@@ -158,8 +158,8 @@ export function MyReservationsPage() {
       )}
 
       <CancelDialog reservation={cancelling} onClose={() => setCancelling(null)} />
-      <RemoveMachineDialog target={removing} onClose={() => setRemoving(null)} />
       {moving && <RescheduleDialog reservation={moving} onClose={() => setMoving(null)} />}
+      {removing && <RemoveMachineDialog {...removing} onClose={() => setRemoving(null)} />}
       <PayDialog
         reservation={paying?.reservation}
         kind={paying?.kind}

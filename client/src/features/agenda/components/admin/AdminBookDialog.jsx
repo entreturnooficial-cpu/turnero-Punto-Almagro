@@ -17,10 +17,11 @@ export function AdminBookDialog({ slot, settings, onClose, onDone }) {
   const list = tenants.data ?? [];
   const chosen = tenantId || list[0]?.id;
   const who = list.find((u) => u.id === chosen);
-  // El precio es el del box, si tiene uno propio; si no, el de la categoría de quien reserva (o el
-  // general). El servidor cobra lo mismo.
+  // El precio es el arreglado con quien reserva; si no hay, el del box, si tiene uno propio; si no, el de
+  // la categoría de quien reserva (o el general). El servidor cobra lo mismo.
+  const base = who?.category?.pricePerHour ?? settings.pricePerHour;
   const q = quote(settings, slot.start, slot.end, {
-    pricePerHour: priceForBox(slot.box, who?.category?.pricePerHour ?? settings.pricePerHour),
+    pricePerHour: priceForBox(slot.box, base, who?.agreedPrice),
   });
 
   const submit = (e) => {

@@ -4,21 +4,15 @@ export const reservationsApi = {
   mine: () => api.get('/bookings/mine').then((r) => r.reservations),
   refundPreview: (id) => api.get(`/bookings/${id}/refund-preview`),
   cancel: (id) => api.post(`/bookings/${id}/cancel`),
+  /** Cuánto vuelve si se quita una máquina alquilada por horas (start: a qué hora empezaba). */
+  machineRefund: ({ id, machineId, start }) =>
+    api.get(`/bookings/${id}/machines/${machineId}/refund-preview`, { query: { start } }),
+  /** La quita del turno: el turno sigue en pie. */
+  removeMachine: ({ id, machineId, start }) =>
+    api.post(`/bookings/${id}/machines/${machineId}/remove`, { start }),
   /** Acepta el box al que la pasaron. `at`: el cambio que vio, por si se lo volvieron a mover. */
   confirmBoxChange: ({ id, at }) =>
     api.post(`/bookings/${id}/box-change/confirm`, { at }).then((r) => r.reservation),
-
-  /* Máquinas alquiladas por horas dentro de un turno. */
-  /** Qué horas de ese turno se puede alquilar la máquina. */
-  machineHours: ({ id, machineId }) => api.get(`/bookings/${id}/machines/${machineId}/hours`),
-  /** La alquila esas horas: devuelve el link de pago de Mercado Pago. */
-  rentMachine: ({ id, machineId, start, end }) =>
-    api.post(`/bookings/${id}/machines`, { machineId, start, end }).then((r) => r.checkout),
-  /** Cuánto se devuelve si se quita (y si todavía se puede). */
-  machineRefund: ({ id, machineId, start }) =>
-    api.get(`/bookings/${id}/machines/${machineId}/refund-preview`, { query: { start } }),
-  removeMachine: ({ id, machineId, start }) =>
-    api.post(`/bookings/${id}/machines/${machineId}/remove`, { start }),
 };
 
 /** Lo que hace la administradora con una reserva. */

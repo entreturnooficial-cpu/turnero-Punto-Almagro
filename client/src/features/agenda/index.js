@@ -5,6 +5,4 @@ import './styles/views.css';
 
 export { TenantAgendaPage } from './pages/TenantAgendaPage.jsx';
 export { AdminAgendaPage } from './pages/AdminAgendaPage.jsx';
-export { DayCalendar, Legend } from './components/DayCalendar.jsx';
-export { useDayNav } from './hooks/useDayNav.js';
-export { useWeekAgenda, useSlotStates, slotState, AGENDA_KEY } from './hooks/useAgenda.js';
+export { useSlotStates, slotState, AGENDA_KEY } from './hooks/useAgenda.js';

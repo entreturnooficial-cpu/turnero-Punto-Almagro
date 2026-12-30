@@ -17,10 +17,9 @@ Revisión completa de la demo pensando en su objetivo: **convencer a la Dra. Yan
 | Mejora | Por qué |
 |---|---|
 | **Reservas fijas semanales** | En el primer paso se elige "Solo este día", "4 semanas" u "8 semanas". Se ve qué fechas están libres (las ocupadas se saltean) y el total se calcula solo. Ideal para profesionales estables. |
-| **Día, semana o mes** | La profesional, en Reservar, y la administradora, en su Agenda, eligen cómo mirarla. En la semana se reserva tocando un horario; en el mes, cada día dice cuántos turnos libres quedan y qué hay anotado (la profesional ve solo los suyos), y al tocarlo se abre. En el celular la semana va un renglón por día, así entra sin correrla de costado. |
-| **Máquinas por hora** | En «Máquinas», cada una tiene «Alquilar»: la profesional elige en cuál de sus turnos la usa y a qué hora (por ejemplo, un jueves de 10 a 12) y paga solo esas horas por Mercado Pago. Dos profesionales pueden usar la misma máquina la misma mañana, en horas distintas. La administradora ve en la agenda qué máquina va en cada turno y a qué hora, y la factura lleva sus horas en un renglón aparte. Al reservar se puede seguir sumando una máquina por todo el turno, y ahora dice cuánto suma en total. |
 | **Agregar días** | En el mismo paso, "Agregar días" muestra la semana con el mismo box y horario: se tocan los días libres (por ejemplo miércoles y jueves) y se pagan todos juntos, sin reservar cada uno por separado. Con "4 semanas" u "8 semanas", cada día sumado también se repite esas semanas (miércoles a sábado durante 4 semanas son 16 turnos) y se ve en una grilla con una fila por semana; las fechas ocupadas se saltean. Hasta 56 turnos por reserva. Si una máquina elegida está ocupada alguno de esos días, avisa cuál y no se cobra. |
 | **Tope de la seña** | Si una reserva, sumada a lo que la profesional todavía debe de otras, pasa el monto que fija Yanina en Ajustes ($280.000 al empezar), se paga completa: así nadie deja solo la seña de una reserva grande, ni la parte en varias chicas para esquivarlo. La opción de seña aparece apagada y dice por qué. |
+| **Máquinas por hora** | En «Máquinas» se alquila un equipo solo por las horas que hace falta, dentro de un turno ya reservado: se ve qué horas están libres, se paga por Mercado Pago y se puede quitar sin cancelar el turno. Dos profesionales pueden usar la misma máquina la misma mañana a distinta hora. |
 | **Lista de espera** | Al tocar un horario "Ocupado" se puede pedir "Avisame si se libera". Si alguien cancela, se rechaza un pago o Yanina libera el horario, le llega un mail y una notificación. |
 | **Agregar a Google Calendar** | Cada reserva próxima tiene un botón para sumarla al calendario del celular. |
 | **Etiqueta "Semanal" o "Varios días"** | Las reservas hechas juntas se identifican en "Mis reservas": "Semanal" si caen todas el mismo día de la semana y "Varios días" si se sumaron días distintos. |
@@ -28,7 +27,7 @@ Revisión completa de la demo pensando en su objetivo: **convencer a la Dra. Yan
 ### Para Yanina
 | Mejora | Por qué |
 |---|---|
-| **Vista semanal** | Además de la vista por día, un tablero con los 3 boxes y los 7 días de un vistazo. Tocando un día se abre en detalle. |
+| **Día, semana o mes** | La profesional, en Reservar, y la administradora, en su Agenda, eligen cómo mirarla. La semana es un tablero con todos los boxes y los 7 días, y se reserva tocando un horario. En el mes, cada día dice cuántos turnos libres quedan y qué hay anotado (la profesional ve solo lo suyo). Tocando un día se abre en detalle. |
 | **Reservar para un inquilino** | Desde un horario libre: elige al profesional, si cobró todo, la seña o nada, y si fue en efectivo o por transferencia. Al inquilino le llega el mail. |
 | **Devoluciones** | Botón "Ya la devolví": la devolución sale de la lista y se le avisa al inquilino. |
 | **Ficha de cada inquilino** | Tocando el nombre se ve el total abonado, las horas usadas, las cancelaciones y sus próximos turnos. |

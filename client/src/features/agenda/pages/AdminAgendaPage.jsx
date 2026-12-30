@@ -10,8 +10,7 @@ import { BoxInfoDialog, boxStyle } from '../../boxes/index.js';
 import { ReservationDetailDialog } from '../../reservations/index.js';
 import { useStats } from '../../stats/index.js';
 import { agendaApi } from '../api/agenda.api.js';
-import { useDayNav } from '../hooks/useDayNav.js';
-import { useAgendaView } from '../hooks/useAgendaView.js';
+import { useAgendaNav } from '../hooks/useAgendaNav.js';
 import { useViewAgenda } from '../hooks/useAgenda.js';
 import { useAddBlock, useAddWindow, useRemoveBlock, useRemoveWindow } from '../hooks/useAdminAgenda.js';
 import { DayCalendar, Legend } from '../components/DayCalendar.jsx';
@@ -22,8 +21,8 @@ import { AdminSlot, WeekChip } from '../components/admin/AdminSlot.jsx';
 import { RangeDialog } from '../components/admin/RangeDialog.jsx';
 import { AdminBookDialog } from '../components/admin/AdminBookDialog.jsx';
 import { BlockDetailDialog, FreeSlotDialog, GapsDialog } from '../components/admin/SlotDialogs.jsx';
+import { adminEvent } from '../utils/month-events.js';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
-import { adminEvents } from '../utils/days.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -31,10 +30,9 @@ const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 export function AdminAgendaPage() {
   useTitle('Agenda');
   const { user } = useSession();
-  const { view, setView, openDay, keepView } = useAgendaView('onzari-vista-agenda');
-  const nav = useDayNav(keepView);
+  const nav = useAgendaNav('onzari-vista-agenda');
   const settings = useSettings();
-  const agenda = useViewAgenda(view, nav);
+  const agenda = useViewAgenda(nav);
   const stats = useStats();
   const toast = useToast();
   const addBlock = useAddBlock();
@@ -198,7 +196,7 @@ export function AdminAgendaPage() {
             </Link>
           )}
         </div>
-        <ViewSwitch view={view} onChange={setView} />
+        <ViewSwitch nav={nav} />
       </div>
 
       {(agenda.error && !agenda.data) || (settings.error && !s) ? (
@@ -209,20 +207,13 @@ export function AdminAgendaPage() {
             settings.refetch();
           }}
         />
-      ) : view === 'mes' ? (
-        <MonthView
-          agenda={agenda.data}
-          nav={nav}
-          isFetching={agenda.isFetching}
-          onOpenDay={openDay}
-          eventsOf={adminEvents}
-        />
-      ) : view === 'semana' ? (
+      ) : nav.view === 'mes' ? (
+        <MonthView agenda={agenda.data} nav={nav} isFetching={agenda.isFetching} eventOf={adminEvent} />
+      ) : nav.view === 'semana' ? (
         <WeekView
           agenda={agenda.data}
           nav={nav}
           isFetching={agenda.isFetching}
-          onOpenDay={openDay}
           renderChip={(item, box, date) => <WeekChip item={item} box={box} date={date} onAction={onAction} />}
         />
       ) : (
@@ -238,7 +229,7 @@ export function AdminAgendaPage() {
         />
       )}
 
-      {view === 'mes' ? (
+      {nav.view === 'mes' ? (
         <MonthLegend boxes={boxes} own />
       ) : (
         <Legend

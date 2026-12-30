@@ -1,10 +1,10 @@
 import { Icon } from '../../../shared/ui/Icon.jsx';
 
 /**
- * Encabezado del calendario: qué se está mirando, las flechas para ir y volver, y "Hoy" si se está en otro
- * lado. unit: "Semana" o "Mes". onShift recibe -1, 1 o 0 (hoy).
+ * El encabezado del calendario: qué se está mirando y las flechas. unit: «Semana» o «Mes».
+ * onShift recibe -1, 1 o 0 (volver a hoy, que aparece cuando away).
  */
-export function CalTop({ label, unit, onShift, away }) {
+export function CalTop({ label, unit, away, onShift }) {
   return (
     <div className="cal-top">
       <button

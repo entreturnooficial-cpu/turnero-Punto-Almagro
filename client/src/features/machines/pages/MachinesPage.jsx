@@ -9,14 +9,13 @@ import { RentMachineDialog } from '../components/RentMachineDialog.jsx';
 
 /**
  * Máquinas: los equipos para usar durante un turno, con foto, para qué sirven y cuánto salen por hora.
- * Desde acá se alquilan por las horas que hagan falta. Se actualiza sola con las que el consultorio
- * carga en Ajustes.
+ * Desde acá se alquilan por horas. Se actualiza sola con las que el consultorio carga en Ajustes.
  */
 export function MachinesPage() {
   useTitle('Máquinas');
   const machines = useQuery({ queryKey: ['machines'], queryFn: catalogApi.machines });
-  const active = (machines.data ?? []).filter((m) => m.active !== false);
   const [renting, setRenting] = useState(null); // la máquina que se está alquilando
+  const active = (machines.data ?? []).filter((m) => m.active !== false);
 
   return (
     <>

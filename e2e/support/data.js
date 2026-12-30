@@ -1,6 +1,6 @@
 /* global Buffer */
 import { expect } from '@playwright/test';
-import { addDays, fmtDate, range, shortRange } from '../../client/src/shared/utils/format.js';
+import { addDays, fmtDate, fmtDateShort, range, shortRange } from '../../client/src/shared/utils/format.js';
 
 /*
  * Preparar datos por la API real (como la administradora) y armar los textos que muestra la UI.
@@ -53,7 +53,7 @@ export const reservationText = (box, date, start, end) => `${box} · ${fmtDate(d
 /** Título accesible de una tarjeta de Mis reservas: "Lunes 14 de diciembre · Box 1 · 8 a 12 h". */
 export const cardHeading = (box, date, start, end) => `${fmtDate(date)} · ${box} · ${shortRange(start, end)}`;
 
-export { addDays, fmtDate, range };
+export { addDays, fmtDate, fmtDateShort, range };
 
 /** PNG válido de 1×1 (la API reconoce el tipo por el contenido, no por el nombre). */
 export const TINY_PNG = Buffer.from(

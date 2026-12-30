@@ -101,7 +101,7 @@ export function TenantSlot({ item, box, date, pos, onBook, onMine, onWait }) {
   );
 }
 
-/** Una ficha en la vista por semana: lo mismo que el bloque del día, más chico. */
+/** Una ficha en la vista por semana: las mismas acciones que en la vista por día. */
 export function TenantChip({ item, box, date, onBook, onMine, onWait }) {
   const time = <b>{shortRange(item.start, item.end)}</b>;
   const where = `${box.name} el ${fmtDate(date)} de ${range(item.start, item.end)}`;
@@ -109,7 +109,7 @@ export function TenantChip({ item, box, date, onBook, onMine, onWait }) {
   if (item.kind === 'libre') {
     if (item.locked)
       return (
-        <span className="chip chip-past" title="Todavía no se puede reservar tan adelante">
+        <span className="chip chip-past is-locked" title="Todavía no se puede reservar tan adelante">
           {time}Todavía no
         </span>
       );
@@ -126,6 +126,7 @@ export function TenantChip({ item, box, date, onBook, onMine, onWait }) {
       </button>
     );
   }
+
   if (item.kind === 'reserva' && item.mine) {
     const pending = item.reservation?.status === 'pendiente_pago';
     return (
@@ -140,6 +141,7 @@ export function TenantChip({ item, box, date, onBook, onMine, onWait }) {
       </button>
     );
   }
+
   if (isPast(date, item.start)) return <span className="chip chip-busy">{time}Ocupado</span>;
   return (
     <button

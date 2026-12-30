@@ -11,8 +11,9 @@ import {
   today,
   weekday,
 } from '../../../shared/utils/format.js';
+import { boxStyle } from '../../boxes/index.js';
 import { useSwipe } from '../hooks/useSwipe.js';
-import { boxVar, dayInfo, isHoliday } from '../utils/days.js';
+import { dayInfo, isHoliday } from '../utils/day-info.js';
 import { CalTop } from './CalTop.jsx';
 
 function DayStrip({ weekStart, day, days, onPick }) {
@@ -22,7 +23,7 @@ function DayStrip({ weekStart, day, days, onPick }) {
       {Array.from({ length: 7 }, (_, i) => {
         const date = addDays(weekStart, i);
         const data = days?.find((d) => d.date === date);
-        const { pct, text: info, dim } = dayInfo(data, date);
+        const { pct, text: info, dim } = dayInfo(data);
         const cls = ['day-btn', date === day && 'active', date === t && 'is-today', dim && 'dim']
           .filter(Boolean)
           .join(' ');
@@ -51,7 +52,7 @@ function DayStrip({ weekStart, day, days, onPick }) {
 /**
  * Agenda de un día con una columna por box y los bloques en proporción a su duración.
  * renderItem(item, box, date, pos) dibuja cada bloque; pos.style lo ubica en la grilla.
- * La usa la inquilina y, en la etapa siguiente, la administradora.
+ * La usan la inquilina y la administradora.
  */
 export function DayCalendar({ agenda, settings, nav, renderItem, onBoxInfo, isFetching = false }) {
   const { day, weekStart, dir, goTo, shiftDay, shiftWeek } = nav;
@@ -109,12 +110,12 @@ export function DayCalendar({ agenda, settings, nav, renderItem, onBoxInfo, isFe
         <div className={`tl${anim}`} key={day} style={{ '--cols': boxes.length }}>
           <div className="tl-head">
             <span />
-            {boxes.map((b, i) => (
+            {boxes.map((b) => (
               <button
                 key={b.id}
                 type="button"
                 className="tl-boxhead"
-                style={boxVar(i)}
+                style={boxStyle(boxes, b.id)}
                 onClick={() => onBoxInfo?.(b)}
                 aria-label={`Qué tiene ${b.name}`}
               >
@@ -133,7 +134,13 @@ export function DayCalendar({ agenda, settings, nav, renderItem, onBoxInfo, isFe
               ))}
             </div>
             {boxes.map((b, bi) => (
-              <div key={b.id} className="tl-col" style={boxVar(bi)} role="list" aria-label={b.name}>
+              <div
+                key={b.id}
+                className="tl-col"
+                style={boxStyle(boxes, b.id)}
+                role="list"
+                aria-label={b.name}
+              >
                 {lists[bi].map((it, n) => {
                   const pos = {
                     style: {
@@ -164,8 +171,8 @@ export function DayCalendar({ agenda, settings, nav, renderItem, onBoxInfo, isFe
 
   const away = weekStart !== startOfWeek(t) || day !== t;
   return (
-    <div className="cal" {...swipe} aria-busy={isFetching}>
-      <CalTop label={fmtWeek(weekStart)} unit="Semana" onShift={shiftWeek} away={away} />
+    <div className="cal" aria-busy={isFetching} {...swipe}>
+      <CalTop label={fmtWeek(weekStart)} unit="Semana" away={away} onShift={shiftWeek} />
       <DayStrip weekStart={weekStart} day={day} days={agenda?.days} onPick={goTo} />
       <div className="day-bar">
         <button

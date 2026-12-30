@@ -10,15 +10,16 @@ import {
   shortRange,
   weekday,
 } from '../../../shared/utils/format.js';
-import { gcalUrl, isActive, machineLabel, payLabel, statusKey } from '../utils/reservations.js';
+import { isRented, machineLabel } from '../../settings/index.js';
+import { gcalUrl, isActive, payLabel, statusKey } from '../utils/reservations.js';
 
 /**
  * Una reserva en Mis reservas: fecha, box, estado, cuánto se pagó y lo que se puede hacer
  * (pagar por Mercado Pago lo pendiente o el saldo, cambiar de día, agendarla en Google Calendar, cancelar).
  * Si la administración la pasó de box por un imprevisto (needsAnswer), pregunta si le sirve: la puede
  * confirmar, elegir otro día o cancelar.
+ * Las máquinas alquiladas por horas van en su renglón, con «Quitar» (onRemoveMachine).
  * groupLabel: si se reservó junto con otras ("Semanal" o "Varios días").
- * Las máquinas alquiladas por horas van en su renglón, con la opción de quitarlas (onRemoveMachine).
  */
 export function ReservationCard({
   r,
@@ -30,10 +31,10 @@ export function ReservationCard({
   onPay,
   onReschedule,
   canReschedule,
+  onRemoveMachine,
   onConfirmBox,
   confirming,
   boxName,
-  onRemoveMachine,
 }) {
   const future = !isPast(r.date, r.start);
   const active = isActive(r, now);
@@ -97,9 +98,10 @@ export function ReservationCard({
       </button>,
     );
 
+  const wholeTurn = (r.machines ?? []).filter((m) => !isRented(m)).map((m) => m.name);
+  const rented = (r.machines ?? []).filter(isRented);
+
   const holdTime = holding ? fmtTime(r.holdUntil) : null;
-  const rented = (r.machines ?? []).filter((m) => m.amount);
-  const included = (r.machines ?? []).filter((m) => !m.amount); // las que van por todo el turno
   return (
     <article className={`res-card${active ? '' : ' faded'}${r.needsAnswer ? ' ask' : ''}`} style={style}>
       <div className="res-date" aria-hidden="true">
@@ -119,29 +121,26 @@ export function ReservationCard({
           {r.box?.name} · {shortRange(r.start, r.end)}
         </h3>
         <p className="muted small">{payLabel(r)}</p>
-        {(r.service || included.length > 0) && (
+        {(r.service || wholeTurn.length > 0) && (
           <p className="res-extra">
-            {[r.service, included.length && `Con ${included.map((m) => m.name).join(', ')}`]
-              .filter(Boolean)
-              .join(' · ')}
+            {[r.service, wholeTurn.length > 0 && `Con ${wholeTurn.join(', ')}`].filter(Boolean).join(' · ')}
           </p>
         )}
         {rented.map((m) => (
           <p key={`${m.machine}-${m.start}`} className="res-extra res-machine">
-            <Icon name="machine" size={15} />
             <span>
-              {machineLabel(m)} · {money(m.amount)}
-              {r.status === 'confirmada' && !isPast(r.date, r.end) && (
-                <button
-                  type="button"
-                  className="inline-link"
-                  aria-label={`Quitar ${machineLabel(m)}`}
-                  onClick={() => onRemoveMachine(r, m)}
-                >
-                  Quitar
-                </button>
-              )}
+              Con {machineLabel(m)} · {money(m.amount)}
             </span>
+            {future && r.status === 'confirmada' && (
+              <button
+                type="button"
+                className="inline-link"
+                aria-label={`Quitar ${machineLabel(m)}`}
+                onClick={() => onRemoveMachine(r, m)}
+              >
+                Quitar
+              </button>
+            )}
           </p>
         ))}
         {r.needsAnswer && (

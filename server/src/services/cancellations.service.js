@@ -10,6 +10,7 @@ import * as T from '../utils/mail-templates.util.js';
 export function createCancellationsService({
   settingsService,
   availabilityService,
+  machinesService,
   bookingsService,
   notifier,
   hooks,
@@ -40,8 +41,7 @@ export function createCancellationsService({
     const settings = await settingsService.get();
     const refund = refundFor(settings, r, now(), { byAdmin });
     const updated = await reservationDao.cancel(
-      r._id,
-      r.status,
+      r,
       {
         at: clock(),
         by: byAdmin ? 'admin' : 'tenant',
@@ -51,7 +51,7 @@ export function createCancellationsService({
       },
       answered(r, 'cancelado', clock()),
     );
-    // Si dos pedidos llegan juntos, solo uno cancela.
+    // Si dos pedidos llegan juntos, solo uno cancela. Tampoco si en el medio entró un pago o se quitó una máquina.
     if (!updated) throw conflict('La reserva cambió mientras la cancelabas. Revisala de nuevo.');
 
     const tenant = r.tenant;
@@ -80,38 +80,41 @@ export function createCancellationsService({
     return bookingsService.toDto(updated);
   }
 
-  /* ---------- Quitar una máquina alquilada por horas (el turno sigue) ---------- */
+  /* ---------- Quitar una máquina alquilada por horas (el turno sigue en pie) ---------- */
 
-  /** La reserva, la máquina que se quiere quitar y cuánto se devuelve. */
-  async function rentedMachine(viewer, id, { machineId, start }) {
+  /** La máquina que se quiere quitar ({ machineId, start }) y lo que se devuelve por ella. */
+  async function rentalToRemove(viewer, id, which) {
     const r = await bookingsService.getFor(viewer, id);
-    const m = r.machines.find((x) => String(x.machine) === machineId && x.start === start && x.amount > 0);
-    if (r.status !== 'confirmada' || !m) throw notFound('Esa máquina ya no está en este turno.');
-    if (isPast(r.date, r.end, now())) throw badRequest('El turno ya pasó: la máquina no se puede quitar.');
-    const settings = await settingsService.get();
-    return { r, m, refund: machineRefundFor(settings, r, m, now(), { byAdmin: viewer.role === 'admin' }) };
+    const machine = machinesService.findRental(r, which);
+    if (!machine) throw notFound('Esa máquina ya no está en el turno.');
+    if (r.status !== 'confirmada' || isPast(r.date, r.end, now()))
+      throw badRequest('En ese turno ya no se pueden quitar máquinas.');
+    const byAdmin = viewer.role === 'admin';
+    const refund = machineRefundFor(await settingsService.get(), r, machine, now(), { byAdmin });
+    return { r, machine, refund, byAdmin };
   }
 
-  /** "Si la quitás te devolvemos $X", o por qué ya no se puede. */
-  const previewMachine = async (viewer, id, which) => (await rentedMachine(viewer, id, which)).refund;
+  async function previewMachine(viewer, id, which) {
+    return (await rentalToRemove(viewer, id, which)).refund;
+  }
 
+  /** La profesional, con la anticipación de la política; la administradora, cuando quiera. */
   async function removeMachine(viewer, id, which) {
-    const { r, m, refund } = await rentedMachine(viewer, id, which);
+    const { r, machine, refund, byAdmin } = await rentalToRemove(viewer, id, which);
     if (!refund.allowed) throw badRequest(refund.rule);
-    const byAdmin = viewer.role === 'admin';
-    let refunds = [];
-    const updated = await availabilityDao.withBoxDayLocks(
-      [{ boxId: m.machine, date: r.date }],
-      async (session) => {
-        const next = await reservationDao.removeMachine(r, m, session, { waiting: awaitsAnswer(r) });
-        // Si dos pedidos llegan juntos, uno solo la quita (y se devuelve una sola vez).
-        if (!next) throw conflict('El turno cambió mientras la quitabas. Revisalo de nuevo.');
-        refunds = await refundsService.planMachine(r, refund.amount, session);
-        return next;
-      },
-    );
-    await notifier.notify(r.tenant, ...T.maquinaQuitada(r.tenant, r, m, byAdmin));
-    if (!byAdmin) await notifier.notifyAdmins(...T.maquinaQuitadaParaAdmin(r.tenant, r, m));
+    const locks = [{ boxId: machine.machine, date: r.date }];
+    const { updated, refunds } = await availabilityDao.withBoxDayLocks(locks, async (session) => {
+      const saved = await reservationDao.removeMachine(r, machine, session, { waiting: awaitsAnswer(r) });
+      // Si dos pedidos llegan juntos, uno solo la quita y se devuelve una sola vez.
+      if (!saved) throw conflict('El turno cambió mientras quitabas la máquina. Revisalo de nuevo.');
+      // La devolución se anota junto con el cambio: no puede quedar una cosa sin la otra.
+      return {
+        updated: saved,
+        refunds: await refundsService.planMachine(r, machine, refund.amount, session),
+      };
+    });
+    await notifier.notify(r.tenant, ...T.maquinaQuitada(r.tenant, r, machine, byAdmin));
+    if (!byAdmin) await notifier.notifyAdmins(...T.maquinaQuitadaParaAdmin(r.tenant, r, machine));
     await refundsService.processNow(refunds);
     return { reservation: bookingsService.toDto(updated), refund };
   }

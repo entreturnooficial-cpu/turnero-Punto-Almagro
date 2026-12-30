@@ -38,8 +38,9 @@ export function createAvailabilityService({ settingsService, clock = () => new D
   /**
    * Agenda de varios días con los boxes activos, filtrada según quién mira. `pricePerHour` es el
    * precio por hora de quien mira (el de su categoría, si tiene; si no, el general). Un box con
-   * precio propio se cobra a ese precio a todas: la página arma el de cada box con los dos (lo
-   * muestra arriba y en el cartel del box), igual que en el precio de cada horario.
+   * precio propio se cobra a ese precio a todas, salvo a quien tenga uno arreglado (`agreedPrice`): la
+   * página arma el de cada box con los tres (lo muestra arriba y en el cartel del box), igual que en el
+   * precio de cada horario.
    */
   async function getAgenda(viewer, from, to) {
     const span = daysBetween(from, to);
@@ -76,6 +77,7 @@ export function createAvailabilityService({ settingsService, clock = () => new D
       const category = await catalogDao.findCategory(viewer.category);
       if (category) pricePerHour = category.pricePerHour;
     }
+    const agreedPrice = isAdmin ? null : (viewer.agreedPrice ?? null);
     const lastBookable = addDays(startOfWeek(current.date), (settings.bookingWeeksAhead ?? 8) * 7 + 6);
 
     const days = [];
@@ -84,7 +86,7 @@ export function createAvailabilityService({ settingsService, clock = () => new D
       const byBox = {};
       for (const box of boxes) {
         const k = key(box._id, date);
-        const boxPrice = priceForBox(box, pricePerHour);
+        const boxPrice = priceForBox(box, pricePerHour, agreedPrice);
         const items = buildDayItems({
           settings,
           date,
@@ -110,7 +112,7 @@ export function createAvailabilityService({ settingsService, clock = () => new D
         boxes: byBox,
       });
     }
-    return { from, to, today: current.date, boxes, days, pricePerHour };
+    return { from, to, today: current.date, boxes, days, pricePerHour, agreedPrice };
   }
 
   /**

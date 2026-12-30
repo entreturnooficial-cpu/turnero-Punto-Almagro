@@ -1,16 +1,16 @@
-import { VIEWS } from '../hooks/useAgendaView.js';
+import { VIEWS } from '../hooks/useAgendaNav.js';
 
-/** Día, Semana o Mes. */
-export function ViewSwitch({ view, onChange }) {
+/** Cómo mirar la agenda: por día, semana o mes. */
+export function ViewSwitch({ nav }) {
   return (
     <div className="seg" role="group" aria-label="Vista">
       {VIEWS.map(([key, label]) => (
         <button
           key={key}
           type="button"
-          className={view === key ? 'on' : ''}
-          aria-pressed={view === key}
-          onClick={() => onChange(key)}
+          className={nav.view === key ? 'on' : ''}
+          aria-pressed={nav.view === key}
+          onClick={() => nav.setView(key)}
         >
           {label}
         </button>

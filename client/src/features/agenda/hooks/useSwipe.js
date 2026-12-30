@@ -1,6 +1,6 @@
 import { useRef } from 'react';
 
-/** Deslizar con el dedo hacia un costado para pasar al siguiente (1) o volver al anterior (-1). */
+/** Deslizar con el dedo: onShift recibe 1 (al siguiente) o -1 (al anterior). Devuelve lo que va en el elemento. */
 export function useSwipe(onShift) {
   const touch = useRef(null);
   return {

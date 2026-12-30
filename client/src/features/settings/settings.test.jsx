@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockApi, renderApp } from '../../test/renderApp.jsx';
 import { NOW, boxes, settings } from '../../test/fixtures.js';
@@ -20,11 +20,10 @@ const patchBody = (fetch, path) => {
 };
 
 describe('ajustes', () => {
-  it('guarda horarios, precios, días y la descripción de un box', async () => {
+  it('guarda horarios, precios y días', async () => {
     const fetch = mockApi(
       adminApi({
         'PATCH /settings': (b) => [200, { settings: { ...settings, ...b } }],
-        'PATCH /boxes/b1': (b) => [200, { box: { id: 'b1', name: 'Box 1', ...b } }],
       }),
     );
     renderApp('/admin/ajustes');
@@ -33,9 +32,6 @@ describe('ajustes', () => {
     await user.clear(price);
     await user.type(price, '12000');
     await user.click(screen.getByRole('checkbox', { name: 'Sáb' })); // lo saca
-    const desc = screen.getAllByLabelText('Qué tiene')[0];
-    await user.clear(desc);
-    await user.type(desc, 'Camilla nueva.');
     await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
     expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
     expect(patchBody(fetch, '/settings')).toMatchObject({
@@ -46,10 +42,21 @@ describe('ajustes', () => {
     });
     expect(patchBody(fetch, '/settings')).not.toHaveProperty('cbu');
     expect(screen.queryByLabelText('CBU o CVU')).not.toBeInTheDocument();
-    expect(patchBody(fetch, '/boxes/b1')).toEqual({ desc: 'Camilla nueva.' });
-    expect(fetch.mock.calls.some(([url, o]) => o.method === 'PATCH' && url.endsWith('/boxes/b2'))).toBe(
-      false,
-    );
+  });
+
+  it('guarda el mínimo para alquilar una máquina y si se mueve de un box a otro', async () => {
+    const fetch = mockApi(adminApi({ 'PATCH /settings': (b) => [200, { settings: { ...settings, ...b } }] }));
+    renderApp('/admin/ajustes');
+    const user = userEvent.setup();
+    const min = await screen.findByLabelText('Mínimo para alquilar una máquina');
+    expect(min).toHaveValue('1');
+    await user.selectOptions(min, '2');
+    const moves = screen.getByRole('checkbox', { name: /Una máquina se puede pasar de un box a otro/ });
+    expect(moves).toBeChecked();
+    await user.click(moves);
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
+    expect(patchBody(fetch, '/settings')).toMatchObject({ machineMinHours: 2, machinesMove: false });
   });
 
   it('abre un feriado y cierra otro día, avisando si ya hay reservas', async () => {
@@ -72,56 +79,88 @@ describe('ajustes', () => {
     });
   });
 
-  it('guarda el mínimo para alquilar una máquina y si se puede mover de un box a otro', async () => {
-    const fetch = mockApi(adminApi({ 'PATCH /settings': (b) => [200, { settings: { ...settings, ...b } }] }));
-    renderApp('/admin/ajustes');
-    const user = userEvent.setup();
-    const min = await screen.findByRole('combobox', { name: 'Mínimo para alquilar una máquina' });
-    expect(min).toHaveValue('1');
-    await user.selectOptions(min, '2');
-    const moves = screen.getByRole('checkbox', { name: /Una máquina se puede pasar de un box a otro/ });
-    expect(moves).toBeChecked();
-    await user.click(moves);
-    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
-    expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
-    expect(patchBody(fetch, '/settings')).toMatchObject({ machineMinHours: 2, machinesMove: false });
-  });
+  describe('boxes', () => {
+    /** La parte «Boxes», con lo que responde el servidor a cada pedido. */
+    async function openBoxes(routes = {}, list = boxes) {
+      const fetch = mockApi(adminApi({ 'GET /boxes': () => [200, { boxes: list }], ...routes }));
+      renderApp('/admin/ajustes');
+      const panel = within(await screen.findByRole('region', { name: 'Boxes' }));
+      const card = (name) => within(panel.getByRole('listitem', { name }));
+      return { fetch, panel, card, user: userEvent.setup() };
+    }
+    const sent = (fetch, method, path) =>
+      fetch.mock.calls.filter(([url, o]) => o?.method === method && url.endsWith(path));
 
-  it('pone y saca el precio propio de cada box', async () => {
-    const fetch = mockApi(
-      adminApi({
-        'GET /boxes': () => [200, { boxes: [boxes[0], { ...boxes[1], pricePerHour: 18000 }] }],
-        'PATCH /settings': (b) => [200, { settings: { ...settings, ...b } }],
-        'PATCH /boxes/b1': (b) => [200, { box: { ...boxes[0], ...b } }],
-        'PATCH /boxes/b2': (b) => [200, { box: { ...boxes[1], ...b } }],
-      }),
-    );
-    renderApp('/admin/ajustes');
-    const user = userEvent.setup();
-    const form = (await screen.findByRole('heading', { name: 'Boxes' })).closest('form');
-    const [p1, p2] = within(form).getAllByLabelText('Precio por hora');
-    expect(p1).toHaveValue('');
-    expect(p1).toHaveAttribute('placeholder', 'Según la categoría');
-    expect(p2).toHaveValue('18000');
-    await user.type(p1, '$ 15.000');
-    await user.clear(p2);
-    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
-    expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
-    expect(patchBody(fetch, '/boxes/b1')).toEqual({ pricePerHour: 15000 });
-    expect(patchBody(fetch, '/boxes/b2')).toEqual({ pricePerHour: null }); // vuelve al de la categoría
-  });
+    it('está todo en una sola parte', async () => {
+      const { panel, card } = await openBoxes();
+      expect(screen.queryByRole('heading', { name: 'Tus boxes' })).toBeNull();
+      expect(screen.queryByRole('heading', { name: 'Fotos de los boxes' })).toBeNull();
+      expect(panel.getByRole('button', { name: 'Agregar un box' })).toBeInTheDocument();
+      for (const { name } of boxes) {
+        expect(card(name).getByLabelText('Subir foto')).toBeInTheDocument();
+        expect(card(name).getByLabelText('Nombre')).toHaveValue(name);
+        expect(card(name).getByRole('button', { name: `Sacar ${name}` })).toBeInTheDocument();
+      }
+    });
 
-  it('avisa antes de mandar si el precio de un box está mal escrito', async () => {
-    const fetch = mockApi(adminApi());
-    renderApp('/admin/ajustes');
-    const user = userEvent.setup();
-    const form = (await screen.findByRole('heading', { name: 'Boxes' })).closest('form');
-    await user.type(within(form).getAllByLabelText('Precio por hora')[0], '15000,50');
-    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      'Revisá el precio por hora de «Box 1»: un número sin centavos, o vacío para cobrar según la categoría.',
-    );
-    expect(fetch.mock.calls.some(([, o]) => o.method === 'PATCH')).toBe(false);
+    it('cada dato se guarda al salir del campo, y el precio se puede sacar', async () => {
+      const { fetch, card, user } = await openBoxes(
+        {
+          'PATCH /boxes/b1': (b) => [200, { box: { ...boxes[0], ...b } }],
+          'PATCH /boxes/b2': (b) => [200, { box: { ...boxes[1], ...b } }],
+        },
+        [boxes[0], { ...boxes[1], pricePerHour: 18000 }],
+      );
+      const price = card('Box 1').getByLabelText('Precio por hora');
+      expect(price).toHaveAttribute('placeholder', 'Según la categoría');
+      await user.type(price, '$ 15.000');
+      await user.tab();
+      expect(await screen.findByText('Guardado.')).toBeInTheDocument();
+      expect(patchBody(fetch, '/boxes/b1')).toEqual({ pricePerHour: 15000 });
+
+      expect(card('Box 2').getByLabelText('Precio por hora')).toHaveValue('18000');
+      await user.clear(card('Box 2').getByLabelText('Precio por hora'));
+      await user.tab();
+      await waitFor(() => expect(patchBody(fetch, '/boxes/b2')).toEqual({ pricePerHour: null })); // el de la categoría
+
+      await user.click(card('Box 2').getByLabelText('Nombre')); // entrar y salir sin tocar no guarda
+      await user.tab();
+      expect(sent(fetch, 'PATCH', '/boxes/b2')).toHaveLength(1);
+    });
+
+    it('un dato mal escrito se avisa en ese box, no se guarda y no se borra', async () => {
+      const { fetch, card, user } = await openBoxes();
+      const price = card('Box 1').getByLabelText('Precio por hora');
+      await user.type(price, '15000,50');
+      await user.tab();
+      expect(card('Box 1').getByRole('alert')).toHaveTextContent('Revisá el precio: un número sin centavos');
+      expect(price).toHaveValue('15000,50');
+      await user.click(card('Box 1').getByLabelText('Qué tiene')); // salir de otro campo no borra el aviso
+      await user.tab();
+      expect(card('Box 1').getByRole('alert')).toHaveTextContent('Revisá el precio');
+      await user.clear(price);
+      await user.clear(card('Box 1').getByLabelText('Nombre'));
+      await user.tab();
+      expect(card('Box 1').getByRole('alert')).toHaveTextContent('El box tiene que tener un nombre.');
+      expect(sent(fetch, 'PATCH', '/boxes/b1')).toHaveLength(0);
+    });
+
+    it('agrega un box, saca otro y dice por qué uno con reservas no se desactiva', async () => {
+      const why = 'Ese box tiene reservas por delante: cambialas o cancelalas antes de desactivarlo.';
+      const { fetch, panel, card, user } = await openBoxes({
+        'POST /boxes': (b) => [201, { box: { id: 'b9', active: true, ...b } }],
+        'DELETE /boxes/b2': () => [204, null],
+        'PATCH /boxes/b1': () => [409, { error: { code: 'CONFLICT', message: why } }],
+      });
+      await user.click(panel.getByRole('button', { name: 'Agregar un box' }));
+      expect(await screen.findByText(/^Agregaste Box/)).toBeInTheDocument();
+      await user.click(card('Box 2').getByRole('button', { name: 'Sacar Box 2' }));
+      expect(sent(fetch, 'DELETE', '/boxes/b2')).toHaveLength(0); // primero pregunta
+      await user.click(await screen.findByRole('button', { name: 'Sacarlo' }));
+      expect(await screen.findByText('Sacaste Box 2.')).toBeInTheDocument();
+      await user.click(card('Box 1').getByRole('button', { name: 'Desactivar' }));
+      expect(await card('Box 1').findByRole('alert')).toHaveTextContent(why);
+    });
   });
 
   it('avisa antes de mandar si la seña no es un porcentaje válido', async () => {

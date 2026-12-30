@@ -29,6 +29,7 @@ export function RulesPage() {
   const myCategoryId = typeof user?.category === 'object' ? user?.category?.id : user?.category;
   const myCategory = categories.data?.find((c) => c.id === myCategoryId);
   const hourPrice = myCategory?.pricePerHour ?? s?.pricePerHour;
+  const agreed = user?.agreedPrice; // el que arregló con la administradora: vale en cualquier box
   const activeMachines = (machines.data ?? []).filter((m) => m.active !== false);
   // Los boxes con precio propio se cobran a ese precio, sin importar la categoría.
   const ownPrice = (b) => Number.isFinite(b.pricePerHour);
@@ -72,7 +73,7 @@ export function RulesPage() {
                   {b.name}
                 </h3>
                 {b.desc && <p>{b.desc}</p>}
-                {s && <p className="small muted">{money(priceForBox(b, hourPrice))} la hora</p>}
+                {s && <p className="small muted">{money(priceForBox(b, hourPrice, agreed))} la hora</p>}
               </article>
             ))}
           </div>
@@ -97,7 +98,7 @@ export function RulesPage() {
             <div>
               <small>Turno</small>
               <strong>
-                {s.slotHours} h · {priceRangeText(boxes.data, hourPrice, s.slotHours)}
+                {s.slotHours} h · {priceRangeText(boxes.data, hourPrice, { hours: s.slotHours, agreed })}
               </strong>
             </div>
             <div>
@@ -105,7 +106,12 @@ export function RulesPage() {
               <strong>{s.depositPct}%</strong>
             </div>
           </div>
-          {myCategory && !allOwn && (
+          {agreed && (
+            <p className="muted small">
+              Tenés un precio arreglado: <strong>{money(agreed)} la hora</strong>, en cualquier box.
+            </p>
+          )}
+          {myCategory && !allOwn && !agreed && (
             <p className="muted small">
               Tu categoría es <strong>{myCategory.name}</strong>: {money(myCategory.pricePerHour)} la hora
               {someOwn ? ', salvo en los boxes que tienen su propio precio' : ''}.

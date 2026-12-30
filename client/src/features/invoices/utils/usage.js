@@ -28,7 +28,7 @@ export function usageLines(items = []) {
       const name = String(machine ?? '').trim();
       if (name) add(machines, name, minutes);
     }
-    for (const m of item.rentals ?? []) add(machines, m.name, Math.round(m.hours * 60));
+    for (const { name, hours } of item.rentals ?? []) add(machines, name.trim(), Math.round(hours * 60));
   }
   return [
     ...[...spaces].sort(byName).map(([name, minutes]) => ({ label: name, minutes })),

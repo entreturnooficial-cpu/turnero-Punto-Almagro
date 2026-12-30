@@ -157,6 +157,8 @@ export function BookingDialog({ slot, settings, onClose }) {
   // turno de la agenda.
   const pricePerHour = slot.price ? slot.price / ((end - start) / 60) : settings.pricePerHour;
   const q = quote(settings, start, end, { pricePerHour, machines: chosen });
+  // Lo que suman las máquinas marcadas a toda la reserva: van por todo el turno, en cada día elegido.
+  const machinesTotal = (q.total - quote(settings, start, end, { pricePerHour }).total) * Math.max(n, 1);
   // Tope de la seña: lo que ya debe de otras reservas más esta no puede pasar el monto de los
   // ajustes; si pasa, se paga completa (el servidor controla lo mismo).
   const cap = settings.depositCap;
@@ -166,8 +168,6 @@ export function BookingDialog({ slot, settings, onClose }) {
   const amountNow = each * n;
   const balance = (q.total - each) * n;
   const many = n > 1;
-  // Lo que suman las máquinas marcadas a toda la reserva: van por todo el turno, en cada día elegido.
-  const machinesTotal = (q.total - quote(settings, start, end, { pricePerHour }).total) * Math.max(n, 1);
   const busy = book.isPending;
 
   async function confirm() {
@@ -372,12 +372,11 @@ export function BookingDialog({ slot, settings, onClose }) {
                   {chosen.length > 0 && (
                     <>
                       <strong>
-                        {chosen.length === 1 ? 'Suma' : 'Suman'} {money(machinesTotal)}:
+                        {chosen.length === 1 ? 'Suma' : 'Suman'} {money(machinesTotal)}.
                       </strong>{' '}
                     </>
                   )}
-                  {!chosen.length ? 'Van' : chosen.length === 1 ? 'va' : 'van'} por todo el turno (
-                  {hoursLabel(end - start)}
+                  Van por todo el turno ({hoursLabel(end - start)}
                   {many ? `, en los ${n} turnos` : ''}). ¿Necesitás una máquina menos horas? Reservá el box y
                   después alquilala por hora en <Link to="/maquinas">Máquinas</Link>.
                 </p>

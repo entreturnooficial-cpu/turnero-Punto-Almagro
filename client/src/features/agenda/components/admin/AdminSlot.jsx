@@ -1,13 +1,8 @@
 import { Icon } from '../../../../shared/ui/Icon.jsx';
+import { machineLabel } from '../../../settings/index.js';
 import { isPast, money, range, shortRange } from '../../../../shared/utils/format.js';
 
 const firstName = (name = '') => name.split(' ')[0];
-
-/** "Con Sculp" o "Con Sculp de 10 a 12 h", para saber dónde tiene que estar cada máquina. */
-const machinesText = (res) =>
-  (res.machines ?? []).map((m) =>
-    m.end ? `Con ${m.name} de ${shortRange(m.start, m.end)}` : `Con ${m.name}`,
-  );
 
 /** Etiqueta corta del estado de pago de una reserva para la agenda. */
 function payTag(res) {
@@ -38,7 +33,8 @@ export function AdminSlot({ item, box, date, pos, onAction }) {
     const res = item.reservation;
     const tag = payTag(res);
     const pending = res.status === 'pendiente_pago';
-    const machines = machinesText(res);
+    // Qué máquinas van y a qué hora, para saber en qué box tiene que estar cada una.
+    const machines = (res.machines ?? []).map((m) => `Con ${machineLabel(m)}`);
     return (
       <button
         type="button"
@@ -53,7 +49,7 @@ export function AdminSlot({ item, box, date, pos, onAction }) {
         <span className="slot-label">{res.tenant?.name}</span>
         {res.tenant?.profession && <span className="slot-sub">{res.tenant.profession}</span>}
         {machines.map((text) => (
-          <span key={text} className="slot-sub slot-machine">
+          <span key={text} className="slot-machine">
             {text}
           </span>
         ))}

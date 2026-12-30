@@ -55,8 +55,8 @@ export const invoiceSchema = new mongoose.Schema(
           start: Number,
           end: Number,
           hours: Number,
-          machines: [String], // las que fueron por todo el turno
-          // Las que se alquilaron por horas, con lo que salió cada una (ya incluido en amount).
+          machines: [String], // las que van por todo el turno
+          // Las alquiladas por horas, cada una con las suyas (su monto ya está en amount).
           rentals: {
             type: [{ name: String, start: Number, end: Number, hours: Number, amount: Number, _id: false }],
             default: undefined,

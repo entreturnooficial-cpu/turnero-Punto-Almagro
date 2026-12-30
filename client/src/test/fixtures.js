@@ -30,6 +30,8 @@ export const settings = {
   payWindowMin: 15,
   maxBalances: null,
   depositNonRefundable: false,
+  machineMinHours: 1,
+  machinesMove: true,
   rescheduleMax: 1,
   rescheduleDaysBefore: 3,
   privacyText:

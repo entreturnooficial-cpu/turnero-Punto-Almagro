@@ -60,6 +60,11 @@ class ReservationMongoDao {
     return Reservation.exists({ box: boxId });
   }
 
+  /** ¿Tiene reservas en pie de esa fecha en adelante? */
+  existsUpcomingForBox(boxId, from, instant) {
+    return Reservation.exists({ box: boxId, date: { $gte: from }, ...active(instant) });
+  }
+
   /* ---------- Altas ---------- */
 
   createMany(list, session = null) {
@@ -144,10 +149,13 @@ class ReservationMongoDao {
 
   /* ---------- Cambios de estado (condicionales: si otro pedido cambió la reserva, no hacen nada) ---------- */
 
-  /** boxChange: lo que queda anotado si estaba esperando que confirmara un cambio de box. */
-  cancel(id, fromStatus, cancelData, boxChange = null) {
+  /**
+   * r: la reserva como se leyó (si en el medio cambió de estado o entró o salió plata, no hace nada: la
+   * devolución ya no sería esa). boxChange: lo que queda anotado si esperaba que confirmara un cambio de box.
+   */
+  cancel(r, cancelData, boxChange = null) {
     return Reservation.findOneAndUpdate(
-      { _id: id, status: fromStatus },
+      { _id: r._id, status: r.status, paid: r.paid },
       {
         $set: { status: 'cancelada', cancel: cancelData, ...(boxChange && { boxChange }) },
         $unset: { holdUntil: 1 },
@@ -246,7 +254,7 @@ class ReservationMongoDao {
       .session(session);
   }
 
-  /** Reservas activas de ese día que tienen alguna de esas máquinas (en qué horas: machineSpan). */
+  /** Reservas activas de un día que tienen alguna de esas máquinas (a qué hora: utils/machine.util.js). */
   findWithMachines(machineIds, date, instant, session = null) {
     return Reservation.find({
       'machines.machine': { $in: machineIds },
@@ -256,33 +264,23 @@ class ReservationMongoDao {
   }
 
   /**
-   * Suma a un turno una máquina alquilada por horas, ya pagada: solo si sigue confirmado, el mismo día y con esas
-   * horas adentro (si no, null). waiting: espera que responda un cambio de box; el precio de volver también la suma.
+   * Suma a un turno una máquina alquilada por horas, ya pagada, si el turno sigue como se leyó (si no, null).
+   * waiting: la pasaron de box y no respondió; lo que pagó también cuenta en el precio del turno que tenía.
    */
-  addMachine(r, entry, payment, session = null, { waiting = false } = {}) {
+  addMachine(r, machine, payment, session = null, { waiting = false } = {}) {
+    const { amount } = machine;
     return Reservation.findOneAndUpdate(
+      { _id: r._id, status: 'confirmada', date: r.date, start: r.start, end: r.end },
       {
-        _id: r._id,
-        status: 'confirmada',
-        date: r.date,
-        start: { $lte: entry.start },
-        end: { $gte: entry.end },
-      },
-      {
-        $push: { machines: entry, payments: payment },
-        $inc: {
-          total: entry.amount,
-          paid: entry.amount,
-          ...(waiting && { 'boxChange.from.total': entry.amount }),
-        },
+        $push: { machines: machine, payments: payment },
+        $inc: { total: amount, paid: amount, ...(waiting && { 'boxChange.from.total': amount }) },
       },
       { session, returnDocument: 'after' },
     ).populate(BOX);
   }
 
-  /** Quita una máquina alquilada por horas y lo que se pagó por ella (la devolución se anota aparte). */
-  removeMachine(r, entry, session = null, { waiting = false } = {}) {
-    const { machine, start, amount } = entry;
+  /** Quita de un turno una máquina alquilada por horas, con lo que se pagó por ella (si ya no está, null). */
+  removeMachine(r, { machine, start, amount }, session = null, { waiting = false } = {}) {
     return Reservation.findOneAndUpdate(
       { _id: r._id, status: 'confirmada', machines: { $elemMatch: { machine, start, amount } } },
       {
@@ -327,7 +325,7 @@ class ReservationMongoDao {
    * mientras tanto.
    * boxChange: el cambio de box que tiene que confirmar la profesional, o lo que respondió (null = se borra;
    * undefined = queda como estaba).
-   * machines: las máquinas con las horas corridas; solo si en el medio no se sumó ni se quitó ninguna.
+   * machines: las que tiene, con las horas corridas; solo si mientras tanto no se sumó ni se quitó ninguna.
    */
   moveTo(id, from, to, entry, { policyFrom, countIt, price = null, boxChange, machines }, session = null) {
     return Reservation.findOneAndUpdate(

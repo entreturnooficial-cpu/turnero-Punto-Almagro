@@ -1,4 +1,6 @@
 import { Outlet } from 'react-router';
+import { coverUrl, logoUrl, useBranding } from '../../../shared/branding/useBranding.js';
+import { Hero } from './Hero.jsx';
 import '../styles/auth.css';
 
 /** Vista previa de la agenda: tres columnas con turnos, como se ve adentro. */
@@ -46,10 +48,14 @@ function HeroPreview() {
 
 /** Pantallas de acceso: presentación a la izquierda (arriba en el celular) y el formulario. */
 export function AuthLayout() {
+  const branding = useBranding();
+  const own = logoUrl(branding);
   return (
     <div className="auth">
-      <section className="auth-hero">
-        <div className="auth-hero-inner">
+      <Hero photo={coverUrl(branding)}>
+        {own ? (
+          <img className="auth-logo own" src={own} alt="Punto Almagro · Consultorios y gabinetes" />
+        ) : (
           <img
             className="auth-logo"
             src="/logo-punto-almagro.png"
@@ -57,14 +63,14 @@ export function AuthLayout() {
             width="112"
             height="112"
           />
-          <h1>Tu lugar para atender, cómodo y habilitado.</h1>
-          <p className="hero-sub">
-            Consultorios y gabinetes habilitados por el Gobierno de la Ciudad y el Ministerio de Salud.
-            Reservás por turnos y pagás online.
-          </p>
-          <HeroPreview />
-        </div>
-      </section>
+        )}
+        <h1>Tu lugar para atender, cómodo y habilitado.</h1>
+        <p className="hero-sub">
+          Consultorios y gabinetes habilitados por el Gobierno de la Ciudad y el Ministerio de Salud. Reservás
+          por turnos y pagás online.
+        </p>
+        <HeroPreview />
+      </Hero>
       <main className="auth-panel">
         <div className="auth-card">
           <Outlet />

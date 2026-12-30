@@ -17,8 +17,8 @@ export function createPaymentsService({
   logger,
   settingsService,
   availabilityService,
-  bookingsService,
   machinesService,
+  bookingsService,
   notifier,
   refundsService,
   mpGateway, // mp-account.service: client() da el cliente de cobros de la cuenta del consultorio, o null (simulado)
@@ -51,29 +51,27 @@ export function createPaymentsService({
     return `${what} · ${r.box.name} · ${when} · ${range(r.start, r.end)}`;
   }
 
-  /** Con qué se cobra: la cuenta de Mercado Pago del consultorio, o el pago simulado. */
-  const payerOf = (mp) => ({
+  /** Los datos de un cobro nuevo (mp: el cliente de cobros, o null si son simulados). */
+  const checkoutData = (mp, tenant, rs, kind, amountEach) => ({
+    tenant: tenant._id,
+    reservations: rs.map((r) => r._id),
+    kind,
+    amount: amountEach * rs.length,
+    amountEach,
     provider: mp ? 'mercadopago' : 'simulado',
     ...(mp?.accountId && { mpAccount: mp.accountId }),
   });
 
   async function openCheckout(tenant, rs, kind, amountEach) {
     const mp = await mpGateway.client();
-    const checkout = await checkoutDao.create({
-      tenant: tenant._id,
-      reservations: rs.map((r) => r._id),
-      kind,
-      amount: amountEach * rs.length,
-      amountEach,
-      ...payerOf(mp),
-    });
+    const checkout = await checkoutDao.create(checkoutData(mp, tenant, rs, kind, amountEach));
     return linkCheckout(mp, checkout, tenant, {
       title: itemTitle(rs, kind),
       holdUntil: kind === 'reserva' ? rs[0].holdUntil : null,
     });
   }
 
-  /** Pide el link de pago de un cobro ya creado. holdUntil: hasta cuándo se puede pagar (null = sin límite). */
+  /** Pide el link de pago de un cobro y lo guarda. holdUntil: hasta cuándo se puede pagar. */
   async function linkCheckout(mp, checkout, tenant, { title, holdUntil }) {
     let link;
     if (!mp) {
@@ -117,24 +115,21 @@ export function createPaymentsService({
     return openCheckout(r.tenant, group, 'reserva', amountFor(settings, r));
   }
 
-  /**
-   * Alquila una máquina por horas dentro de un turno suyo ya confirmado: la retiene mientras se paga y
-   * devuelve el link. Se paga entera (no lleva seña).
-   */
+  /** Alquilar una máquina por horas en un turno confirmado: se la guarda y devuelve el link de pago. */
   async function checkoutForMachine(viewer, id, input) {
     const r = await bookingsService.getFor(viewer, id);
     assertOwner(viewer, r);
     const mp = await mpGateway.client();
-    const checkout = await machinesService.hold(r, input, payerOf(mp));
+    const checkout = await machinesService.hold(r, input, (rental, session) =>
+      checkoutDao.create({ ...checkoutData(mp, r.tenant, [r], 'maquina', rental.amount), rental }, session),
+    );
     const { name, date, start, end, holdUntil } = checkout.rental;
     try {
-      return await linkCheckout(mp, checkout, r.tenant, {
-        title: `${name} · ${fmtDateShort(date)} · ${range(start, end)}`,
-        holdUntil,
-      });
+      const title = `${name} · ${fmtDateShort(date)} · ${range(start, end)}`;
+      return await linkCheckout(mp, checkout, r.tenant, { title, holdUntil });
     } catch (err) {
-      await checkoutDao.releaseRentals(r._id, clock()); // sin link no se puede pagar: que no quede tomada
       logger.error({ err }, 'No se pudo crear el link de Mercado Pago de una máquina');
+      await machinesService.release(r); // sin link no la puede pagar: que no quede tomada
       throw conflict('No pudimos abrir Mercado Pago. Probá de nuevo en un rato.');
     }
   }
@@ -246,22 +241,22 @@ export function createPaymentsService({
     }
 
     if (checkout.kind === 'maquina') {
-      const updated = await machinesService.attach(checkout, paymentEntry('maquina'));
-      if (!updated) {
+      const { rental, amount } = checkout;
+      const r = await machinesService.attach(checkout, paymentEntry('maquina'));
+      if (!r) {
+        // Llegó tarde y la tomó otra, o el turno se canceló o cambió mientras pagaba: se devuelve entero, solo.
         await checkoutDao.setStatus(checkout._id, 'sin_maquina');
         await refundsService?.surplus({
           payment,
           tenantId: checkout.tenant,
           mpAccount: checkout.mpAccount,
-          why: 'llegó cuando la máquina ya no se podía sumar a ese turno',
+          why: 'llegó cuando la máquina ya no se podía sumar a tu turno',
         });
-        await notifier.notifyAdmins(...T.maquinaSinLugarParaAdmin(tenant, checkout.rental, checkout.amount));
+        await notifier.notifyAdmins(...T.maquinaSinLugarParaAdmin(tenant, rental, amount));
         return checkoutDao.findById(checkout._id);
       }
-      await notifier.notify(tenant, ...T.maquinaAlquilada(tenant, updated, checkout.rental, checkout.amount));
-      await notifier.notifyAdmins(
-        ...T.maquinaAlquiladaParaAdmin(tenant, updated, checkout.rental, checkout.amount),
-      );
+      await notifier.notify(tenant, ...T.maquinaAlquilada(tenant, r, rental, amount));
+      await notifier.notifyAdmins(...T.maquinaAlquiladaParaAdmin(tenant, r, rental, amount));
       return checkoutDao.findById(checkout._id);
     }
 

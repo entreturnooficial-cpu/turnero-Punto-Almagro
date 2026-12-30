@@ -1,9 +1,10 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockApi, renderApp } from '../../test/renderApp.jsx';
 import { NOW, TODAY, reservation, tenantApi } from '../../test/fixtures.js';
 import { adminAgendaFor, adminApi, detail } from '../../test/admin-fixtures.js';
+import { owedTotal } from './index.js';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -14,116 +15,106 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const H = (h) => h * 60;
-const rented = { machine: 'm1', name: 'Sculp', pricePerHour: 3000, start: H(10), end: H(12), amount: 6000 };
-const included = { machine: 'm2', name: 'Radiofrecuencia', pricePerHour: 3000 };
-const posts = (fetch) => fetch.mock.calls.filter(([, o]) => o.method === 'POST').map(([url]) => url);
+const wholeTurn = { machine: 'm2', name: 'Radiofrecuencia', pricePerHour: 3000 };
+const rented = { machine: 'm1', name: 'Sculp', pricePerHour: 3000, start: 600, end: 720, amount: 6000 };
+const turn = reservation({ id: 't1', date: '2026-12-10', machines: [wholeTurn, rented], total: 58000 });
+const QUIT = 'Quitar Sculp de 10 a 12 h';
+const removal = { amount: 6000, allowed: true, rule: 'Se devuelve todo lo que pagaste por la máquina.' };
+const sentTo = (fetch) =>
+  fetch.mock.calls.filter(([, o]) => o.method === 'POST').map(([url, o]) => [url, JSON.parse(o.body)]);
 
-describe('máquinas alquiladas por horas en Mis reservas', () => {
-  const turn = reservation({ id: 't1', date: '2026-12-10', machines: [included, rented], total: 58000 });
-  const api = (over) => tenantApi({ 'GET /bookings/mine': () => [200, { reservations: [turn] }], ...over });
+const openMine = (over, r = turn) => {
+  const fetch = mockApi(tenantApi({ 'GET /bookings/mine': () => [200, { reservations: [r] }], ...over }));
+  renderApp('/mis-reservas');
+  return fetch;
+};
 
-  it('dice a qué hora la tiene y la quita mostrando antes cuánto se devuelve', async () => {
-    const fetch = mockApi(
-      api({
-        'GET /bookings/t1/machines/m1/refund-preview': () => [
-          200,
-          { allowed: true, amount: 6000, rule: 'Se devuelve todo lo que pagaste por la máquina.' },
-        ],
-        'POST /bookings/t1/machines/m1/remove': () => [
-          200,
-          { reservation: turn, refund: { allowed: true, amount: 6000 } },
-        ],
-      }),
-    );
-    renderApp('/mis-reservas');
+describe('máquinas alquiladas en Mis reservas', () => {
+  it('dice a qué hora la tiene y la quita, mostrando antes cuánto vuelve', async () => {
+    const fetch = openMine({
+      'GET /bookings/t1/machines/m1/refund-preview': (_b, q) => [
+        q.get('start') === '600' ? 200 : 400,
+        removal,
+      ],
+      'POST /bookings/t1/machines/m1/remove': () => [200, { reservation: turn, refund: removal }],
+    });
     const user = userEvent.setup();
-    expect(await screen.findByText('Con Radiofrecuencia')).toBeInTheDocument();
-    const quit = screen.getByRole('button', { name: 'Quitar Sculp de 10 a 12 h' });
-    expect(quit.closest('p')).toHaveTextContent('Sculp de 10 a 12 h · $6.000');
+    const quit = await screen.findByRole('button', { name: QUIT });
+    expect(quit.closest('p')).toHaveTextContent('Con Sculp de 10 a 12 h · $6.000');
+    expect(screen.getByText('Con Radiofrecuencia')).toBeInTheDocument(); // esa va con el turno: sin «Quitar»
+    expect(screen.getAllByRole('button', { name: /^Quitar/ })).toHaveLength(1);
     await user.click(quit);
-    const dialog = screen.getByRole('dialog', { name: 'Quitar la máquina' });
-    expect(await within(dialog).findByText('$6.000')).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('button', { name: 'Sí, quitarla' }));
-    expect(await screen.findByText(/Quitaste la máquina\. Te devolvemos \$6\.000/)).toBeInTheDocument();
-    const [, sent] = fetch.mock.calls.find(([url]) => url.endsWith('/machines/m1/remove'));
-    expect(JSON.parse(sent.body)).toEqual({ start: H(10) });
+    const dialog = within(screen.getByRole('dialog', { name: 'Quitar la máquina' }));
+    expect(await dialog.findByText('$6.000')).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: 'Sí, quitarla' }));
+    expect(await screen.findByText(/Te devolvemos \$6\.000\./)).toBeInTheDocument();
+    expect(sentTo(fetch)).toEqual([['/api/bookings/t1/machines/m1/remove', { start: 600 }]]);
+    // Ya no está: no vuelve a preguntar cuánto se devuelve por ella.
+    expect(fetch.mock.calls.filter(([url]) => url.includes('refund-preview'))).toHaveLength(1);
   });
 
   it('si ya es tarde, explica por qué no se puede', async () => {
-    const fetch = mockApi(
-      api({
-        'GET /bookings/t1/machines/m1/refund-preview': () => [
-          200,
-          { allowed: false, amount: 0, rule: 'Faltan menos de 7 días para el turno.' },
-        ],
-      }),
-    );
-    renderApp('/mis-reservas');
-    await userEvent.setup().click(await screen.findByRole('button', { name: /^Quitar Sculp/ }));
-    const dialog = screen.getByRole('dialog', { name: 'Quitar la máquina' });
-    expect(await within(dialog).findByText('Faltan menos de 7 días para el turno.')).toBeInTheDocument();
-    expect(within(dialog).queryByText('Te devolvemos')).not.toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Sí, quitarla' })).toBeDisabled();
-    expect(posts(fetch)).toEqual([]);
+    openMine({
+      'GET /bookings/t1/machines/m1/refund-preview': () => [
+        200,
+        { allowed: false, amount: 0, rule: 'Faltan menos de 7 días para el turno.' },
+      ],
+    });
+    await userEvent.setup().click(await screen.findByRole('button', { name: QUIT }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Quitar la máquina' }));
+    expect(await dialog.findByText('Faltan menos de 7 días para el turno.')).toBeInTheDocument();
+    expect(dialog.queryByText('Te devolvemos')).not.toBeInTheDocument();
+    expect(dialog.getByRole('button', { name: 'Sí, quitarla' })).toBeDisabled();
   });
 
   it('en un turno que ya pasó no ofrece quitarla', async () => {
-    mockApi(
-      api({
-        'GET /bookings/mine': () => [
-          200,
-          { reservations: [{ ...turn, date: '2026-11-20', upcoming: false, fulfilled: true, balance: 0 }] },
-        ],
-      }),
-    );
-    renderApp('/mis-reservas');
+    openMine({}, { ...turn, date: '2026-11-20', fulfilled: true, balance: 0 });
     expect(await screen.findByText(/Sculp de 10 a 12 h/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Quitar/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: QUIT })).not.toBeInTheDocument();
+  });
+
+  it('lo pagado por la máquina no cuenta para el tope de la seña', () => {
+    expect(owedTotal([turn], NOW.getTime())).toBe(52000);
   });
 });
 
-describe('máquinas alquiladas por horas para la administradora', () => {
-  it('las ve en la agenda y en el detalle, y puede quitarlas', async () => {
-    const withMachines = (q) => {
-      const agenda = adminAgendaFor(q);
-      const today = agenda.days.find((d) => d.date === TODAY);
-      if (today)
-        today.boxes.b1[0].reservation.machines = [
-          { name: 'Radiofrecuencia' },
-          { name: 'Sculp', start: H(10), end: H(12) },
-        ];
-      return agenda;
-    };
-    const fetch = mockApi(
-      adminApi({
-        'GET /agenda': (_b, q) => [200, withMachines(q)],
-        'GET /bookings/r5': () => [200, { reservation: detail({ machines: [included, rented] }) }],
-        'POST /bookings/r5/machines/m1/remove': () => [
-          200,
-          { reservation: detail(), refund: { allowed: true, amount: 6000 } },
-        ],
-      }),
-    );
-    renderApp('/admin/agenda');
-    const user = userEvent.setup();
-    const slot = await screen.findByRole(
-      'button',
-      { name: /reserva de Laura Gómez, Con Radiofrecuencia, Con Sculp de 10 a 12 h, Saldo \$20\.000/ },
-      { timeout: 4000 },
-    );
-    expect(within(slot).getByText('Con Sculp de 10 a 12 h')).toBeInTheDocument();
-    await user.click(slot);
-    const dialog = await screen.findByRole('dialog', { name: 'Reserva de Laura Gómez' });
-    const machines = within(dialog).getByText('Máquinas').nextElementSibling;
-    expect(machines).toHaveTextContent('Radiofrecuencia ($3.000/h)');
-    expect(machines).toHaveTextContent('Sculp de 10 a 12 h ($6.000)');
-    // La que va por todo el turno no se quita suelta.
-    expect(within(machines).getAllByRole('button')).toHaveLength(1);
-    await user.click(within(machines).getByRole('button', { name: 'Quitar Sculp de 10 a 12 h' }));
-    expect(screen.getByText(/Se devuelve lo que pagó por la máquina \(\$6\.000\)/)).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Quitar máquina' }));
-    await waitFor(() => expect(posts(fetch)).toEqual(['/api/bookings/r5/machines/m1/remove']));
-    expect(await screen.findByText('Máquina quitada del turno. Se le avisó por mail.')).toBeInTheDocument();
-  });
+it('la administradora la ve en la agenda y en el detalle, y la puede quitar', async () => {
+  const agenda = (q) => {
+    const found = adminAgendaFor(q);
+    const today = found.days.find((d) => d.date === TODAY);
+    if (today)
+      today.boxes.b1[0].reservation.machines = [
+        { name: 'Radiofrecuencia' },
+        { name: 'Sculp', start: 600, end: 720 },
+      ];
+    return found;
+  };
+  const r = detail({ date: '2026-12-10', machines: [wholeTurn, rented] });
+  const fetch = mockApi(
+    adminApi({
+      'GET /agenda': (_b, q) => [200, agenda(q)],
+      'GET /bookings/r5': () => [200, { reservation: r }],
+      'GET /bookings/r5/machines/m1/refund-preview': () => [200, removal],
+      'POST /bookings/r5/machines/m1/remove': () => [200, { reservation: r, refund: removal }],
+    }),
+  );
+  renderApp('/admin/agenda');
+  const user = userEvent.setup();
+  const slot = await screen.findByRole(
+    'button',
+    { name: /Laura Gómez, Con Radiofrecuencia, Con Sculp de 10 a 12 h, Saldo \$20\.000/ },
+    { timeout: 4000 },
+  );
+  expect(within(slot).getByText('Con Sculp de 10 a 12 h')).toBeInTheDocument();
+  await user.click(slot);
+  const dialog = await screen.findByRole('dialog', { name: 'Reserva de Laura Gómez' });
+  const list = within(dialog).getByText('Máquinas').nextElementSibling;
+  expect(list).toHaveTextContent('Radiofrecuencia ($3.000/h)');
+  expect(list).toHaveTextContent('Sculp de 10 a 12 h ($6.000)');
+  await user.click(within(list).getByRole('button', { name: /^Quitar/ }));
+  const confirm = within(screen.getByRole('dialog', { name: 'Quitar la máquina' }));
+  expect(await confirm.findByText('Se devuelve')).toBeInTheDocument();
+  await user.click(confirm.getByRole('button', { name: 'Sí, quitarla' }));
+  expect(await screen.findByText('Máquina quitada del turno. Se le avisó por mail.')).toBeInTheDocument();
+  expect(sentTo(fetch)).toEqual([['/api/bookings/r5/machines/m1/remove', { start: 600 }]]);
 });

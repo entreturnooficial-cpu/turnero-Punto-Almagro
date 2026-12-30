@@ -25,6 +25,18 @@ describe('usageLines (las horas del cartel de «Facturar»)', () => {
     ]);
   });
 
+  it('una máquina alquilada por horas suma las suyas, no las del turno', () => {
+    expect(
+      usageLines([
+        { ...turno('Box 1', 480, 720), rentals: [{ name: 'Sculp', start: 600, end: 720, hours: 2 }] },
+        turno('Box 1', 480, 720, ['Sculp']),
+      ]),
+    ).toEqual([
+      { label: 'Box 1', minutes: 480 },
+      { label: 'máquina Sculp', minutes: 360 },
+    ]);
+  });
+
   it('un espacio o una máquina nuevos aparecen solos, sin repetir «máquina»', () => {
     expect(
       usageLines([

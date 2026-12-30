@@ -44,10 +44,10 @@ export const rentMachineBody = z
   .strict()
   .refine((b) => b.end > b.start, endAfterStart);
 
-/** Una máquina alquilada de un turno: cuál y desde qué hora (se puede alquilar la misma dos veces en un turno). */
+/** Una máquina alquilada de un turno: cuál, y desde qué hora (la misma se puede alquilar dos veces en un turno). */
 export const machineParams = z.object({ id: objectId, machineId: objectId });
-export const machineStartQuery = z.object({ start: z.coerce.number().pipe(minute) });
-export const machineStartBody = z.object({ start: minute }).strict();
+export const rentalStartQuery = z.object({ start: z.coerce.number().pipe(minute) });
+export const rentalStartBody = z.object({ start: minute }).strict();
 
 export const rescheduleBody = z
   .object({

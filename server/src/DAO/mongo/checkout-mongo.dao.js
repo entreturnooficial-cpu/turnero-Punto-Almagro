@@ -38,29 +38,28 @@ class CheckoutMongoDao {
 
   /* ---------- Máquinas por horas que se están pagando ---------- */
 
-  /** Las que retienen alguna de esas máquinas ese día (todavía dentro del plazo para pagar). */
+  /** Los cobros que guardan alguna de esas máquinas ese día (también el que se está acreditando). */
   findHeldRentals(machineIds, date, instant, session = null) {
     return Checkout.find({
-      kind: 'maquina',
-      status: 'abierto',
       'rental.machine': { $in: machineIds },
       'rental.date': date,
       'rental.holdUntil': { $gt: instant },
+      status: { $in: ['abierto', 'aprobado'] },
     }).session(session);
   }
 
-  /** Suelta lo que estaba a medio pagar en ese turno. Si igual se paga, al acreditarse se vuelve a controlar. */
+  /** Suelta lo que un turno tenía a medio pagar. Si igual se paga, al acreditarse se vuelve a controlar. */
   releaseRentals(reservationId, instant, session = null) {
     return Checkout.updateMany(
-      {
-        kind: 'maquina',
-        status: 'abierto',
-        reservations: reservationId,
-        'rental.holdUntil': { $gt: instant },
-      },
+      { reservations: reservationId, 'rental.holdUntil': { $gt: instant } },
       { $set: { 'rental.holdUntil': instant } },
       { session },
     );
+  }
+
+  /** Ese cobro deja de guardar la máquina. */
+  endHold(id, instant, session = null) {
+    return Checkout.updateOne({ _id: id }, { $min: { 'rental.holdUntil': instant } }, { session });
   }
 }
 

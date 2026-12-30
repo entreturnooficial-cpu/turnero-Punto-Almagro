@@ -26,19 +26,16 @@
 .invoice-month .field {
   max-width: 200px;
 }
-.invoice-download {
-  align-self: flex-start;
-}
-/* Cómo está la factura a la izquierda y qué se puede hacer a la derecha; lo demás, abajo. */
-.invoice-cell {
-  width: 50%;
-}
+/* Cómo está la factura a la izquierda y sus botones a la derecha; lo que haya que aclarar, abajo. */
 .invoice-head {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px 12px;
+}
+.invoice-head .row-actions {
+  margin-left: auto;
 }
 .invoice-result {
   display: flex;
@@ -47,21 +44,9 @@
   align-items: flex-start;
   gap: 4px;
 }
-.invoice-actions {
-  display: flex;
-  gap: 8px;
-}
-/* Si no entran al lado del estado, pasan abajo pero siguen a la derecha. */
-.invoice-head > .btn,
-.invoice-actions {
-  margin-left: auto;
-}
-.invoice-head + div {
-  margin-top: 4px;
-}
 /* Otras facturas que ya tienen turnos de las fechas elegidas: el número no se corta en dos renglones. */
 .invoice-billed {
-  margin-top: 4px;
+  margin-top: 8px;
 }
 .invoice-billed .nowrap {
   white-space: nowrap;
@@ -97,33 +82,25 @@
 .credit-notes.panel {
   margin-bottom: 16px;
 }
-.panel > .credit-notes {
-  margin-top: 8px;
-}
 
 /*
- * En el celular cada profesional es una tarjeta: arriba quién y cuánto, abajo cómo está su factura y el botón.
- * En la tabla, eso quedaba afuera de la pantalla. Las horas ya se leen debajo del nombre.
+ * En el celular cada profesional es una tarjeta: arriba quién es y cuánto, abajo cómo está su factura y los botones.
+ * Las horas no se repiten: ya están debajo del nombre.
  */
 @container app (max-width: 720px) {
-  .invoice-download {
-    align-self: stretch;
-  }
   .invoice-table,
   .invoice-table tbody,
   .invoice-table tfoot {
     display: block;
   }
-  .invoice-table thead {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+  .invoice-table thead,
+  .invoice-table .invoice-hours,
+  .invoice-table tfoot th:empty {
+    display: none;
   }
   .invoice-table tr {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) fit-content(40%);
     gap: 10px 12px;
     padding: 14px 16px;
     border-bottom: 1px solid var(--line);
@@ -133,13 +110,12 @@
     background: var(--surface-2);
   }
   .invoice-table td,
-  .invoice-table tfoot th {
+  .invoice-table th {
     padding: 0;
     border: 0;
   }
-  .invoice-table .invoice-hours,
-  .invoice-table tfoot th:last-child {
-    display: none;
+  .invoice-table summary {
+    font-size: 0.85rem;
   }
   .invoice-table .invoice-amount {
     font-weight: 700;
@@ -150,6 +126,5 @@
   }
   .invoice-table .invoice-cell {
     grid-column: 1 / -1;
-    width: auto;
   }
 }

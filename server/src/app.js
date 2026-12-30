@@ -14,7 +14,8 @@ export function createApp({ env, logger, services = createServices({ env, logger
   app.set('trust proxy', 1);
   app.locals.env = env;
 
-  app.use(helmet());
+  // La página y la API están en dos direcciones del mismo dominio: sin esto el navegador no muestra las fotos.
+  app.use(helmet({ crossOriginResourcePolicy: { policy: 'same-site' } }));
   app.use(cors({ origin: env.CLIENT_URL, credentials: true }));
   app.use(requestLogger({ env, logger }));
   app.use(express.json({ limit: '100kb' }));
