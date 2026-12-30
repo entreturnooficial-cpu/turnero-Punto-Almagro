@@ -109,7 +109,8 @@ function InvoiceState({ row }) {
   return (
     <span className="invoice-result">
       <span className={`badge ${tone}`}>{text}</span>
-      {row.invoice.number && !freed && (
+      {/* Si ARCA la rechazó, ese número no se usó: le toca a la próxima factura. */}
+      {row.invoice.number && row.invoice.status !== 'rechazada' && (
         <small className="muted">
           N.º {String(row.invoice.pointOfSale).padStart(5, '0')}-{String(row.invoice.number).padStart(8, '0')}
           {row.invoice.cae ? ` · CAE ${row.invoice.cae}` : ''}
@@ -656,7 +657,7 @@ export function InvoicesPage() {
           data &&
           (rows.length ? (
             <div className="table-wrap">
-              <table>
+              <table className="invoice-table">
                 <thead>
                   <tr>
                     <th>Profesional</th>
@@ -692,61 +693,86 @@ export function InvoicesPage() {
                             {r.tenant.cuit ? `CUIT ${r.tenant.cuit}` : 'Sin CUIT'}
                           </div>
                         </td>
-                        <td>{hoursLabel(Math.round((r.allHours ?? r.hours) * 60))}</td>
-                        <td>
+                        <td className="invoice-hours">
+                          {hoursLabel(Math.round((r.allHours ?? r.hours) * 60))}
+                        </td>
+                        <td className="invoice-amount">
                           {money(r.allAmount ?? r.amount)}
                           {r.amount > 0 && r.amount !== (r.allAmount ?? r.amount) && (
                             <div className="small muted">Falta facturar {money(r.amount)}</div>
                           )}
                         </td>
-                        <td>
-                          <InvoiceState row={r} />
-                          {r.invoice?.status === 'emitida' && (
-                            <button
-                              type="button"
-                              className="btn btn-ghost"
-                              onClick={() =>
-                                download(
-                                  downloadInvoicePdf(
-                                    `/invoices/${r.invoice.id}/pdf`,
-                                    invoiceFileName(
-                                      r.tenant.name,
-                                      invoiceDates(r.invoice).from,
-                                      invoiceDates(r.invoice).to,
-                                    ),
-                                  ),
-                                )
-                              }
-                            >
-                              PDF
-                            </button>
-                          )}{' '}
-                          {r.invoice?.status === 'emitida' && voidButton(r.invoice.id)}
+                        <td className="invoice-cell">
+                          <div className="invoice-head">
+                            <InvoiceState row={r} />
+                            <div className="row-actions">
+                              {r.invoice?.status === 'emitida' && (
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost"
+                                  onClick={() =>
+                                    download(
+                                      downloadInvoicePdf(
+                                        `/invoices/${r.invoice.id}/pdf`,
+                                        invoiceFileName(
+                                          r.tenant.name,
+                                          invoiceDates(r.invoice).from,
+                                          invoiceDates(r.invoice).to,
+                                        ),
+                                      ),
+                                    )
+                                  }
+                                >
+                                  PDF
+                                </button>
+                              )}
+                              {r.invoice?.status === 'emitida' && voidButton(r.invoice.id)}
+                              {canBill(r) && (
+                                <button
+                                  type="button"
+                                  className="btn btn-primary"
+                                  disabled={Boolean(lock) || run.isPending}
+                                  title={lock ?? undefined}
+                                  onClick={() => setConfirmingId(r.tenant.id)}
+                                >
+                                  {run.isPending && run.variables?.tenant === r.tenant.id && (
+                                    <span className="spinner" aria-hidden="true" />
+                                  )}
+                                  {lock && <Icon name="lock" size={16} />}
+                                  Facturar
+                                </button>
+                              )}
+                            </div>
+                          </div>
                           {!r.reservations?.length && (!r.invoice || r.invoice.status === 'emitida') && (
                             <div>Todo facturado</div>
                           )}
                           {r.billed?.map((bill) => (
-                            <div key={bill.id} className="small invoice-billed">
-                              {r.invoice ? 'También en otra factura' : 'Ya facturado en otra factura'}:{' '}
-                              <span className="nowrap">
-                                N.º{' '}
-                                {`${String(bill.pointOfSale).padStart(5, '0')}-${String(bill.number).padStart(8, '0')}`}
-                              </span>{' '}
-                              <button
-                                type="button"
-                                className="btn btn-ghost"
-                                onClick={() =>
-                                  download(
-                                    downloadInvoicePdf(
-                                      `/invoices/${bill.id}/pdf`,
-                                      invoiceFileName(r.tenant.name, bill.from, bill.to),
-                                    ),
-                                  )
-                                }
-                              >
-                                PDF
-                              </button>{' '}
-                              {voidButton(bill.id)}
+                            <div key={bill.id} className="small invoice-head invoice-billed">
+                              <span>
+                                {r.invoice ? 'También en otra factura' : 'Ya facturado en otra factura'}:{' '}
+                                <span className="nowrap">
+                                  N.º{' '}
+                                  {`${String(bill.pointOfSale).padStart(5, '0')}-${String(bill.number).padStart(8, '0')}`}
+                                </span>
+                              </span>
+                              <div className="row-actions">
+                                <button
+                                  type="button"
+                                  className="btn btn-ghost"
+                                  onClick={() =>
+                                    download(
+                                      downloadInvoicePdf(
+                                        `/invoices/${bill.id}/pdf`,
+                                        invoiceFileName(r.tenant.name, bill.from, bill.to),
+                                      ),
+                                    )
+                                  }
+                                >
+                                  PDF
+                                </button>
+                                {voidButton(bill.id)}
+                              </div>
                             </div>
                           ))}
                           {r.invoice?.status === 'emitida' && r.reservations?.length > 0 && (
@@ -754,21 +780,6 @@ export function InvoicesPage() {
                               Hay turnos de estas fechas que no estaban cuando facturaste: para facturarlos,
                               elegí otras fechas, por ejemplo solo el día de ese turno.
                             </div>
-                          )}
-                          {canBill(r) && (
-                            <button
-                              type="button"
-                              className="btn btn-primary"
-                              disabled={Boolean(lock) || run.isPending}
-                              title={lock ?? undefined}
-                              onClick={() => setConfirmingId(r.tenant.id)}
-                            >
-                              {run.isPending && run.variables?.tenant === r.tenant.id && (
-                                <span className="spinner" aria-hidden="true" />
-                              )}
-                              {lock && <Icon name="lock" size={16} />}
-                              Facturar
-                            </button>
                           )}
                           {r.invoice?.status !== 'emitida' && r.missing && (
                             <div className="small">
