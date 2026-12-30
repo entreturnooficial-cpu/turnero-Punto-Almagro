@@ -11,6 +11,7 @@ import { createNotificationsService } from '../services/notifications.service.js
 import { createAuthService } from '../services/auth.service.js';
 import { createUsersService } from '../services/users.service.js';
 import { createSettingsService } from '../services/settings.service.js';
+import { createBrandingService } from '../services/branding.service.js';
 import { createBoxesService } from '../services/boxes.service.js';
 import { createAvailabilityService } from '../services/availability.service.js';
 import { createBookingsService } from '../services/bookings.service.js';
@@ -38,7 +39,9 @@ export function createServices({
   mpFactory = (accessToken) => createMercadoPagoClient({ accessToken }),
   arca = {},
 }) {
-  const notifier = createNotificationsService({ mailer, logger });
+  const settingsService = createSettingsService();
+  const brandingService = createBrandingService({ env, storage, settingsService });
+  const notifier = createNotificationsService({ mailer, logger, brandingService });
   const mpAccountService = createMpAccountService({
     env,
     logger,
@@ -49,7 +52,6 @@ export function createServices({
     fixed: mp,
   });
   const hooks = {}; // reacciones a cambios: hooks.slotFreed avisa a la lista de espera
-  const settingsService = createSettingsService();
   const availabilityService = createAvailabilityService({ settingsService, clock, hooks });
   const refundsService = createRefundsService({ logger, notifier, clock, mpGateway: mpAccountService });
   const answerLink = `${env.CLIENT_URL}/mis-reservas`; // donde la profesional responde un cambio de box
@@ -89,7 +91,8 @@ export function createServices({
     authService: createAuthService({ env, notifier, settingsService }),
     usersService: createUsersService({ notifier, clock, hooks }),
     settingsService,
-    boxesService: createBoxesService(),
+    brandingService,
+    boxesService: createBoxesService({ clock }),
     availabilityService,
     bookingsService,
     waitlistService,

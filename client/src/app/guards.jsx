@@ -1,6 +1,7 @@
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { useSession } from '../features/auth/index.js';
 import { PageLoader, ErrorState } from '../shared/ui/feedback.jsx';
+import { previewAs } from '../shared/preview.js';
 import { homeFor } from './navigation.js';
 
 /** Espera a saber quién es el usuario antes de decidir a dónde va. */
@@ -25,8 +26,10 @@ export function RequireAuth() {
   const result = useResolvedSession();
   const location = useLocation();
   if (result.state !== 'ready') return <Pending result={result} />;
-  if (!result.user)
+  if (!result.user) {
+    previewAs(null); // venció la sesión de la administradora: que al ingresar entre a su panel
     return <Navigate to="/ingresar" replace state={{ from: location.pathname + location.search }} />;
+  }
   return <Outlet />;
 }
 

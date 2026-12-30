@@ -5,18 +5,19 @@
 import { money } from '../../../shared/utils/format.js';
 
 /**
- * Precio por hora de un box: el propio, si la administradora le puso uno; si no, `fallback` (el de
- * la categoría de quien reserva, o el general). Es la misma regla que usa el servidor.
+ * Precio por hora de quien reserva en un box. En orden: el que arregló con la administradora
+ * (`agreed`), que vale en cualquier box; el propio del box, si tiene; si no, `fallback` (el de su
+ * categoría, o el general). Es la misma regla que usa el servidor.
  */
-export const priceForBox = (box, fallback) =>
-  Number.isFinite(box?.pricePerHour) ? box.pricePerHour : fallback;
+export const priceForBox = (box, fallback, agreed = null) =>
+  [agreed, box?.pricePerHour].find(Number.isFinite) ?? fallback;
 
 /**
  * El precio de los boxes para quien mira (`base` = el de su categoría o el general), por `hours`
  * horas: "$15.000" si todos salen lo mismo, "$15.000 a $25.000" si no.
  */
-export function priceRangeText(boxes, base, hours = 1) {
-  const prices = (boxes?.length ? boxes : [null]).map((b) => priceForBox(b, base) * hours);
+export function priceRangeText(boxes, base, { hours = 1, agreed } = {}) {
+  const prices = (boxes?.length ? boxes : [null]).map((b) => priceForBox(b, base, agreed) * hours);
   const [min, max] = [Math.min(...prices), Math.max(...prices)];
   return min === max ? money(min) : `${money(min)} a ${money(max)}`;
 }

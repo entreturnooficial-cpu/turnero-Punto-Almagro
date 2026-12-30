@@ -6,6 +6,7 @@ import { useNow } from '../../../shared/hooks/useNow.js';
 import { isPast, money, today } from '../../../shared/utils/format.js';
 import { ReservationDetailDialog, isActive, useBookings } from '../../reservations/index.js';
 import { useSetUserStatus, useTenants } from '../hooks/useTenants.js';
+import { AgreedPrice } from '../components/AgreedPrice.jsx';
 import { TenantCard } from '../components/TenantCard.jsx';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
 
@@ -106,6 +107,7 @@ export function TenantsPage() {
                     <th>Profesional</th>
                     <th>Contacto</th>
                     <th>Categoría</th>
+                    <th>Precio arreglado</th>
                     <th>Reservas activas</th>
                     <th>Debe</th>
                     <th>Estado</th>
@@ -138,6 +140,9 @@ export function TenantsPage() {
                         )}
                       </td>
                       <td className="small">{u.category?.name ?? '—'}</td>
+                      <td className="small">
+                        <AgreedPrice user={u} />
+                      </td>
                       <td>{upcoming.data ? active(u) : '…'}</td>
                       <td>
                         {u.debt > 0 ? (

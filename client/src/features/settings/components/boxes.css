@@ -1,0 +1,64 @@
+/* Ajustes → Boxes: una tarjeta por box, con su foto arriba, y al final la de agregar. */
+.box-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.box-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--surface-2);
+}
+.box-card.off > :not(.box-card-foot) {
+  opacity: 0.65;
+}
+.box-card p {
+  margin: 0;
+}
+.box-card .photo-control {
+  flex-wrap: wrap;
+}
+.box-card .photo-thumb {
+  flex: 1 0 100%;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 10;
+  border-radius: 10px;
+}
+.box-card .empty-photo {
+  box-sizing: border-box;
+  border: 1.5px dashed var(--line-strong);
+  background: var(--surface);
+}
+.box-card-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.box-card-new {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  min-height: 120px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 14px;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.box-card-new:hover:not(:disabled) {
+  background: var(--accent-soft);
+}

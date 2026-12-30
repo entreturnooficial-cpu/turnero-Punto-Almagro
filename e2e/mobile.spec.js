@@ -149,7 +149,7 @@ test('celular: ninguna pantalla se desplaza por fuera del marco', async ({ page,
 
   const yanina = await openAs(USERS.yanina);
   await yanina.goto('/admin/ajustes');
-  await expect(yanina.getByRole('heading', { name: 'Fotos de los boxes' })).toBeVisible();
+  await expect(yanina.getByRole('heading', { name: 'Boxes', exact: true })).toBeVisible();
   await expectNoOuterScroll(yanina);
   await yanina.goto('/admin/profesionales');
   await expect(yanina.getByRole('table')).toBeVisible();

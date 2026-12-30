@@ -10,6 +10,13 @@ export const listUsersQuery = z.object({
 export const userProfileBody = z
   .object({
     category: z.string().regex(/^[a-f0-9]{24}$/i, 'Elegí una categoría.'),
+    // El precio por hora arreglado con ella; null = se saca el arreglo.
+    agreedPrice: z
+      .number({ error: 'Revisá el precio arreglado.' })
+      .int('El precio arreglado va sin centavos.')
+      .min(1, 'El precio arreglado tiene que ser de $1 o más.')
+      .max(10_000_000, 'Revisá el precio arreglado.')
+      .nullable(),
     cuit: z
       .string()
       .trim()

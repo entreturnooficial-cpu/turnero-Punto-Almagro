@@ -321,6 +321,27 @@ code {
   border-radius: 50%;
   box-shadow: 0 0 0 1px var(--line);
 }
+/* El que subió en Ajustes puede ser ancho o alto: entra entero, sin recortarse. El fondo blanco es para que uno
+   oscuro se lea también con el tema oscuro. */
+.brand-mark.own,
+.topbar .brand-mark.own {
+  width: auto;
+  max-width: 72px;
+  padding: 2px;
+  border-radius: 8px;
+  box-shadow: none;
+  background: #fff;
+  object-fit: contain;
+}
+/* En el celular uno ancho no puede empujar el botón de la cuenta: se achica y va sin el renglón de abajo del nombre. */
+@media (max-width: 480px) {
+  .topbar .brand-mark.own {
+    max-width: 60px;
+  }
+  .topbar .brand:has(.own) small {
+    display: none;
+  }
+}
 .brand-mark rect:nth-child(1) {
   fill: var(--box1);
 }
@@ -1577,16 +1598,15 @@ textarea[aria-invalid='true'] {
   background: var(--surface-2, var(--line));
   display: inline-block;
 }
+.photo-thumb.whole {
+  width: auto;
+  min-width: 42px;
+  max-width: 112px;
+  object-fit: contain;
+}
 .btn.disabled {
   opacity: 0.6;
   pointer-events: none;
-}
-.box-photo-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
 }
 @media (max-width: 720px) {
   .catalog-row {
@@ -1685,5 +1705,98 @@ textarea[aria-invalid='true'] {
   }
   .tabbar:has(> :nth-child(6)) .tab-ico {
     width: 44px;
+  }
+}
+
+/* La franja de «Verla como profesional» (app/layouts/PreviewBar.jsx) */
+.preview-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 24px;
+  padding: 8px var(--gutter-r) 8px var(--gutter-l);
+  background: #ffd23f;
+  color: #14201f;
+  font-size: 0.92rem;
+  line-height: 1.4;
+}
+.preview-bar p {
+  max-width: 78ch;
+}
+.preview-actions,
+.preview-actions label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.preview-actions {
+  gap: 8px 16px;
+}
+.preview-actions select,
+.preview-back {
+  min-height: 36px;
+  border: 1.5px solid #14201f;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.preview-back {
+  flex: none;
+  padding: 0 16px;
+}
+.preview-actions select {
+  width: auto;
+  min-width: 0;
+  max-width: 260px;
+  padding: 0 34px 0 14px;
+  appearance: none;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8' fill='none' stroke='%2314201f' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m1.5 1.5 4.5 4.5 4.5-4.5'/%3E%3C/svg%3E")
+    no-repeat right 13px center / 12px 8px;
+  text-overflow: ellipsis;
+}
+.preview-actions option {
+  background: #fff;
+}
+.preview-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.preview-bar :focus-visible {
+  outline: 2px solid #14201f;
+  outline-offset: 2px;
+}
+@container app (max-width: 720px) {
+  .preview-bar {
+    justify-content: flex-start;
+  }
+  .preview-actions {
+    width: 100%;
+  }
+  /* La lista ya dice qué es: en el celular el rótulo queda solo para quien usa lector de pantalla */
+  .preview-actions label {
+    flex: 1;
+  }
+  .preview-actions label span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .preview-actions select {
+    width: 100%;
   }
 }

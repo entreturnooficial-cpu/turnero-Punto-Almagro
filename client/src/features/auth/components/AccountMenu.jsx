@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Modal } from '../../../shared/ui/Modal.jsx';
 import { Icon } from '../../../shared/ui/Icon.jsx';
+import { PREVIEW_URL } from '../../../shared/preview.js';
 import { useLogout } from '../hooks/useSession.js';
 
 const roleLabel = (u) =>
@@ -24,16 +25,19 @@ export function AccountMenu({ user }) {
         title="Tu cuenta"
         onClose={() => setOpen(false)}
         autoFocus={false}
+        // En la vista previa la sesión es la de la administradora: no se sale desde ahí.
         footer={
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => logout.mutate()}
-            disabled={logout.isPending}
-          >
-            <Icon name="logout" size={18} />
-            Salir
-          </button>
+          !user.preview && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => logout.mutate()}
+              disabled={logout.isPending}
+            >
+              <Icon name="logout" size={18} />
+              Salir
+            </button>
+          )
         }
       >
         <div className="account">
@@ -45,6 +49,12 @@ export function AccountMenu({ user }) {
             </p>
           </div>
         </div>
+        {user.role === 'admin' && (
+          <a className="btn btn-ghost btn-block" href={PREVIEW_URL} target="_blank" rel="noopener">
+            <Icon name="external" size={18} />
+            Verla como profesional
+          </a>
+        )}
       </Modal>
     </>
   );

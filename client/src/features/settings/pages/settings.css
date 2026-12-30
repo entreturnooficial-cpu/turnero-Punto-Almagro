@@ -44,3 +44,12 @@
   gap: 10px;
   flex-wrap: wrap;
 }
+/* Los paneles, uno debajo del otro y todos con la misma separación. */
+.settings-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.settings-panels > * {
+  margin-block: 0;
+}

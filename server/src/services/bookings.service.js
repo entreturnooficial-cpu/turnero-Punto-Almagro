@@ -39,14 +39,14 @@ export function createBookingsService({
   const toDto = (r) => new ReservationDto(r, availabilityService.now());
 
   /**
-   * Precio por hora de una profesional en un box: el propio del box, si la administradora le puso
-   * uno; si no, el de la categoría de ella, o el general de los ajustes.
+   * Precio por hora de una profesional en un box: el que arregló con la administradora; si no, el propio
+   * del box; si no, el de la categoría de ella, o el general de los ajustes.
    */
   async function priceFor(tenant, settings, box = null) {
     const id = tenant.category?._id ?? tenant.category;
     const category = id ? await catalogDao.findCategory(id) : null;
     return {
-      pricePerHour: priceForBox(box, category?.pricePerHour ?? settings.pricePerHour),
+      pricePerHour: priceForBox(box, category?.pricePerHour ?? settings.pricePerHour, tenant.agreedPrice),
       categoryName: category?.name ?? '',
     };
   }

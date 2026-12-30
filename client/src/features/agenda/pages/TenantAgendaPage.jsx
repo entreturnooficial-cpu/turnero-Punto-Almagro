@@ -55,6 +55,7 @@ export function TenantAgendaPage() {
     else if (first.date !== t) nav.goTo(first.date);
   }, [agenda.data, nav]);
 
+  const agreed = agenda.data?.agreedPrice;
   return (
     <>
       <section className="page-head">
@@ -63,8 +64,8 @@ export function TenantAgendaPage() {
           <h1>Reservá tu box</h1>
           {s && (
             <p className="muted">
-              Turnos de {s.slotHours} h · {priceRangeText(boxes, agenda.data?.pricePerHour ?? s.pricePerHour)}{' '}
-              la hora
+              Turnos de {s.slotHours} h ·{' '}
+              {priceRangeText(boxes, agenda.data?.pricePerHour ?? s.pricePerHour, { agreed })} la hora
             </p>
           )}
         </div>
@@ -146,6 +147,7 @@ export function TenantAgendaPage() {
         style={boxInfo ? boxStyle(boxes, boxInfo.id) : undefined}
         settings={s}
         pricePerHour={agenda.data?.pricePerHour}
+        agreedPrice={agreed}
         onClose={() => setBoxInfo(null)}
       />
     </>
