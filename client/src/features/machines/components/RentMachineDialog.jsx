@@ -1,0 +1,181 @@
+import { useState } from 'react';
+import { Link, useNavigate } from 'react-router';
+import { Modal } from '../../../shared/ui/Modal.jsx';
+import { Icon } from '../../../shared/ui/Icon.jsx';
+import { EmptyState, ErrorState, FormError, Spinner } from '../../../shared/ui/feedback.jsx';
+import { fmtDateShort, hoursLabel, isPast, money, shortRange } from '../../../shared/utils/format.js';
+import { openCheckout } from '../../payments/checkout.js';
+import { useMyReservations } from '../../reservations/index.js';
+import { rentalPrice, useSettings } from '../../settings/index.js';
+import { useMachineHours, useRentMachine } from '../hooks/useMachineRental.js';
+import { splitHours } from '../utils/hours.js';
+import { HourPicker } from './HourPicker.jsx';
+
+/** Los turnos en los que se puede usar una máquina: los confirmados que todavía no terminaron. */
+const rentableTurns = (reservations = []) =>
+  reservations
+    .filter((r) => r.status === 'confirmada' && !isPast(r.date, r.end))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start);
+
+/**
+ * Alquilar una máquina por horas: en cuál de sus turnos la usa y a qué hora. Paga solo esas horas, por Mercado
+ * Pago; mientras paga, la máquina queda guardada.
+ */
+export function RentMachineDialog({ machine, onClose }) {
+  const navigate = useNavigate();
+  const { data: settings } = useSettings();
+  const mine = useMyReservations();
+  const rent = useRentMachine();
+  const [turnId, setTurnId] = useState('');
+  const [picked, setPicked] = useState(null); // { start, end }
+
+  const turns = rentableTurns(mine.data);
+  const turn = turns.length === 1 ? turns[0] : turns.find((r) => r.id === turnId);
+  const slot = useMachineHours(turn?.id, machine.id);
+  const leaving = rent.isPending || rent.isSuccess;
+
+  const choose = (next) => {
+    setPicked(next);
+    rent.reset();
+  };
+  const pay = () =>
+    rent.mutate(
+      { turnId: turn.id, machineId: machine.id, ...picked },
+      {
+        onSuccess: (checkout) => openCheckout(checkout, navigate),
+        // Lo más probable es que otra profesional la haya tomado recién: que se vea.
+        onError: () => {
+          setPicked(null);
+          slot.refetch();
+        },
+      },
+    );
+
+  let body;
+  if (leaving) {
+    body = (
+      <div className="paying" role="status">
+        <span className="spinner big-spinner" aria-hidden="true" />
+        <p>
+          <strong>Te llevamos a Mercado Pago…</strong>
+        </p>
+        <p className="muted small">
+          La máquina queda guardada {settings?.payWindowMin ?? 15} minutos mientras pagás.
+        </p>
+      </div>
+    );
+  } else if (mine.isPending) {
+    body = <Spinner label="Buscando tus turnos…" />;
+  } else if (mine.error) {
+    body = <ErrorState error={mine.error} onRetry={mine.refetch} />;
+  } else if (!turns.length) {
+    body = (
+      <EmptyState
+        icon="calendar"
+        action={
+          <Link className="btn btn-primary" to="/agenda">
+            Reservar un box
+          </Link>
+        }
+      >
+        Las máquinas se usan durante tu turno. Primero reservá un box y después volvé a alquilarla.
+      </EmptyState>
+    );
+  } else {
+    body = (
+      <div className="rent">
+        <label className="field">
+          <span>¿En qué turno la vas a usar?</span>
+          <select
+            value={turn?.id ?? ''}
+            onChange={(e) => {
+              setTurnId(e.target.value);
+              choose(null);
+            }}
+          >
+            {!turn && <option value="">Elegí un turno</option>}
+            {turns.map((r) => (
+              <option key={r.id} value={r.id}>
+                {fmtDateShort(r.date)} · {r.box?.name} · {shortRange(r.start, r.end)}
+              </option>
+            ))}
+          </select>
+        </label>
+        {turn && slot.isPending && <Spinner label="Buscando qué horas están libres…" />}
+        {turn && slot.error && <ErrorState error={slot.error} onRetry={slot.refetch} />}
+        {turn && slot.data && (
+          <RentHours
+            slot={slot.data}
+            picked={picked}
+            onPick={choose}
+            onPay={pay}
+            error={rent.error}
+            cancelDays={settings?.cancelDays}
+          />
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <Modal
+      open
+      title={`Alquilar ${machine.name}`}
+      onClose={leaving ? undefined : onClose}
+      className="bk-modal"
+      autoFocus={false}
+    >
+      {body}
+    </Modal>
+  );
+}
+
+/** Las horas de un turno, cuánto sale lo elegido y el botón para pagarlo. slot: lo que dice la API de ese turno. */
+function RentHours({ slot, picked, onPick, onPay, error, cancelDays }) {
+  const { minMinutes: min, machine, removable } = slot;
+  const hours = splitHours(slot);
+  const length = picked ? picked.end - picked.start : 0;
+  const amount = picked ? rentalPrice(picked, machine.pricePerHour) : 0;
+  const tooShort = Boolean(picked) && length < min;
+  return (
+    <>
+      <HourPicker hours={hours} picked={picked} min={min} onPick={onPick} />
+      {hours.some((h) => h.state === 'free') && (
+        <>
+          {/* Siempre a la vista: si apareciera al elegir, las horas se correrían justo antes del segundo toque. */}
+          <div className={`rent-total${picked ? ' on' : ''}`} role="status">
+            <span>
+              {picked
+                ? `${shortRange(picked.start, picked.end)} · ${hoursLabel(length)}`
+                : 'Todavía no elegiste horas'}
+            </span>
+            <strong>{money(amount)}</strong>
+          </div>
+          {tooShort && (
+            <p className="small warn-text">
+              Se alquila por {hoursLabel(min)} como mínimo y acá no entran. Elegí otra hora.
+            </p>
+          )}
+          <FormError>{error?.message}</FormError>
+          <button
+            type="button"
+            className="btn btn-primary btn-block btn-lg"
+            disabled={!picked || tooShort}
+            onClick={onPay}
+          >
+            <Icon name="lock" size={18} />
+            {picked ? `Pagar ${money(amount)} con Mercado Pago` : 'Elegí las horas'}
+          </button>
+          {cancelDays !== undefined && (
+            <p className="small muted">
+              La máquina se paga entera.{' '}
+              {removable
+                ? `Si la quitás del turno con ${cancelDays} días o más de anticipación, se devuelve todo; después ya no se puede quitar.`
+                : `Como faltan menos de ${cancelDays} días para ese turno, después no la vas a poder quitar.`}
+            </p>
+          )}
+        </>
+      )}
+    </>
+  );
+}

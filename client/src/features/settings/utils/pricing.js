@@ -3,6 +3,7 @@
  * El precio que se cobra lo calcula siempre el servidor.
  */
 import { money } from '../../../shared/utils/format.js';
+import { isRented, rentedTotal } from './machines.js';
 
 /**
  * Precio por hora de quien reserva en un box. En orden: el que arregló con la administradora
@@ -24,12 +25,15 @@ export function priceRangeText(boxes, base, { hours = 1, agreed } = {}) {
 
 /**
  * Precio de un turno: horas × precio por hora (el del box o el de la categoría de quien reserva; si
- * no se pasa, el general) más las máquinas, cada una por las mismas horas. La seña es el porcentaje
- * del total.
+ * no se pasa, el general) más las máquinas: las que van todo el turno, por las mismas horas; las alquiladas
+ * por horas, lo que se pagó por ellas. La seña es el porcentaje del total.
  */
 export function quote(settings, start, end, { pricePerHour = settings.pricePerHour, machines = [] } = {}) {
   const hours = (end - start) / 60;
-  const total = Math.round(hours * pricePerHour + machines.reduce((a, m) => a + hours * m.pricePerHour, 0));
+  const wholeTurn = machines.filter((m) => !isRented(m));
+  const total =
+    Math.round(hours * pricePerHour + wholeTurn.reduce((a, m) => a + hours * m.pricePerHour, 0)) +
+    rentedTotal({ machines });
   return { hours, total, deposit: Math.round((total * settings.depositPct) / 100) };
 }
 

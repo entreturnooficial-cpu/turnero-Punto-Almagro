@@ -28,6 +28,9 @@ export const settingsSchema = new mongoose.Schema(
     depositNonRefundable: Boolean, // la seña no se devuelve nunca si cancela la profesional
     rescheduleMax: Number, // veces que una profesional puede cambiar un turno de día (0 = no se puede)
     rescheduleDaysBefore: Number, // hasta cuántos días antes del turno
+    // Alquiler de máquinas por horas
+    machineMinHours: Number, // lo mínimo que se alquila
+    machinesMove: Boolean, // false = queda tomada todo el turno de quien la alquila
     // Aviso de datos personales (Ley 25.326)
     privacyText: String,
     privacyVersion: Number,

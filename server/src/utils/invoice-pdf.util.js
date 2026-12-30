@@ -176,18 +176,33 @@ export async function renderInvoicesPdf(items, { compress = true } = {}) {
     doc.text('Subtotal', 505, y + 6);
     const time = (minutes) =>
       `${Math.floor(minutes / 60)}${minutes % 60 ? `:${String(minutes % 60).padStart(2, '0')}` : ''}`;
-    let lines = (invoice.items ?? []).map((item) => ({
-      label: `${item.space} — ${dateLabel(item.date)}, ${time(item.start)} a ${time(item.end)}${item.machines?.length ? ` + ${item.machines.join(', ')}` : ''}`,
-      hours: item.hours,
-      amount: item.amount,
-    }));
+    const when = (date, { start, end }) => `${dateLabel(date)}, ${time(start)} a ${time(end)}`;
+    // Cada máquina alquilada por horas va en su renglón, con las suyas; el del espacio, sin lo que salieron.
+    let lines = (invoice.items ?? []).flatMap((item) => {
+      const rentals = item.rentals ?? [];
+      const extra = item.machines?.length ? ` + ${item.machines.join(', ')}` : '';
+      return [
+        {
+          group: item.space,
+          label: `${item.space} — ${when(item.date, item)}${extra}`,
+          hours: item.hours,
+          amount: rentals.reduce((rest, m) => rest - m.amount, item.amount),
+        },
+        ...rentals.map((m) => ({
+          group: m.name,
+          label: `${m.name} — ${when(item.date, m)}`,
+          hours: m.hours,
+          amount: m.amount,
+        })),
+      ];
+    });
     if (lines.length > 22) {
       const grouped = new Map();
-      for (const item of invoice.items) {
-        const group = grouped.get(item.space) ?? { label: item.space, hours: 0, amount: 0 };
-        group.hours += item.hours;
-        group.amount += item.amount;
-        grouped.set(item.space, group);
+      for (const line of lines) {
+        const group = grouped.get(line.group) ?? { label: line.group, hours: 0, amount: 0 };
+        group.hours += line.hours;
+        group.amount += line.amount;
+        grouped.set(line.group, group);
       }
       lines = [...grouped.values()];
       if (lines.length > 22) {

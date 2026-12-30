@@ -13,6 +13,7 @@ import { ReservationCard } from '../components/ReservationCard.jsx';
 import { CancelDialog } from '../components/CancelDialog.jsx';
 import { RescheduleDialog } from '../components/RescheduleDialog.jsx';
 import { PayDialog } from '../components/PayDialog.jsx';
+import { RemoveMachineDialog } from '../components/RemoveMachineDialog.jsx';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
 
 /**
@@ -28,6 +29,7 @@ export function MyReservationsPage() {
   const [cancelling, setCancelling] = useState(null);
   const [moving, setMoving] = useState(null);
   const [paying, setPaying] = useState(null); // { reservation, kind, amount }
+  const [removing, setRemoving] = useState(null); // { reservation, machine }
 
   const confirmBox = useConfirmBoxChange();
   const toast = useToast();
@@ -80,6 +82,7 @@ export function MyReservationsPage() {
       style={boxStyle(boxes, r.box?.id)}
       onCancel={setCancelling}
       onReschedule={setMoving}
+      onRemoveMachine={(reservation, machine) => setRemoving({ reservation, machine })}
       onConfirmBox={onConfirmBox}
       confirming={confirmBox.isPending}
       boxName={boxes?.find((b) => b.id === r.boxChange?.from?.box)?.name}
@@ -156,6 +159,7 @@ export function MyReservationsPage() {
 
       <CancelDialog reservation={cancelling} onClose={() => setCancelling(null)} />
       {moving && <RescheduleDialog reservation={moving} onClose={() => setMoving(null)} />}
+      {removing && <RemoveMachineDialog {...removing} onClose={() => setRemoving(null)} />}
       <PayDialog
         reservation={paying?.reservation}
         kind={paying?.kind}

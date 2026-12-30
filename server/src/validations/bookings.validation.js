@@ -38,6 +38,17 @@ export const adminBookBody = z
   .strict()
   .refine((b) => b.end > b.start, endAfterStart);
 
+/** Alquilar una máquina por horas dentro de un turno. */
+export const rentMachineBody = z
+  .object({ machineId: objectId, start: minute, end: minute })
+  .strict()
+  .refine((b) => b.end > b.start, endAfterStart);
+
+/** Una máquina alquilada de un turno: cuál, y desde qué hora (la misma se puede alquilar dos veces en un turno). */
+export const machineParams = z.object({ id: objectId, machineId: objectId });
+export const rentalStartQuery = z.object({ start: z.coerce.number().pipe(minute) });
+export const rentalStartBody = z.object({ start: minute }).strict();
+
 export const rescheduleBody = z
   .object({
     boxId: objectId,

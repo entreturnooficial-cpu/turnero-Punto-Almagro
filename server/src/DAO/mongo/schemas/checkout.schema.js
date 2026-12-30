@@ -4,11 +4,27 @@ import { CHECKOUT_KINDS, CHECKOUT_STATUS } from '../../../utils/constants/paymen
 
 const { ObjectId } = mongoose.Schema.Types;
 
+/** Lo que se alquila en un cobro de kind 'maquina', y hasta cuándo queda guardado mientras se paga. */
+const rentalSchema = new mongoose.Schema(
+  {
+    machine: { type: ObjectId, ref: 'Machine', required: true },
+    name: String,
+    pricePerHour: Number,
+    date: String,
+    start: Number,
+    end: Number,
+    turn: { start: Number, end: Number }, // el horario del turno en el que se usa
+    holdUntil: Date,
+  },
+  { _id: false },
+);
+
 /**
  * Un intento de cobro por Mercado Pago (o simulado). Su _id viaja como external_reference:
  * cuando MP avisa un pago, se sabe qué reservas cubre y no se aplica dos veces.
  *  - kind 'reserva': seña o total de una o varias reservas (semanas o días sumados, en un solo pago).
  *  - kind 'saldo': lo que falta de una reserva confirmada.
+ *  - kind 'maquina': una máquina alquilada por horas para un turno confirmado (rental).
  */
 export const checkoutSchema = new mongoose.Schema(
   {
@@ -24,7 +40,9 @@ export const checkoutSchema = new mongoose.Schema(
     mpAccount: String, // con qué cuenta de Mercado Pago se cobró (id de usuario de MP, o 'env')
     mpPaymentId: String,
     url: String,
+    rental: rentalSchema,
   },
   { timestamps: true },
 );
+checkoutSchema.index({ 'rental.machine': 1, 'rental.date': 1 }, { sparse: true });
 checkoutSchema.set('toJSON', jsonOptions());

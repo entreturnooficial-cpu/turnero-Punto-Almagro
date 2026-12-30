@@ -1,6 +1,7 @@
 /* global document, window -- el código de page.evaluate corre en el navegador */
 import { test, expect, USERS, loginByApi, loginByForm } from './support/fixtures.js';
-import { dialog, openTenantAgenda, renameBoxes, showInvoices } from './support/pages.js';
+import { H, adminBook } from './support/data.js';
+import { dialog, openRentMachine, openTenantAgenda, renameBoxes, showInvoices } from './support/pages.js';
 
 /**
  * Sin scroll horizontal: ni el documento ni #app (el contenedor que se desplaza en la app logueada)
@@ -156,6 +157,25 @@ test('celular: en Facturación se ven el monto, el estado y los botones sin corr
     expect(box.x, `«${name}» empieza afuera`).toBeGreaterThanOrEqual(left);
     expect(box.x + box.width, `«${name}» termina afuera`).toBeLessThanOrEqual(left + width);
   }
+});
+
+test('celular: alquilar una máquina por horas entra en la pantalla y se toca bien', async ({
+  page,
+  adminApi,
+  freeDay,
+}) => {
+  await adminBook(adminApi, { email: USERS.laura, box: 'Box 3', date: freeDay, start: H(8), end: H(12) });
+  await page.setViewportSize({ width: 320, height: 640 });
+  await loginByApi(page, USERS.laura);
+  const sheet = await openRentMachine(page, 'Radiofrecuencia', { box: 'Box 3', date: freeDay });
+  await sheet.getByRole('button', { name: /^8 a 9 h/ }).tap();
+  await sheet.getByRole('button', { name: /^11 a 12 h/ }).tap();
+  await expect(sheet.getByRole('button', { name: 'Pagar $12.000 con Mercado Pago' })).toBeEnabled();
+  expect((await sheet.boundingBox()).width).toBe(320);
+  for (const hour of await sheet.locator('.hour').all())
+    expect((await hour.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await expectNoHorizontalScroll(page);
+  await expectNoOuterScroll(page);
 });
 
 test('el nombre de cada consultorio se lee entero en la agenda, en celular y en tablet', async ({

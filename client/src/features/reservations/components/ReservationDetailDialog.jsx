@@ -3,7 +3,9 @@ import { Modal } from '../../../shared/ui/Modal.jsx';
 import { ErrorState, FormError, Spinner, StatusBadge } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { useBoxes } from '../../boxes/index.js';
+import { isRented, machineLabel } from '../../settings/index.js';
 import { fmtDateShort, isPast, money, range } from '../../../shared/utils/format.js';
+import { RemoveMachineDialog } from './RemoveMachineDialog.jsx';
 import { RescheduleDialog } from './RescheduleDialog.jsx';
 import { TermsVersionDialog } from './TermsVersionDialog.jsx';
 import {
@@ -24,7 +26,8 @@ const BOX_ANSWER = {
 
 /**
  * Detalle de una reserva para la administradora, con lo que se puede hacer según su estado:
- * registrar un saldo cobrado en efectivo, cambiar de día, cancelar (devuelve todo) o marcar la devolución.
+ * registrar un saldo cobrado en efectivo, cambiar de día, quitar una máquina alquilada por horas,
+ * cancelar (devuelve todo) o marcar la devolución.
  */
 export function ReservationDetailDialog({ id, onClose }) {
   const query = useReservation(id);
@@ -35,6 +38,7 @@ export function ReservationDetailDialog({ id, onClose }) {
   const toast = useToast();
   const [mode, setMode] = useState('view'); // view | balance | cancel
   const [moving, setMoving] = useState(false);
+  const [removing, setRemoving] = useState(null); // la máquina alquilada que se quita
   const [termsOpen, setTermsOpen] = useState(false);
 
   const r = query.data;
@@ -164,7 +168,23 @@ export function ReservationDetailDialog({ id, onClose }) {
             {r.machines?.length > 0 && (
               <>
                 <dt>Máquinas</dt>
-                <dd>{r.machines.map((m) => `${m.name} (${money(m.pricePerHour)}/h)`).join(', ')}</dd>
+                <dd>
+                  {r.machines.map((m) => (
+                    <span key={`${m.machine}-${m.start ?? ''}`} className="detail-machine">
+                      {machineLabel(m)} ({isRented(m) ? money(m.amount) : `${money(m.pricePerHour)}/h`})
+                      {isRented(m) && future && r.status === 'confirmada' && (
+                        <button
+                          type="button"
+                          className="inline-link"
+                          aria-label={`Quitar ${machineLabel(m)}`}
+                          onClick={() => setRemoving(m)}
+                        >
+                          Quitar
+                        </button>
+                      )}
+                    </span>
+                  ))}
+                </dd>
               </>
             )}
             <dt>Pago</dt>
@@ -282,6 +302,9 @@ export function ReservationDetailDialog({ id, onClose }) {
       {body}
       <FormError>{error?.message}</FormError>
       {moving && r && <RescheduleDialog reservation={r} isAdmin onClose={() => setMoving(false)} />}
+      {removing && r && (
+        <RemoveMachineDialog reservation={r} machine={removing} isAdmin onClose={() => setRemoving(null)} />
+      )}
       {termsOpen && r && (
         <TermsVersionDialog version={r.termsVersionAccepted} onClose={() => setTermsOpen(false)} />
       )}

@@ -200,6 +200,26 @@
   font-size: 0.82rem;
   color: var(--muted);
 }
+.detail-machine {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 10px;
+}
+.res-machine {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 10px;
+}
+@container app (max-width: 720px) {
+  .res-machine .inline-link,
+  .detail-machine .inline-link {
+    min-height: 44px;
+    padding-inline: 8px;
+    margin-inline: -8px;
+  }
+}
 div.move-price {
   display: flex;
   flex-direction: column;

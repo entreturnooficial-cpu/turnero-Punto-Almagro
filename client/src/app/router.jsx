@@ -16,7 +16,8 @@ import {
 } from '../features/auth/index.js';
 import { TenantAgendaPage, AdminAgendaPage } from '../features/agenda/index.js';
 import { MyReservationsPage } from '../features/reservations/index.js';
-import { MachinesPage, RulesPage } from '../features/rules/index.js';
+import { MachinesPage } from '../features/machines/index.js';
+import { RulesPage } from '../features/rules/index.js';
 import { PaymentResultPage, SimulatedPaymentPage, AdminPaymentsPage } from '../features/payments/index.js';
 import { TenantsPage } from '../features/tenants/index.js';
 import { SummaryPage } from '../features/stats/index.js';

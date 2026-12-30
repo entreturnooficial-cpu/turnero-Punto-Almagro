@@ -22,6 +22,7 @@ import { invoiceDao } from '../DAO/mongo/invoice-mongo.dao.js';
 import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
 import { userDao } from '../DAO/mongo/user-mongo.dao.js';
 import { AppError, badRequest, conflict, notFound } from '../handlers/errors/custom-error.js';
+import { isRented, rentedTotal } from '../utils/machine.util.js';
 import { netIncome } from '../utils/reservation.util.js';
 import { addDays, localNow } from '../utils/time.util.js';
 import { monthRange, rangeKey, rangeLabel, rangeOf } from '../utils/invoice-range.util.js';
@@ -42,6 +43,15 @@ const listMissing = (items) => {
   const values = items.filter(Boolean);
   return values.length > 1 ? `${values.slice(0, -1).join(', ')} y ${values.at(-1)}` : (values[0] ?? null);
 };
+/** Las máquinas alquiladas por horas de un turno: no suman las mismas horas que el espacio. */
+const rentalsOf = (r) =>
+  r.machines.filter(isRented).map(({ name, start, end, amount }) => ({
+    name,
+    start,
+    end,
+    hours: (end - start) / 60,
+    amount,
+  }));
 const blank = (value) => !String(value ?? '').trim();
 const messageOf = (e) => (e instanceof Error ? e.message : String(e));
 
@@ -344,8 +354,9 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
         start: r.start,
         end: r.end,
         hours: (r.end - r.start) / 60,
-        machines: (r.machines ?? []).map((m) => m.name),
+        machines: (r.machines ?? []).filter((m) => !isRented(m)).map((m) => m.name),
         amount: r.total,
+        ...(rentedTotal(r) > 0 && { rentals: rentalsOf(r) }),
       };
       // Para mostrar: todos los turnos de las fechas, con los que ya están en una factura marcados.
       const invoiced = takenBy.get(String(r._id)) ?? null;

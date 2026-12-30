@@ -684,6 +684,9 @@ export function InvoicesPage() {
                                   {itemDate(item.date)} · {item.space} · {timeLabel(item.start)} a{' '}
                                   {timeLabel(item.end)} · {money(item.amount)}
                                   {item.machines?.length ? ` · con ${item.machines.join(', ')}` : ''}
+                                  {(item.rentals ?? []).map(
+                                    (m) => ` · con ${m.name} de ${timeLabel(m.start)} a ${timeLabel(m.end)}`,
+                                  )}
                                   {item.invoiced ? ` · ${INVOICED[item.invoiced]}` : ''}
                                 </li>
                               ))}

@@ -1,14 +1,16 @@
 import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
-import { refundFor, policyLines } from '../utils/refund-policy.util.js';
-import { answered } from '../utils/reservation.util.js';
+import { availabilityDao } from '../DAO/mongo/availability-mongo.dao.js';
+import { machineRefundFor, refundFor, policyLines } from '../utils/refund-policy.util.js';
+import { answered, awaitsAnswer } from '../utils/reservation.util.js';
 import { isPast } from '../utils/time.util.js';
 import { CANCELLABLE_STATUS } from '../utils/constants/reservation.constants.js';
-import { badRequest, conflict } from '../handlers/errors/custom-error.js';
+import { badRequest, conflict, notFound } from '../handlers/errors/custom-error.js';
 import * as T from '../utils/mail-templates.util.js';
 
 export function createCancellationsService({
   settingsService,
   availabilityService,
+  machinesService,
   bookingsService,
   notifier,
   hooks,
@@ -39,8 +41,7 @@ export function createCancellationsService({
     const settings = await settingsService.get();
     const refund = refundFor(settings, r, now(), { byAdmin });
     const updated = await reservationDao.cancel(
-      r._id,
-      r.status,
+      r,
       {
         at: clock(),
         by: byAdmin ? 'admin' : 'tenant',
@@ -50,7 +51,7 @@ export function createCancellationsService({
       },
       answered(r, 'cancelado', clock()),
     );
-    // Si dos pedidos llegan juntos, solo uno cancela.
+    // Si dos pedidos llegan juntos, solo uno cancela. Tampoco si en el medio entró un pago o se quitó una máquina.
     if (!updated) throw conflict('La reserva cambió mientras la cancelabas. Revisala de nuevo.');
 
     const tenant = r.tenant;
@@ -79,5 +80,44 @@ export function createCancellationsService({
     return bookingsService.toDto(updated);
   }
 
-  return { preview, cancel, markRefunded };
+  /* ---------- Quitar una máquina alquilada por horas (el turno sigue en pie) ---------- */
+
+  /** La máquina que se quiere quitar ({ machineId, start }) y lo que se devuelve por ella. */
+  async function rentalToRemove(viewer, id, which) {
+    const r = await bookingsService.getFor(viewer, id);
+    const machine = machinesService.findRental(r, which);
+    if (!machine) throw notFound('Esa máquina ya no está en el turno.');
+    if (r.status !== 'confirmada' || isPast(r.date, r.end, now()))
+      throw badRequest('En ese turno ya no se pueden quitar máquinas.');
+    const byAdmin = viewer.role === 'admin';
+    const refund = machineRefundFor(await settingsService.get(), r, machine, now(), { byAdmin });
+    return { r, machine, refund, byAdmin };
+  }
+
+  async function previewMachine(viewer, id, which) {
+    return (await rentalToRemove(viewer, id, which)).refund;
+  }
+
+  /** La profesional, con la anticipación de la política; la administradora, cuando quiera. */
+  async function removeMachine(viewer, id, which) {
+    const { r, machine, refund, byAdmin } = await rentalToRemove(viewer, id, which);
+    if (!refund.allowed) throw badRequest(refund.rule);
+    const locks = [{ boxId: machine.machine, date: r.date }];
+    const { updated, refunds } = await availabilityDao.withBoxDayLocks(locks, async (session) => {
+      const saved = await reservationDao.removeMachine(r, machine, session, { waiting: awaitsAnswer(r) });
+      // Si dos pedidos llegan juntos, uno solo la quita y se devuelve una sola vez.
+      if (!saved) throw conflict('El turno cambió mientras quitabas la máquina. Revisalo de nuevo.');
+      // La devolución se anota junto con el cambio: no puede quedar una cosa sin la otra.
+      return {
+        updated: saved,
+        refunds: await refundsService.planMachine(r, machine, refund.amount, session),
+      };
+    });
+    await notifier.notify(r.tenant, ...T.maquinaQuitada(r.tenant, r, machine, byAdmin));
+    if (!byAdmin) await notifier.notifyAdmins(...T.maquinaQuitadaParaAdmin(r.tenant, r, machine));
+    await refundsService.processNow(refunds);
+    return { reservation: bookingsService.toDto(updated), refund };
+  }
+
+  return { preview, cancel, markRefunded, previewMachine, removeMachine };
 }

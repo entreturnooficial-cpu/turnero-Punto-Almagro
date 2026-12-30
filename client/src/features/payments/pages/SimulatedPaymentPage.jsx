@@ -7,6 +7,8 @@ import { paymentsApi } from '../api/payments.api.js';
 import { CheckoutSummary } from '../components/CheckoutSummary.jsx';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
 
+const TITLE = { saldo: 'Pagar saldo', maquina: 'Pagar máquina' };
+
 /**
  * Pago de prueba (/pago/simulado?checkout=…): solo existe en desarrollo, cuando la API no tiene
  * credenciales de Mercado Pago. Hace de checkout: aprobar o rechazar, y vuelve a /pago/resultado.
@@ -40,7 +42,7 @@ export function SimulatedPaymentPage() {
   return (
     <section className="result-card mp-sim">
       <span className="sim-tag">Pago de prueba · sin Mercado Pago</span>
-      <h1>{checkout.kind === 'saldo' ? 'Pagar saldo' : 'Pagar reserva'}</h1>
+      <h1>{TITLE[checkout.kind] ?? 'Pagar reserva'}</h1>
       <p className="mp-amount">{money(checkout.amount)}</p>
       <CheckoutSummary checkout={checkout} reservations={reservations} />
       <p className="small muted">

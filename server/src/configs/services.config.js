@@ -14,6 +14,7 @@ import { createSettingsService } from '../services/settings.service.js';
 import { createBrandingService } from '../services/branding.service.js';
 import { createBoxesService } from '../services/boxes.service.js';
 import { createAvailabilityService } from '../services/availability.service.js';
+import { createMachinesService } from '../services/machines.service.js';
 import { createBookingsService } from '../services/bookings.service.js';
 import { createCancellationsService } from '../services/cancellations.service.js';
 import { createPaymentsService } from '../services/payments.service.js';
@@ -54,11 +55,13 @@ export function createServices({
   const hooks = {}; // reacciones a cambios: hooks.slotFreed avisa a la lista de espera
   const availabilityService = createAvailabilityService({ settingsService, clock, hooks });
   const refundsService = createRefundsService({ logger, notifier, clock, mpGateway: mpAccountService });
+  const machinesService = createMachinesService({ settingsService, availabilityService, clock });
   const answerLink = `${env.CLIENT_URL}/mis-reservas`; // donde la profesional responde un cambio de box
   const bookingsService = createBookingsService({
     answerLink,
     settingsService,
     availabilityService,
+    machinesService,
     notifier,
     clock,
     hooks,
@@ -73,6 +76,7 @@ export function createServices({
     logger,
     settingsService,
     availabilityService,
+    machinesService,
     bookingsService,
     notifier,
     mpGateway: mpAccountService,
@@ -94,6 +98,7 @@ export function createServices({
     brandingService,
     boxesService: createBoxesService({ clock }),
     availabilityService,
+    machinesService,
     bookingsService,
     waitlistService,
     statsService: createStatsService({ settingsService, availabilityService, bookingsService, clock }),
@@ -119,6 +124,7 @@ export function createServices({
       refundsService,
       settingsService,
       availabilityService,
+      machinesService,
       bookingsService,
       notifier,
       hooks,

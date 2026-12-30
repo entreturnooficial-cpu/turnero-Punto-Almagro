@@ -22,6 +22,7 @@ import { invoicesApi } from '../../invoices/api/invoices.api.js';
 import './settings.css';
 
 const DURATIONS = [1, 2, 3, 4, 6];
+const MACHINE_HOURS = [1, 2, 3, 4];
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 
 /** Pasa los ajustes al formato del formulario (horas como "08:00", números como texto). */
@@ -43,6 +44,8 @@ function toForm(s) {
     maxBalances: s.maxBalances === null || s.maxBalances === undefined ? '' : String(s.maxBalances),
     depositCap: s.depositCap === null || s.depositCap === undefined ? '' : String(s.depositCap),
     depositNonRefundable: Boolean(s.depositNonRefundable),
+    machineMinHours: String(s.machineMinHours ?? 1),
+    machinesMove: s.machinesMove ?? true,
     rescheduleMax: String(s.rescheduleMax ?? 1),
     rescheduleDaysBefore: String(s.rescheduleDaysBefore ?? 3),
     privacyText: s.privacyText ?? '',
@@ -107,6 +110,8 @@ function toPatch(f) {
       maxBalances: f.maxBalances === '' ? null : Number(f.maxBalances),
       depositCap,
       depositNonRefundable: f.depositNonRefundable,
+      machineMinHours: Number(f.machineMinHours),
+      machinesMove: f.machinesMove,
       rescheduleMax: Number(f.rescheduleMax),
       rescheduleDaysBefore: days,
       privacyText: f.privacyText.trim(),
@@ -282,6 +287,35 @@ function SettingsForm({ settings }) {
         <span>
           La seña no se devuelve nunca si cancela la profesional (vos podés devolverla cancelando desde la
           agenda).
+        </span>
+      </label>
+
+      <h2 className="card-title">Alquiler de máquinas por hora</h2>
+      <p className="muted small">
+        Las profesionales las alquilan desde «Máquinas», dentro de un turno que ya reservaron, y pagan solo
+        esas horas.
+      </p>
+      <div className="grid-3">
+        <label className="field">
+          <span>Mínimo para alquilar una máquina</span>
+          <select value={f.machineMinHours} onChange={set('machineMinHours')}>
+            {MACHINE_HOURS.map((h) => (
+              <option key={h} value={h}>
+                {h === 1 ? '1 hora' : `${h} horas`}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <label className="check-card">
+        <input
+          type="checkbox"
+          checked={f.machinesMove}
+          onChange={(e) => setF((x) => ({ ...x, machinesMove: e.target.checked }))}
+        />
+        <span>
+          Una máquina se puede pasar de un box a otro en el medio de un turno. Si lo destildás, queda tomada
+          todo el turno de quien la alquila, aunque la pague menos horas.
         </span>
       </label>
 
