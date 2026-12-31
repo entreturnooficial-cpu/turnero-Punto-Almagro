@@ -129,7 +129,6 @@ export function GapsDialog({ box, date, gaps, settings, published, onPublish, on
       <div className="gap-list">
         {gaps.map((g) => {
           const key = `${g.start}-${g.end}`;
-          // El precio propio del box o, si no tiene, el general (cada profesional paga el de su categoría).
           const price = quote(settings, g.start, g.end, {
             pricePerHour: priceForBox(box, settings.pricePerHour),
           }).total;

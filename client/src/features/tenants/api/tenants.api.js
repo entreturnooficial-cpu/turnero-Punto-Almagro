@@ -7,5 +7,4 @@ export const tenantsApi = {
   updateProfile: (id, patch) => api.patch(`/users/${id}/profile`, patch).then((r) => r.user),
   /** Nombre y domicilio fiscal de una CUIT, del padrón de ARCA. */
   arcaLookup: (cuit) => api.post('/invoices/padron', { cuit }),
-  categories: () => api.get('/catalog/categories').then((r) => r.categories),
 };

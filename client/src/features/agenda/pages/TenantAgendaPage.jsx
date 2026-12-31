@@ -82,7 +82,7 @@ export function TenantAgendaPage() {
 
   if (missing) return <BoxGone to="/agenda" />;
   const prices = upcoming.data ?? query.data;
-  const hour = s && prices && priceForBox(box, prices.pricePerHour ?? s.pricePerHour, prices.agreedPrice);
+  const hour = s && prices && priceForBox(box, s.pricePerHour, prices.agreedPrice);
   const known = Number.isFinite(hour);
   const soon = outlook(upcoming.data, boxId);
   return (

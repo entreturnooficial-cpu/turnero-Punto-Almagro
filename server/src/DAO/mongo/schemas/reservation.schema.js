@@ -36,7 +36,6 @@ export const reservationSchema = new mongoose.Schema(
     paid: { type: Number, default: 0 },
     deposit: Number, // la seña que se informó al reservar (queda fija aunque cambie el porcentaje)
     pricePerHour: Number, // el precio por hora del box que se cobró
-    categoryName: String,
     service: { type: String, trim: true, default: '' }, // qué va a hacer la profesional (lo ve la administradora)
     // Las que se suman al reservar van por todo el turno. Las alquiladas por horas llevan además a qué hora y
     // lo que se pagó por ellas (ya incluido en total y paid).

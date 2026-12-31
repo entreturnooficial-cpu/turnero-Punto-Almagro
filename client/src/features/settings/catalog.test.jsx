@@ -12,32 +12,7 @@ const sent = (fetch, method, path) => {
   return call && JSON.parse(call[1].body);
 };
 
-describe('ajustes: categorías, máquinas y reglas', () => {
-  it('agrega una categoría con su precio por hora', async () => {
-    const fetch = mockApi(
-      adminApi({
-        'POST /catalog/categories': (b) => [201, { category: { id: 'c9', active: true, ...b } }],
-      }),
-    );
-    renderApp('/admin/ajustes');
-    const user = userEvent.setup();
-    const panel = (await screen.findByRole('heading', { name: 'Categorías de profesionales' })).closest(
-      'section',
-    );
-    expect(await within(panel).findByDisplayValue('Médicos')).toBeInTheDocument();
-    await user.click(within(panel).getByRole('button', { name: 'Agregar categoría' }));
-    const inputs = within(panel).getAllByLabelText('Nombre');
-    await user.type(inputs.at(-1), 'Odontólogos');
-    await user.type(within(panel).getAllByLabelText('Precio por hora').at(-1), '12000');
-    await user.click(within(panel).getByRole('button', { name: 'Agregar' }));
-    expect(await screen.findByText('Listo: se agregó Odontólogos.')).toBeInTheDocument();
-    expect(sent(fetch, 'POST', '/catalog/categories')).toEqual({
-      name: 'Odontólogos',
-      pricePerHour: 12000,
-      note: '',
-    });
-  });
-
+describe('ajustes: máquinas y reglas', () => {
   it('desactiva una máquina', async () => {
     const fetch = mockApi(
       adminApi({

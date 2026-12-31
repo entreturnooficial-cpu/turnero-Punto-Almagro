@@ -256,12 +256,14 @@ describe('ajustes y boxes', () => {
     expect((await laura.post('/api/boxes').send({ name: 'X' })).status).toBe(403);
   });
 
-  it('la admin le pone o le saca el precio propio a un consultorio (y se valida)', async () => {
+  it('la admin le pone el precio a cada consultorio (y se valida)', async () => {
     const yanina = await loginAs(ctx.app, 'yanina');
     const url = `/api/boxes/${data.boxes[1]._id}`;
     expect((await yanina.get('/api/boxes')).body.boxes[1].pricePerHour).toBeNull();
     expect((await yanina.patch(url).send({ pricePerHour: 18000 })).body.box.pricePerHour).toBe(18000);
-    expect((await yanina.patch(url).send({ pricePerHour: null })).body.box.pricePerHour).toBeNull();
+    expect((await yanina.patch(url).send({ pricePerHour: null })).body.error.message).toBe(
+      'Poné el precio por hora del consultorio.',
+    );
     expect((await yanina.patch(url).send({ pricePerHour: -1 })).status).toBe(400);
     expect((await yanina.patch(url).send({ pricePerHour: 1500.5 })).body.error.message).toBe(
       'El precio por hora del consultorio va sin centavos.',

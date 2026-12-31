@@ -1,35 +1,45 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useViewTransitionState } from 'react-router';
-import { CountUp } from '../../../shared/ui/CountUp.jsx';
 import { Glass } from '../../../shared/ui/Glass.jsx';
-import { Icon } from '../../../shared/ui/Icon.jsx';
 import { useDepth } from '../../../shared/hooks/useDepth.js';
 import { photosOf } from '../../../shared/utils/photos.js';
 import { useDoorsFit } from '../hooks/useDoorsFit.js';
 import { holeOf, usePass } from '../hooks/usePass.js';
 import { longestWord } from '../utils/one-box.js';
-import { WeekBars } from './WeekBars.jsx';
 import { WholePhoto } from './WholePhoto.jsx';
 
 const GIVE = 4.5; // cuánto se corre el tabique al apoyar el mouse, en % del ancho
 const ENTRANCE = 1250; // lo que tarda la entrada en milisegundos (styles/doors.css)
 const IN_ROW = 3; // hasta cuántos entran uno al lado del otro
 const TWICE = 700; // dos clics más seguidos que esto son uno solo
-const BLANK = '\u00a0'; // ocupa su renglón aunque no diga nada
+const BLANK = '\u00a0';
 
 /** Mientras se pasa a la otra pantalla no se toca nada: el navegador avisa que el mouse «salió» y se cerraría. */
 const passing = () => Boolean(document.documentElement.dataset.vt);
 
-/** «Sáb 2/1, 8 a 12 h»: si no entra en un renglón, se parte después de la coma. */
-const unbroken = (when) => when.replace(/, .+$/, (hours) => `, ${hours.slice(2).replaceAll(' ', BLANK)}`);
-
 /**
  * Una puerta. Mide todo el ancho y se recorta (from y to, en %): así el tabique entre dos es una sola línea.
- * facts: { label, when, note, free, days, cta }, lo que cambia según quién mira; sin datos todavía, deja el lugar.
- * rows: qué renglones hay que dejar aunque esta no los tenga, porque los tiene la de al lado. wait: cuándo termina la
- * entrada, para la lente.
+ * Plate: lo que va en la placa (DoorPlates.jsx), con lo de ese box (facts). rows: qué renglones hay que dejar aunque
+ * esta no los tenga, porque los tiene la de al lado. says: qué dice el link. wait: cuándo termina la entrada, para la
+ * lente.
  */
-function Door({ box, index, count, from, to, shift, open, facts, rows, href, entering, wait, onOpen }) {
+function Door({
+  box,
+  index,
+  count,
+  from,
+  to,
+  shift,
+  open,
+  Plate,
+  facts,
+  rows,
+  says,
+  href,
+  entering,
+  wait,
+  onOpen,
+}) {
   const door = useRef(null);
   const link = useRef(null);
   const clicked = useRef(-TWICE);
@@ -83,7 +93,7 @@ function Door({ box, index, count, from, to, shift, open, facts, rows, href, ent
         className="door-link"
         to={href}
         viewTransition
-        aria-label={`${box.name}: ${facts.cta.toLowerCase()}`}
+        aria-label={`${box.name}: ${says}`}
         draggable="false"
         onClick={once}
         onFocus={(e) => e.currentTarget.matches(':focus-visible') && onOpen(index)}
@@ -102,29 +112,7 @@ function Door({ box, index, count, from, to, shift, open, facts, rows, href, ent
           strength={74}
           wait={wait}
         >
-          <div className="door-next">
-            <p className={facts.when ? 'is-ready' : ''}>
-              <span className="glass-label">{facts.label}</span>
-              <strong>{facts.when ? unbroken(facts.when) : BLANK}</strong>
-              {rows.note && <span className="door-note">{facts.note || BLANK}</span>}
-            </p>
-            <span className="btn btn-primary">
-              {facts.cta}
-              <Icon name="right" size={18} />
-            </span>
-          </div>
-          <div className="door-week">
-            <p className={facts.days ? 'is-ready' : ''}>
-              <strong>
-                {facts.days ? <CountUp value={facts.free} delay={entering ? 380 : 0} /> : BLANK}
-              </strong>
-              <span className="glass-label">
-                {facts.free === 1 ? 'turno libre' : 'turnos libres'} en&nbsp;7&nbsp;días
-              </span>
-            </p>
-            <WeekBars days={facts.days} />
-          </div>
-          {rows.desc && <p className={`door-desc${box.desc ? '' : ' is-empty'}`}>{box.desc}</p>}
+          <Plate box={box} facts={facts} rows={rows} delay={entering ? 380 : 0} />
         </Glass>
         <span className="door-focus" />
       </div>
@@ -135,10 +123,10 @@ function Door({ box, index, count, from, to, shift, open, facts, rows, href, ent
 /**
  * La portada: una puerta por box, todas del mismo ancho y tan altas como la pantalla. Al apoyar el mouse, esa se abre
  * un poco y las otras retroceden; al tocarla, se entra. title y aside van arriba, sobre el tabique: es lo que vale
- * para todas (aside puede llegar después: undefined si no va a haber). factsOf(box): ver Door. hrefOf(box): a dónde
- * lleva.
+ * para todas (aside puede llegar después: undefined si no va a haber). Plate, factsOf(box) y says: ver Door. hrefOf(box): a
+ * dónde lleva.
  */
-export function BoxDoors({ boxes, title, aside, factsOf, hrefOf }) {
+export function BoxDoors({ boxes, title, aside, Plate, factsOf, says, hrefOf }) {
   const scene = useRef(null);
   const [open, setOpen] = useState(null);
   const [entering, setEntering] = useState(() => !passing());
@@ -153,7 +141,12 @@ export function BoxDoors({ boxes, title, aside, factsOf, hrefOf }) {
   const count = boxes.length;
   const facts = boxes.map(factsOf);
   const rows = { note: facts.some((f) => f.note), desc: boxes.some((b) => b.desc) };
-  const said = boxes.map((b, i) => [b.name, b.ideal, b.desc, facts[i].when, facts[i].note, facts[i].free]);
+  const said = boxes.map((b, i) => [
+    b.name,
+    b.ideal,
+    b.desc,
+    ...Object.values(facts[i]).filter((x) => !Array.isArray(x)),
+  ]);
   useDoorsFit(scene, [title, Boolean(aside), said].join());
   const choose = (i) => !passing() && setOpen(i);
   /** Cuánto se corrió el tabique que está a la izquierda de la puerta i (los de las puntas no se mueven). */
@@ -196,6 +189,8 @@ export function BoxDoors({ boxes, title, aside, factsOf, hrefOf }) {
           open={open}
           entering={entering}
           wait={wait}
+          Plate={Plate}
+          says={says}
           facts={facts[i]}
           rows={rows}
           href={hrefOf(box)}

@@ -23,10 +23,10 @@ describe('auth', () => {
   });
 
   describe('registro', () => {
-    /** Lo que manda la página: con la categoría y la versión del aviso que muestra /public/signup. */
+    /** Lo que manda la página: con la versión del aviso que muestra /public/signup. */
     const body = async (over = {}) => {
       const info = (await request(ctx.app).get('/api/public/signup')).body;
-      return { ...nueva, category: info.categories[0].id, privacyVersion: info.privacy.version, ...over };
+      return { ...nueva, privacyVersion: info.privacy.version, ...over };
     };
     const tokenFrom = (mail) => new URL(mail.text.match(/https?:\S+/)[0]).searchParams.get('token');
 
@@ -94,7 +94,6 @@ describe('auth', () => {
       expect(await send({ email: 'no-es-mail' })).toBe('Ingresá un mail válido.');
       expect(await send({ cuit: '20123456780' })).toMatch(/Revisá la CUIT/);
       expect(await send({ acceptPrivacy: false })).toMatch(/aviso de datos personales/);
-      expect(await send({ category: undefined })).toBe('Elegí en qué categoría entrás.');
       expect(await send({ privacyVersion: 7 })).toMatch(/cambió recién/);
     });
 
@@ -245,7 +244,7 @@ describe('auth', () => {
     const info = (await request(ctx.app).get('/api/public/signup')).body;
     await request(ctx.app)
       .post('/api/auth/register')
-      .send({ ...nueva, category: info.categories[0].id, privacyVersion: info.privacy.version });
+      .send({ ...nueva, privacyVersion: info.privacy.version });
     const paula = await User.findOne({ email: 'paula@ejemplo.com' });
     expect(await Notification.countDocuments({ user: paula._id })).toBe(1);
   });

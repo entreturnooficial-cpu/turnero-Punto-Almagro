@@ -65,7 +65,7 @@ export function MyReservationsPage() {
       pricePerHour: r.pricePerHour ?? settings.pricePerHour,
       machines: r.machines ?? [],
     });
-    // La reserva guarda su precio y su seña al crearse (por la categoría y las máquinas).
+    // La reserva guarda su precio y su seña al crearse (por el box y las máquinas).
     const each = r.payType === 'total' ? (r.total ?? q.total) : (r.deposit ?? q.deposit);
     const group = r.groupId
       ? list.filter((x) => x.groupId === r.groupId && x.status === 'pendiente_pago')

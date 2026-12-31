@@ -23,7 +23,6 @@ test('registro → confirma el mail → solicitud en revisión → Yanina aprueb
   await page.getByLabel('Profesión o especialidad').fill(person.profession);
   await page.getByLabel('Mail').fill(person.email);
   await page.getByLabel('Teléfono').fill(person.phone);
-  await page.getByLabel('¿En qué categoría entrás?').selectOption({ label: 'Psicólogos y nutricionistas' });
   await page.getByLabel('CUIT').fill('20-12345678-6');
   await page.getByLabel('Condición frente al IVA').selectOption('monotributo');
   await page.getByLabel('Contraseña', { exact: true }).fill(person.password);

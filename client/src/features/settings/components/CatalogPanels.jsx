@@ -11,7 +11,7 @@ import { PhotosEditor } from './PhotosEditor.jsx';
 const toInt = (v) => (v === '' ? NaN : Number(v));
 
 /**
- * Una fila editable (categoría o máquina): nombre, precio por hora, texto y si está activa.
+ * Una fila editable (una máquina): nombre, precio por hora, texto y si está activa.
  * `item` vacío = alta nueva.
  */
 function CatalogRow({ item, textKey, textLabel, onSave, saving, onCancel }) {
@@ -69,7 +69,7 @@ function CatalogRow({ item, textKey, textLabel, onSave, saving, onCancel }) {
   );
 }
 
-/** Lista editable compartida por categorías y equipos. noun: cómo se llama cada uno; male: si es «un» y no «una». */
+/** Lista editable. noun: cómo se llama cada uno; male: si es «un» y no «una». */
 function CatalogPanel({
   title,
   intro,
@@ -198,22 +198,6 @@ export function PhotoControl({ kind, item }) {
       }
       onFirst={(id) => first.mutate(id)}
       onRemove={(id) => remove.mutate(id)}
-    />
-  );
-}
-
-export function CategoriesPanel() {
-  return (
-    <CatalogPanel
-      title="Categorías de profesionales"
-      intro="Cada profesional elige su categoría al registrarse y paga el precio por hora de esa categoría, salvo en los consultorios que tengan su propio precio (se pone en «Consultorios»). Desde Profesionales podés cambiarle la categoría o arreglar un precio con ella."
-      queryKey={['categories']}
-      list={catalogApi.categories}
-      create={catalogApi.createCategory}
-      update={catalogApi.updateCategory}
-      textKey="note"
-      textLabel="Aclaración (opcional)"
-      noun="categoría"
     />
   );
 }

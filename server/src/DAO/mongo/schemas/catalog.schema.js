@@ -5,22 +5,6 @@ import { photoSchema } from './photo.schema.js';
 
 const { ObjectId } = mongoose.Schema.Types;
 
-/**
- * Categoría de profesional (Médicos, Psicólogos, Esteticistas…) con su precio por hora.
- * "Quitar" una categoría la desactiva: las reservas viejas guardan su nombre y su precio.
- */
-export const categorySchema = new mongoose.Schema(
-  {
-    name: { type: String, required: true, trim: true },
-    note: { type: String, trim: true, default: '' },
-    pricePerHour: { type: Number, required: true, min: 0 },
-    order: { type: Number, default: 0 },
-    active: { type: Boolean, default: true },
-  },
-  { timestamps: true },
-);
-categorySchema.set('toJSON', jsonOptions());
-
 /** Máquina o equipo que se alquila junto con el turno (precio por hora, en cualquier box). */
 export const machineSchema = new mongoose.Schema(
   {

@@ -318,6 +318,7 @@
   overflow-wrap: anywhere;
   text-shadow: none;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   padding: 22px 24px 20px;
 }
@@ -347,23 +348,23 @@
   margin-top: 3px;
   font-weight: 700;
 }
-.door-next .btn {
+.door-plate .btn {
   min-height: 48px;
   padding-inline: 22px;
   font-size: 1rem;
   box-shadow: none;
   transition: background 0.2s ease;
 }
-.door-next .btn .ico {
+.door-plate .btn .ico {
   transition: transform 0.35s var(--ease-out);
 }
-.door.is-open .door-next .btn {
+.door.is-open .door-plate .btn {
   background: var(--accent-strong);
 }
-.door.is-open .door-next .btn .ico {
+.door.is-open .door-plate .btn .ico {
   transform: translateX(4px);
 }
-.door:active .door-next .btn {
+.door:active .door-plate .btn {
   transform: scale(0.97);
 }
 .door-week {
@@ -401,11 +402,102 @@
 .door-desc.is-empty {
   border-color: transparent;
 }
+
+/* Para reservar (OfferPlate): cuánto sale, qué tiene y cuándo hay lugar. */
+.plate-offer {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 14px 26px;
+}
+.plate-offer strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: clamp(1.2rem, 1.55cqw, 1.7rem);
+  line-height: 1.15;
+  letter-spacing: -0.022em;
+}
+.plate-price strong {
+  font-size: clamp(2.3rem, 3.1cqw, 3.5rem);
+  line-height: 0.96;
+  letter-spacing: -0.04em;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.plate-price .glass-label {
+  margin-top: 5px;
+}
+.plate-gear {
+  padding-top: 14px;
+  border-top: 1px solid var(--glass-rule);
+}
+.plate-gear h3 {
+  margin-bottom: 9px;
+  font-size: 1.06rem;
+  letter-spacing: -0.012em;
+}
+.gear-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 12.2em), 1fr));
+  gap: 8px 18px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.98rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.gear-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+.gear-list .ico {
+  flex: none;
+  color: var(--accent-strong);
+}
+.gear-list .is-more {
+  display: none;
+}
+.plate-gear p {
+  margin-top: 9px;
+  font-size: 0.95rem;
+  font-weight: 500;
+}
+.plate-soon {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 22px;
+  padding-top: 14px;
+  border-top: 1px solid var(--glass-rule);
+}
+.plate-soon p > strong {
+  display: block;
+  font-family: var(--font-display);
+  font-size: 1.9rem;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+.plate-soon .glass-label {
+  width: 5.6em;
+  margin-top: 3px;
+}
+@container days (min-width: 410.02px) {
+  .plate-soon .free-row {
+    min-height: 68px;
+  }
+  .plate-soon :is(.free-stack, .free-shut) {
+    height: 28px;
+  }
+}
+
 /* Lo que todavía no llegó deja su lugar y después aparece. */
-:is(.door-next, .door-week, .room-card) p > :is(strong, .glass-label, .door-note) {
+:is(.door-plate, .room-card) p > :is(strong, .glass-label, .door-note) {
   opacity: 0;
 }
-:is(.door-next, .door-week, .room-card) p.is-ready > * {
+:is(.door-plate, .room-card) p.is-ready > * {
   opacity: 1;
   transition: opacity 0.4s ease;
 }
@@ -1115,6 +1207,19 @@ html[data-vt='cross'][data-vt-side='left'] {
   .door-week {
     gap: 14px;
   }
+  .plate-offer {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .plate-offer .btn {
+    grid-column: 1 / -1;
+    justify-content: center;
+  }
+  .doors[data-count='3'] :is(.plate-offer, .plate-soon) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .doors[data-count='3'] .plate-soon .glass-label {
+    width: auto;
+  }
   .doors[data-count='3'] .door-next {
     display: grid;
     gap: 12px;
@@ -1262,8 +1367,49 @@ html[data-vt='cross'][data-vt-side='left'] {
     gap: 12px;
     padding: 13px 12px;
   }
-  .door-desc {
+  .door-desc,
+  .plate-soon,
+  .plate-gear > p {
     display: none;
+  }
+  .plate-offer {
+    display: contents;
+  }
+  .plate-offer .btn {
+    order: 1;
+    min-height: 44px;
+    padding: 0 10px;
+    font-size: 0.97rem;
+  }
+  .plate-offer strong {
+    font-size: clamp(1rem, 4.6cqw, 1.5rem);
+  }
+  .plate-price strong {
+    font-size: clamp(1.6rem, 8.4cqw, 2.6rem);
+  }
+  .plate-gear {
+    padding-top: 10px;
+  }
+  .plate-gear h3 {
+    margin-bottom: 7px;
+    font-size: 0.97rem;
+  }
+  .gear-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .plate-gear .gear-list {
+    gap: 6px;
+    font-size: 0.9rem;
+  }
+  .plate-gear .gear-list li {
+    gap: 6px;
+  }
+  .plate-gear .gear-list .is-extra {
+    display: none;
+  }
+  .plate-gear .gear-list .is-more {
+    display: block;
+    color: var(--glass-ink-2);
   }
   .glass-label {
     font-size: 0.86rem;
@@ -1335,17 +1481,14 @@ html[data-vt='cross'][data-vt-side='left'] {
     font-size: 1.06rem;
     letter-spacing: -0.015em;
   }
-  .doors-gear ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-  .doors-gear li {
-    padding: 7px 0;
-    border-top: 1px solid var(--line);
+  .doors-gear .gear-list {
+    gap: 0;
     font-size: 0.95rem;
     font-weight: 500;
-    line-height: 1.32;
+  }
+  .doors-gear .gear-list li {
+    padding: 8px 0;
+    border-top: 1px solid var(--line);
   }
   .doors-gear p {
     padding-top: 7px;

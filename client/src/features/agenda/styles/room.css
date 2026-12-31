@@ -615,6 +615,9 @@ html[data-vt='cross'] .room-wall {
   }
 }
 @container app (min-width: 861px) and (max-width: 1240px) {
+  .solo-turn .chip {
+    padding-inline: 9px;
+  }
   .solo-turn.is-short button.chip-free::after {
     display: none;
   }
@@ -962,14 +965,17 @@ html[data-vt='cross'] .room-wall {
   .room-switch a {
     padding: 0 9px;
   }
+  .solo-turn .chip {
+    padding-inline: 7px;
+  }
 }
 @container app (max-width: 350px) {
   .solo-turn {
     flex-basis: 60px;
   }
   .solo-turn .chip {
-    padding: 6px 5px;
-    font-size: 0.75rem;
+    padding: 6px 4px;
+    font-size: 0.72rem;
   }
   .solo-turn .chip :first-child {
     white-space: nowrap;

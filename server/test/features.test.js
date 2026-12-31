@@ -10,7 +10,6 @@ import {
   Invoice,
   Settings,
   MpAccount,
-  Category,
   Machine,
   Box,
 } from '../src/DAO/mongo/models/index.js';
@@ -96,65 +95,36 @@ async function prepare({ env = {}, mp = null, arca } = {}) {
   return { ctx, data, b1, b2, b3, laura, martin, yanina, book, confirm };
 }
 
-describe('categorías y máquinas', () => {
+describe('precios y máquinas', () => {
   let t;
   beforeEach(async () => {
     t = await prepare();
   });
 
-  it('cada profesional paga el precio de su categoría (en la agenda y al reservar)', async () => {
-    const cat = (
-      await t.yanina.post('/api/catalog/categories').send({ name: 'Esteticistas', pricePerHour: 6000 })
-    ).body.category;
-    expect(
-      (await t.yanina.patch(`/api/users/${t.data.users.laura._id}/profile`).send({ category: cat.id }))
-        .status,
-    ).toBe(200);
-    const agenda = (await t.laura.get('/api/agenda?from=2026-11-26&to=2026-11-26')).body;
-    const free = agenda.days[0].boxes[t.b2].find((i) => i.kind === 'libre' && i.start === H(8));
-    expect(free.price).toBe(24000);
-    // El precio por hora que la página muestra arriba y en el cartel de cada box (no el general).
-    expect(agenda.pricePerHour).toBe(6000);
-    const general = (await t.yanina.get('/api/settings')).body.settings.pricePerHour;
-    expect((await t.yanina.get('/api/agenda?from=2026-11-26&to=2026-11-26')).body.pricePerHour).toBe(general);
-    const res = await t.book(t.laura);
-    expect(res.body.reservations[0]).toMatchObject({
-      total: 24000,
-      pricePerHour: 6000,
-      categoryName: 'Esteticistas',
-    });
-    // Martín sigue con la suya (Médicos, $10.000).
-    expect((await t.book(t.martin, { boxId: t.b3 })).body.reservations[0].total).toBe(40000);
-  });
-
-  it('un consultorio con precio propio se cobra a ese precio a todas (en la agenda y al reservar)', async () => {
-    const cat = (
-      await t.yanina.post('/api/catalog/categories').send({ name: 'Esteticistas', pricePerHour: 6000 })
-    ).body.category;
-    await t.yanina.patch(`/api/users/${t.data.users.laura._id}/profile`).send({ category: cat.id });
+  it('cada consultorio tiene su precio, igual para todas (en la agenda y al reservar)', async () => {
     const set = await t.yanina.patch(`/api/boxes/${t.b2}`).send({ pricePerHour: 9000 });
     expect(set.status).toBe(200);
     expect(set.body.box.pricePerHour).toBe(9000);
+    expect((await t.yanina.patch(`/api/boxes/${t.b2}`).send({ pricePerHour: null })).status).toBe(400);
 
     const free = (agenda, box) =>
       agenda.days[0].boxes[box].find((i) => i.kind === 'libre' && i.start === H(8));
+    // Lo que tenían guardado de cuando el precio dependía de la profesión ya no cuenta ni se muestra.
+    await User.collection.updateOne(
+      { _id: t.data.users.laura._id },
+      { $set: { category: t.data.users.laura._id } },
+    );
     const mine = (await t.laura.get('/api/agenda?from=2026-11-26&to=2026-11-26')).body;
-    expect(free(mine, t.b2).price).toBe(36000); // 4 h × $ 9.000, el del box
-    expect(free(mine, t.b3).price).toBe(24000); // sin precio propio: el de su categoría
-    expect(mine.pricePerHour).toBe(6000);
+    expect(free(mine, t.b2).price).toBe(36000); // 4 h × $ 9.000
+    expect(free(mine, t.b3).price).toBe(40000); // todavía sin precio: el general
     expect(mine.boxes.find((b) => b.id === t.b2).pricePerHour).toBe(9000);
-    // La administradora ve el del box donde lo tiene y el general donde no.
+    expect((await t.laura.get('/api/auth/me')).body.user).not.toHaveProperty('category');
     const admin = (await t.yanina.get('/api/agenda?from=2026-11-28&to=2026-11-28')).body;
     expect(free(admin, t.b2).price).toBe(36000);
     expect(free(admin, t.b1).price).toBe(40000);
 
     const res = await t.book(t.laura);
-    expect(res.body.reservations[0]).toMatchObject({
-      total: 36000,
-      pricePerHour: 9000,
-      categoryName: 'Esteticistas',
-    });
-    // Martín (Médicos, $ 10.000) también paga $ 9.000 en ese box.
+    expect(res.body.reservations[0]).toMatchObject({ total: 36000, pricePerHour: 9000 });
     const martin = await t.book(t.martin, { start: H(12), end: H(16) });
     expect(martin.body.reservations[0]).toMatchObject({ total: 36000, pricePerHour: 9000 });
     // Y lo mismo si la reserva la carga la administradora.
@@ -169,10 +139,10 @@ describe('categorías y máquinas', () => {
     expect(byAdmin.status).toBe(201);
     expect(byAdmin.body.reservation).toMatchObject({ total: 36000, pricePerHour: 9000 });
 
-    // Un box guardado antes de que existiera el precio propio (sin el campo) cobra como siempre.
-    await Box.collection.updateOne({ _id: t.data.boxes[1]._id }, { $unset: { pricePerHour: '' } });
-    const after = (await t.laura.get('/api/agenda?from=2026-11-28&to=2026-11-28')).body;
-    expect(free(after, t.b2).price).toBe(24000);
+    // Una reserva ya hecha queda con el precio que tenía.
+    await t.yanina.patch(`/api/boxes/${t.b2}`).send({ pricePerHour: 12000 });
+    const kept = (await t.laura.get(`/api/bookings/${res.body.reservations[0].id}`)).body.reservation;
+    expect(kept).toMatchObject({ total: 36000, pricePerHour: 9000 });
   });
 
   it('guarda y valida el domicilio fiscal del perfil', async () => {
@@ -183,18 +153,14 @@ describe('categorías y máquinas', () => {
   });
 
   it('la administradora puede ver la página como un profesional, sin tocar nada', async () => {
-    const cat = (
-      await t.yanina.post('/api/catalog/categories').send({ name: 'Esteticistas', pricePerHour: 6000 })
-    ).body.category;
     const users = await User.countDocuments();
-    const like = (agent, method, path, view = 'profesional') => agent[method](path).set('X-Vista', view);
+    const like = (agent, method, path) => agent[method](path).set('X-Vista', 'profesional');
     const DAY = '/api/agenda?from=2026-11-26&to=2026-11-26';
     expect((await t.book(t.laura)).status).toBe(201);
 
     const { user } = (await like(t.yanina, 'get', '/api/auth/session')).body;
     expect(user).toMatchObject({ role: 'tenant', status: 'aprobado', preview: true });
-    const seen = await like(t.yanina, 'get', DAY, cat.id);
-    expect(seen.body.pricePerHour).toBe(6000); // con la categoría que elige
+    const seen = await like(t.yanina, 'get', DAY);
     expect(JSON.stringify(seen.body)).not.toMatch(/Laura/); // no ve quién reservó, igual que un profesional
     expect((await like(t.yanina, 'get', '/api/bookings/mine')).body.reservations).toEqual([]);
 
@@ -211,12 +177,6 @@ describe('categorías y máquinas', () => {
     expect(laura.email).toBe('laura@demo.com');
     expect(laura).not.toHaveProperty('preview');
     expect((await t.yanina.get('/api/auth/session')).body.user.role).toBe('admin');
-  });
-
-  it('no se puede quitar una categoría que usan profesionales', async () => {
-    const cat = await Category.findOne({ name: 'Médicos' });
-    const res = await t.yanina.patch(`/api/catalog/categories/${cat._id}`).send({ active: false });
-    expect(res.status).toBe(409);
   });
 
   it('las máquinas se suman al precio y no pueden estar en dos reservas a la vez', async () => {

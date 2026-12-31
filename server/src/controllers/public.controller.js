@@ -4,7 +4,7 @@ import { coverParams } from '../validations/branding.validation.js';
 import { CACHE, sendImage } from '../utils/send-image.util.js';
 
 /** /api/public: lo que se ve sin entrar (para pedir acceso). */
-export function publicController({ catalogService, settingsService, brandingService }) {
+export function publicController({ settingsService, brandingService }) {
   const router = Router();
 
   /** Cómo se ve la página: el color, el logo y las fotos de la entrada. */
@@ -27,14 +27,9 @@ export function publicController({ catalogService, settingsService, brandingServ
     await sendImage(res, await brandingService.openLogo(), 'public, max-age=86400');
   });
 
-  /** Para "Pedir acceso": las categorías y el aviso de datos personales vigente. */
+  /** Para "Pedir acceso": el aviso de datos personales vigente. */
   router.get('/signup', async (_req, res) => {
-    const categories = (await catalogService.listCategories()).map((c) => ({
-      id: String(c._id),
-      name: c.name,
-      note: c.note,
-    }));
-    res.json({ categories, privacy: await settingsService.privacy() });
+    res.json({ privacy: await settingsService.privacy() });
   });
 
   /** El aviso de datos personales, para leerlo sin cuenta. */

@@ -15,7 +15,7 @@ import { PREVIEW_URL } from '../../../shared/preview.js';
 import { HolidaysField } from '../components/HolidaysField.jsx';
 import { MpAccountPanel } from '../components/MpAccountPanel.jsx';
 import { BoxesPanel } from '../components/BoxesPanel.jsx';
-import { CategoriesPanel, MachinesPanel } from '../components/CatalogPanels.jsx';
+import { MachinesPanel } from '../components/CatalogPanels.jsx';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
 import { invoicesApi } from '../../invoices/api/invoices.api.js';
 import './settings.css';
@@ -41,7 +41,6 @@ function toForm(s) {
     openDays: s.openDays,
     openHolidays: s.openHolidays ?? [],
     closedDates: s.closedDates ?? [],
-    pricePerHour: String(s.pricePerHour),
     depositPct: String(s.depositPct),
     cancelDays: String(s.cancelDays),
     lateRefundPct: String(s.lateRefundPct),
@@ -73,11 +72,9 @@ function toPatch(f) {
   if (closeMin - openMin < slotHours * 60)
     return { error: 'El horario de atención es más corto que un turno.' };
   if (!f.openDays.length) return { error: 'Elegí al menos un día de atención.' };
-  const pricePerHour = num(f.pricePerHour);
   const depositPct = num(f.depositPct);
   const cancelDays = num(f.cancelDays);
   const lateRefundPct = num(f.lateRefundPct);
-  if (!Number.isInteger(pricePerHour) || pricePerHour < 0) return { error: 'Revisá el precio por hora.' };
   if (!(depositPct >= 0 && depositPct <= 100))
     return { error: 'La seña tiene que ser un porcentaje entre 0 y 100.' };
   if (!Number.isInteger(cancelDays) || cancelDays < 0) return { error: 'Revisá los días de anticipación.' };
@@ -102,7 +99,6 @@ function toPatch(f) {
       openDays: f.openDays,
       openHolidays: f.openHolidays,
       closedDates: f.closedDates,
-      pricePerHour,
       depositPct,
       cancelDays,
       lateRefundPct,
@@ -207,14 +203,8 @@ function SettingsForm({ settings }) {
         onChange={(change) => setF((x) => ({ ...x, ...change }))}
       />
 
-      <h2 className="card-title">Precios y pagos</h2>
+      <h2 className="card-title">Seña</h2>
       <div className="grid-3">
-        {field('Precio por hora ($)', 'pricePerHour', {
-          type: 'number',
-          min: 0,
-          step: 500,
-          inputMode: 'numeric',
-        })}
         <label className="field">
           <span>¿Cuándo se puede dejar seña?</span>
           <select value={f.depositFrom} onChange={set('depositFrom')}>
@@ -463,8 +453,7 @@ export function SettingsPage() {
         <LinkPanel />
         <MpAccountPanel />
         <BrandingPanel />
-        {ready && <BoxesPanel boxes={boxes.data} />}
-        {ready && <CategoriesPanel />}
+        {ready && <BoxesPanel boxes={boxes.data} price={settings.data.pricePerHour} />}
         {ready && <MachinesPanel />}
         {ready && <SettingsForm settings={settings.data} />}
       </div>

@@ -9,13 +9,11 @@ const boxBody = z
       .max(60),
     desc: z.string().trim().max(1000),
     ideal: z.string().trim().max(200),
-    // null = sin precio propio: se cobra el de la categoría de cada profesional.
     pricePerHour: z
-      .number({ error: 'Revisá el precio por hora del consultorio.' })
+      .number({ error: 'Poné el precio por hora del consultorio.' })
       .int('El precio por hora del consultorio va sin centavos.')
       .min(0, 'Revisá el precio por hora del consultorio.')
-      .max(10_000_000, 'Revisá el precio por hora del consultorio.')
-      .nullable(),
+      .max(10_000_000, 'Revisá el precio por hora del consultorio.'),
     order: z.number().int().min(0).max(1000),
     active: z.boolean(),
   })

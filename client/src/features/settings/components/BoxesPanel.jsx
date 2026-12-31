@@ -10,9 +10,6 @@ import { isAmount, parseAmount } from '../utils/amount.js';
 import { PhotoControl } from './CatalogPanels.jsx';
 import './boxes.css';
 
-/** Precio propio de un box, o null si no tiene (se cobra el de la categoría de cada profesional). */
-const priceOf = (b) => (Number.isFinite(b.pricePerHour) ? b.pricePerHour : null);
-
 /** Lo escrito en un campo, listo para guardar: [valor, qué está mal]. */
 const READ = {
   name: (text) => [text.trim(), !text.trim() && 'El consultorio tiene que tener un nombre.'],
@@ -28,18 +25,17 @@ const READ = {
   ],
   pricePerHour: (text) => {
     const n = parseAmount(text);
-    const bad = n !== null && !isAmount(n);
-    return [n, bad && 'Revisá el precio: un número sin centavos, o vacío si no tiene uno propio.'];
+    return [n, !isAmount(n) && 'Poné cuánto sale la hora: un número sin centavos.'];
   },
 };
 
 /** Un box: sus fotos y sus datos. Cada dato se guarda al salir del campo; si está mal, lo dice y no lo borra. */
-function BoxCard({ box, busy, onLeave }) {
+function BoxCard({ box, price, busy, onLeave }) {
   const toast = useToast();
   const refresh = useRefreshAll();
   const [text, setText] = useState({
     name: box.name,
-    pricePerHour: String(priceOf(box) ?? ''),
+    pricePerHour: String(price),
     desc: box.desc ?? '',
     ideal: box.ideal ?? '',
   });
@@ -57,7 +53,7 @@ function BoxCard({ box, busy, onLeave }) {
   });
   const saved = {
     name: box.name,
-    pricePerHour: priceOf(box),
+    pricePerHour: price,
     desc: box.desc ?? '',
     ideal: box.ideal ?? '',
   };
@@ -89,17 +85,17 @@ function BoxCard({ box, busy, onLeave }) {
         <input type="text" maxLength={60} {...field('name')} />
       </label>
       <label className="field">
-        <span>Precio por hora</span>
-        <input type="text" inputMode="numeric" placeholder="Según la categoría" {...field('pricePerHour')} />
+        <span>Precio por hora ($)</span>
+        <input type="text" inputMode="numeric" {...field('pricePerHour')} />
       </label>
       <label className="field">
         <span>Ideal para</span>
-        <textarea rows={2} maxLength={200} placeholder="consultas, nutrición, masajes…" {...field('ideal')} />
+        <textarea rows={3} maxLength={200} placeholder="consultas, nutrición, masajes…" {...field('ideal')} />
       </label>
       <label className="field">
         <span>Qué tiene</span>
         <textarea
-          rows={3}
+          rows={5}
           maxLength={1000}
           placeholder="Tiene camilla, escritorio y dos sillas."
           {...field('desc')}
@@ -136,8 +132,11 @@ function BoxCard({ box, busy, onLeave }) {
   );
 }
 
-/** Ajustes → Boxes: todo lo de los boxes en un solo lugar (fotos, datos, sumar, desactivar y sacar). */
-export function BoxesPanel({ boxes }) {
+/**
+ * Ajustes → Boxes: todo lo de los boxes en un solo lugar (fotos, datos, precio, sumar, desactivar y sacar).
+ * price: el que vale para un box que todavía no tenga el suyo.
+ */
+export function BoxesPanel({ boxes, price }) {
   const toast = useToast();
   const refresh = useRefreshAll();
   const [leaving, setLeaving] = useState(null); // el box que está por sacar
@@ -173,9 +172,10 @@ export function BoxesPanel({ boxes }) {
           Consultorios
         </h2>
         <p className="muted small">
-          Los cambios se guardan solos. El precio de un consultorio lo pagan todas las profesionales, salvo
-          las que tengan un precio arreglado; si lo dejás vacío, cada una paga el de su categoría. Las fotos
-          las ven en el reglamento y al reservar.
+          Los cambios se guardan solos. Cada consultorio tiene su precio por hora, igual para todas las
+          profesionales, salvo las que tengan uno arreglado con vos. El precio, lo que tiene y para qué es
+          ideal se ven al elegir dónde reservar. «Qué tiene» se muestra como una lista: empezá con «Tiene» y
+          separá cada cosa con una coma.
         </p>
       </div>
       <ul className="box-cards">
@@ -183,6 +183,7 @@ export function BoxesPanel({ boxes }) {
           <BoxCard
             key={b.id}
             box={b}
+            price={b.pricePerHour ?? price}
             busy={busy}
             onLeave={boxes.length > 1 ? () => setLeaving(b) : undefined}
           />

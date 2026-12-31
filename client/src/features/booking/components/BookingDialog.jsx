@@ -154,7 +154,7 @@ export function BookingDialog({ slot, settings, onClose }) {
   });
   const machines = machinesQuery.data ?? [];
   const chosen = machines.filter((m) => m.available && machineIds.includes(m.id));
-  // El precio por hora (el del box, o el de la categoría de quien reserva) viene en el precio del
+  // El precio por hora (el del box, o el arreglado con quien reserva) viene en el precio del
   // turno de la agenda.
   const pricePerHour = slot.price ? slot.price / ((end - start) / 60) : settings.pricePerHour;
   const q = quote(settings, start, end, { pricePerHour, machines: chosen });

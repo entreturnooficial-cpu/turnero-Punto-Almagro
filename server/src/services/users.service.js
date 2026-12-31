@@ -4,7 +4,7 @@ import { badRequest, notFound } from '../handlers/errors/custom-error.js';
 import { isActive, netIncome } from '../utils/reservation.util.js';
 import { isPast, localNow } from '../utils/time.util.js';
 import { cambioDeEstado } from '../utils/mail-templates.util.js';
-import { catalogDao, legalDao } from '../DAO/mongo/catalog-mongo.dao.js';
+import { legalDao } from '../DAO/mongo/catalog-mongo.dao.js';
 import { normalizeCuit } from '../utils/cuit.util.js';
 
 export function createUsersService({ notifier, clock = () => new Date(), hooks = {} }) {
@@ -21,14 +21,10 @@ export function createUsersService({ notifier, clock = () => new Date(), hooks =
     });
   }
 
-  /** La administradora cambia la categoría, el precio arreglado o los datos fiscales de una profesional. */
+  /** La administradora cambia el precio arreglado o los datos fiscales de una profesional. */
   async function updateProfile(id, patch) {
     const user = await get(id);
     if (user.role !== 'tenant') throw badRequest('Solo se cambian los datos de los profesionales.');
-    if (patch.category) {
-      const category = await catalogDao.findCategory(patch.category);
-      if (!category || !category.active) throw badRequest('Esa categoría ya no existe. Elegí otra.');
-    }
     if (patch.cuit !== undefined) patch.cuit = normalizeCuit(patch.cuit);
     return userDao.updateProfile(id, patch);
   }
@@ -68,7 +64,6 @@ export function createUsersService({ notifier, clock = () => new Date(), hooks =
         .filter((r) => r.status === 'confirmada')
         .reduce((a, r) => a + Math.max(0, r.total - r.paid), 0),
       consent: await legalDao.lastConsent(user._id),
-      category: user.category ? await catalogDao.findCategory(user.category) : null,
     };
   }
 

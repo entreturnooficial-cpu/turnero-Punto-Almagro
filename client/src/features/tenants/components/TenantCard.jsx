@@ -68,12 +68,6 @@ export function TenantCard({ user, onClose, onOpenReservation }) {
             </div>
           </div>
           <dl className="details tenant-facts">
-            <dt>Categoría</dt>
-            <dd>
-              {sm.category
-                ? `${sm.category.name} · ${money(sm.category.pricePerHour)} la hora`
-                : 'Sin categoría (precio general)'}
-            </dd>
             <dt>Precio arreglado</dt>
             <dd>
               <AgreedPrice user={user} />
@@ -110,13 +104,7 @@ export function TenantCard({ user, onClose, onOpenReservation }) {
           )}
         </>
       )}
-      {editing && (
-        <TenantProfileDialog
-          user={user}
-          category={summary.data?.category}
-          onClose={() => setEditing(false)}
-        />
-      )}
+      {editing && <TenantProfileDialog user={user} onClose={() => setEditing(false)} />}
     </Modal>
   );
 }

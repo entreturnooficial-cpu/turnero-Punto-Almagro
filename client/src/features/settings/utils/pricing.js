@@ -6,15 +6,15 @@ import { money } from '../../../shared/utils/format.js';
 import { isRented, rentedTotal } from './machines.js';
 
 /**
- * Precio por hora de quien reserva en un box. En orden: el que arregló con la administradora
- * (`agreed`), que vale en cualquier box; el propio del box, si tiene; si no, `fallback` (el de su
- * categoría, o el general). Es la misma regla que usa el servidor.
+ * Precio por hora de quien reserva en un box: el que arregló con la administradora (`agreed`), que vale en
+ * cualquier box, o el del box. `fallback`: el general de los ajustes, para un box que todavía no tenga el suyo.
+ * Es la misma regla que usa el servidor.
  */
 export const priceForBox = (box, fallback, agreed = null) =>
   [agreed, box?.pricePerHour].find(Number.isFinite) ?? fallback;
 
 /**
- * El precio de los boxes para quien mira (`base` = el de su categoría o el general), por `hours`
+ * El precio de los boxes para quien mira (`base` = el general), por `hours`
  * horas: "$15.000" si todos salen lo mismo, "$15.000 a $25.000" si no.
  */
 export function priceRangeText(boxes, base, { hours = 1, agreed } = {}) {
@@ -24,8 +24,7 @@ export function priceRangeText(boxes, base, { hours = 1, agreed } = {}) {
 }
 
 /**
- * Precio de un turno: horas × precio por hora (el del box o el de la categoría de quien reserva; si
- * no se pasa, el general) más las máquinas: las que van todo el turno, por las mismas horas; las alquiladas
+ * Precio de un turno: horas × precio por hora (el del box) más las máquinas: las que van todo el turno, por las mismas horas; las alquiladas
  * por horas, lo que se pagó por ellas. La seña es el porcentaje del total.
  */
 export function quote(settings, start, end, { pricePerHour = settings.pricePerHour, machines = [] } = {}) {

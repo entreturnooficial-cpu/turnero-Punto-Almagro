@@ -63,18 +63,8 @@ export function createBookingsService({
 }) {
   const toDto = (r) => new ReservationDto(r, availabilityService.now());
 
-  /**
-   * Precio por hora de una profesional en un box: el que arregló con la administradora; si no, el propio
-   * del box; si no, el de la categoría de ella, o el general de los ajustes.
-   */
-  async function priceFor(tenant, settings, box = null) {
-    const id = tenant.category?._id ?? tenant.category;
-    const category = id ? await catalogDao.findCategory(id) : null;
-    return {
-      pricePerHour: priceForBox(box, category?.pricePerHour ?? settings.pricePerHour, tenant.agreedPrice),
-      categoryName: category?.name ?? '',
-    };
-  }
+  /** Precio por hora de una profesional en un box: el que arregló con la administradora o, si no, el del box. */
+  const priceFor = (tenant, settings, box) => priceForBox(box, settings.pricePerHour, tenant.agreedPrice);
 
   /** Último día que se puede reservar: el domingo de la semana N contando desde esta. */
   const lastBookableDate = (settings) =>
@@ -189,7 +179,7 @@ export function createBookingsService({
   /**
    * Reserva de una profesional: uno o varios días del mismo box y horario (la reserva fija semanal,
    * días sueltos sumados con "Agregar días", o esos días repetidos varias semanas), en un solo pago.
-   * El precio sale del servidor (el del box o el de la categoría, más las máquinas). El turno queda
+   * El precio sale del servidor (el del box, más las máquinas). El turno queda
    * retenido payWindowMin minutos hasta que se pague por Mercado Pago.
    */
   async function book(
@@ -211,8 +201,8 @@ export function createBookingsService({
     await assertDepositFrom(settings, { boxId, dates, start, end, payType });
     await assertBalances(tenant, settings, payType, dates.length);
     const machines = await machinesFor(machineIds);
-    const price = await priceFor(tenant, settings, box);
-    const q = quote(settings, start, end, { pricePerHour: price.pricePerHour, machines });
+    const pricePerHour = priceFor(tenant, settings, box);
+    const q = quote(settings, start, end, { pricePerHour, machines });
     const toPay = payType === 'total' ? q.total : q.deposit;
     const groupId = dates.length > 1 ? randomUUID() : undefined;
     const locks = dates.flatMap((date) => [
@@ -241,8 +231,7 @@ export function createBookingsService({
           method,
           total: q.total,
           deposit: q.deposit,
-          pricePerHour: price.pricePerHour,
-          categoryName: price.categoryName,
+          pricePerHour,
           service: service.trim(),
           machines,
           paid: 0,
@@ -293,8 +282,8 @@ export function createBookingsService({
     if (tenant.status !== 'aprobado') throw badRequest('Ese profesional no tiene la cuenta aprobada.');
     const settings = await settingsService.get();
     const box = await availabilityService.activeBox(boxId);
-    const price = await priceFor(tenant, settings, box);
-    const q = quote(settings, start, end, { pricePerHour: price.pricePerHour });
+    const pricePerHour = priceFor(tenant, settings, box);
+    const q = quote(settings, start, end, { pricePerHour });
     const paid = charge === 'total' ? q.total : charge === 'sena' ? q.deposit : 0;
     const [r] = await availabilityDao.withBoxDayLocks([{ boxId, date }], async (session) => {
       const input = await availabilityService.dayInput(boxId, date, { session, settings });
@@ -311,8 +300,7 @@ export function createBookingsService({
             method,
             total: q.total,
             deposit: q.deposit,
-            pricePerHour: price.pricePerHour,
-            categoryName: price.categoryName,
+            pricePerHour,
             service: service.trim(),
             paid,
             status: 'confirmada',
@@ -329,8 +317,8 @@ export function createBookingsService({
   }
 
   /** Lo que sale ese turno (mismas horas y máquinas) en un box, con los precios de hoy. */
-  async function priceInBox(r, box, tenant, settings) {
-    const { pricePerHour } = await priceFor(tenant, settings, box);
+  function priceInBox(r, box, tenant, settings) {
+    const pricePerHour = priceFor(tenant, settings, box);
     return {
       pricePerHour,
       total: quote(settings, r.start, r.end, { pricePerHour, machines: r.machines }).total,
@@ -346,10 +334,9 @@ export function createBookingsService({
       userDao.findById(r.tenant._id),
       boxDao.findAll(),
     ]);
-    const list = await Promise.all(
-      boxes.map(async (box) => [String(box._id), (await priceInBox(r, box, tenant, settings)).total]),
+    return Object.fromEntries(
+      boxes.map((box) => [String(box._id), priceInBox(r, box, tenant, settings).total]),
     );
-    return Object.fromEntries(list);
   }
 
   /**
@@ -369,7 +356,7 @@ export function createBookingsService({
       if (sent) throw badRequest('El precio solo cambia al pasar el turno a otro consultorio.');
       return null;
     }
-    const price = await priceInBox(r, box, await userDao.findById(r.tenant._id), settings);
+    const price = priceInBox(r, box, await userDao.findById(r.tenant._id), settings);
     if (sent && price.total !== newTotal)
       throw conflict('El precio de ese consultorio cambió mientras elegías. Revisalo de nuevo.');
     if (!sent && price.total < r.total)
@@ -586,7 +573,6 @@ export function createBookingsService({
     list,
     getFor,
     toDto,
-    priceFor,
     lastBookableDate,
   };
 }

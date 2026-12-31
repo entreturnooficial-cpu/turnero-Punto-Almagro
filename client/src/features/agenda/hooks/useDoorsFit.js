@@ -1,7 +1,14 @@
 import { useLayoutEffect } from 'react';
 
 /** Lo que tiene que medir lo mismo en todas las puertas, para que las placas queden parejas. */
-const EVEN = ['.door-next strong', '.door-note', '.door-week p', '.door-desc'];
+const EVEN = [
+  '.door-next strong',
+  '.door-note',
+  '.door-week p',
+  '.door-desc',
+  '.plate-offer p + p strong',
+  '.plate-gear',
+];
 
 const px = (value) => parseFloat(value) || 0;
 

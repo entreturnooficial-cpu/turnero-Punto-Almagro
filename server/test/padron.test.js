@@ -104,7 +104,6 @@ describe('padrón de ARCA: el domicilio fiscal se completa solo', () => {
       password: 'claveSegura1',
       phone: '11 5555-9999',
       profession: 'Psicóloga',
-      category: info.categories[0].id,
       cuit: PAULA,
       ivaCondition: 'monotributo',
       acceptPrivacy: true,

@@ -10,9 +10,9 @@ describe('qué tiene un consultorio', () => {
         'Tiene aire acondicionado frío/calor, escritorio, camilla, música funcional (suave, se puede apagar) y luces cálidas y frías.',
       ),
     ).toEqual([
+      'Camilla', // va primera: es lo que más se busca
       'Aire acondicionado frío/calor',
       'Escritorio',
-      'Camilla',
       'Música funcional (suave, se puede apagar)',
       'Luces cálidas y frías',
     ]);

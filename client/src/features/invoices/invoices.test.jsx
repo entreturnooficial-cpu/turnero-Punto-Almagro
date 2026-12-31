@@ -328,7 +328,6 @@ describe('facturación', () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Completar datos' }));
     const dialog = screen.getByRole('dialog', { name: 'Datos para facturar a Martín Ruiz' });
-    expect(within(dialog).queryByLabelText(/Categoría/)).not.toBeInTheDocument();
     await user.type(within(dialog).getByLabelText('CUIT'), '20-12345678-6');
     await user.type(within(dialog).getByLabelText('Domicilio fiscal'), 'Calle 123');
     await user.click(within(dialog).getByRole('button', { name: 'Guardar' }));

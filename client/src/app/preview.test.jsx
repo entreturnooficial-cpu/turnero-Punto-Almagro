@@ -46,15 +46,6 @@ describe('verla como profesional', () => {
     const fetch = mockApi(
       adminApi({
         'GET /auth/session': () => [200, { user: tenant }],
-        'GET /public/signup': () => [
-          200,
-          {
-            categories: [
-              { id: 'c1', name: 'Médicos' },
-              { id: 'c2', name: 'Esteticistas' },
-            ],
-          },
-        ],
       }),
     );
     renderApp('/reglamento');
@@ -62,50 +53,10 @@ describe('verla como profesional', () => {
     expect(bar).toHaveTextContent('Así la ve un profesional.');
     expect(fetch.mock.calls.every(([, o]) => o.headers['X-Vista'] === 'profesional')).toBe(true);
     expect(screen.queryByRole('link', { name: 'Verla como profesional' })).toBeNull();
-    expect(await screen.findByLabelText('Categoría')).toHaveValue('c1');
     expect(within(bar).getByRole('button', { name: 'Volver a tu panel' })).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Tu cuenta' }));
     expect(screen.queryByRole('button', { name: 'Salir' })).toBeNull(); // saldría de su propia cuenta
     expect(screen.queryByRole('link', { name: 'Verla como profesional' })).toBeNull();
     expect(currentPreview()).toBe('profesional');
-  });
-
-  describe('la categoría', () => {
-    const CATEGORIES = [
-      { id: 'c1', name: 'Médicos' },
-      { id: 'c2', name: 'Esteticistas' },
-    ];
-    async function look(categories, prices) {
-      const tenant = { id: 'x', role: 'tenant', status: 'aprobado', name: 'De ejemplo', email: 'p@e.com' };
-      mockApi(
-        adminApi({
-          'GET /auth/session': () => [200, { user: { ...tenant, preview: true } }],
-          'GET /public/signup': () => [200, { categories }],
-          'GET /boxes': () => [
-            200,
-            { boxes: prices.map((p, i) => ({ id: `b${i}`, name: `Box ${i + 1}`, pricePerHour: p })) },
-          ],
-        }),
-      );
-      renderApp('/mis-reservas');
-      return within(await screen.findByRole('complementary', { name: 'Vista previa' }));
-    }
-
-    it('con una sola no hay nada para elegir', async () => {
-      const bar = await look(CATEGORIES.slice(0, 1), [null]);
-      await screen.findByRole('heading', { name: 'Mis reservas' });
-      expect(bar.queryByRole('combobox')).toBeNull();
-    });
-
-    it('si los consultorios tienen su propio precio, dice por qué no cambia y dónde se arregla', async () => {
-      const bar = await look(CATEGORIES, [10000, 12000]);
-      expect(await bar.findByText(/cada consultorio tiene su propio precio/)).toBeInTheDocument();
-      expect(bar.getByRole('button', { name: 'Cambiarlo en Ajustes' })).toBeInTheDocument();
-    });
-
-    it('si es solo en alguno, lo nombra; si es en ninguno, no dice nada', async () => {
-      const bar = await look(CATEGORIES, [null, 12000]);
-      expect(await bar.findByText(/En Box 2 el precio no cambia: tiene el suyo/)).toBeInTheDocument();
-    });
   });
 });

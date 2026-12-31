@@ -106,7 +106,6 @@ export function TenantsPage() {
                   <tr>
                     <th>Profesional</th>
                     <th>Contacto</th>
-                    <th>Categoría</th>
                     <th>Precio arreglado</th>
                     <th>Reservas activas</th>
                     <th>Debe</th>
@@ -139,7 +138,6 @@ export function TenantsPage() {
                           </>
                         )}
                       </td>
-                      <td className="small">{u.category?.name ?? '—'}</td>
                       <td className="small">
                         <AgreedPrice user={u} />
                       </td>

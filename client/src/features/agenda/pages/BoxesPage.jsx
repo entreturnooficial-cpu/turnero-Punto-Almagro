@@ -7,11 +7,12 @@ import { useTitle } from '../../../shared/hooks/useTitle.js';
 import { hoursLabel, money, shortRange } from '../../../shared/utils/format.js';
 import { useSession } from '../../auth/index.js';
 import { equipment } from '../../boxes/index.js';
-import { priceForBox, priceRangeText, useSettings } from '../../settings/index.js';
+import { priceForBox, useSettings } from '../../settings/index.js';
 import { useUpcoming } from '../hooks/useAgenda.js';
 import { ALL, useActiveBoxes } from '../hooks/useBoxHere.js';
 import { AdminAlerts } from '../components/admin/AdminAlerts.jsx';
 import { BoxDoors } from '../components/BoxDoors.jsx';
+import { GearList, OfferPlate, WatchPlate } from '../components/DoorPlates.jsx';
 import { NextChip } from '../components/NextChip.jsx';
 import { outlook, whenText } from '../utils/one-box.js';
 
@@ -32,7 +33,7 @@ function Screen({ children }) {
  * La portada de la agenda: qué boxes hay y cómo vienen, para elegir uno y entrar a sus horarios. factsOf(box, view,
  * agenda) dice qué va en la placa de cada uno (view: utils/one-box.js); foot, lo que va abajo de las puertas.
  */
-function BoxesPage({ base, title, asideOf, factsOf, foot }) {
+function BoxesPage({ base, title, aside, Plate, says, factsOf, foot }) {
   const { search } = useLocation();
   useNow(60_000); // si la pestaña queda abierta, a la mañana siguiente «hoy» es otro día
   const upcoming = useUpcoming();
@@ -65,7 +66,9 @@ function BoxesPage({ base, title, asideOf, factsOf, foot }) {
       <BoxDoors
         boxes={boxes}
         title={title}
-        aside={asideOf(boxes, agenda)}
+        aside={aside?.(boxes)}
+        Plate={Plate}
+        says={says}
         hrefOf={hrefOf}
         factsOf={(box) => factsOf(box, outlook(agenda, box.id), agenda)}
       />
@@ -81,18 +84,14 @@ function BoxesPage({ base, title, asideOf, factsOf, foot }) {
           foot
         )}
       </div>
-      {/* En el celular no entra en la puerta: va abajo. */}
+      {/* En el celular no entra todo en la puerta: la lista completa va abajo. */}
       <div className="doors-gear" style={{ '--count': boxes.length }}>
         {boxes.map((box) => {
           const { items, notes } = equipment(box.desc);
           return (
             <section key={box.id}>
               <h2>{box.name}</h2>
-              <ul>
-                {items.map((it, i) => (
-                  <li key={i}>{it.text}</li>
-                ))}
-              </ul>
+              <GearList items={items} />
               {notes && <p>{notes}</p>}
             </section>
           );
@@ -106,34 +105,20 @@ function BoxesPage({ base, title, asideOf, factsOf, foot }) {
 export function TenantBoxesPage() {
   const { user } = useSession();
   const { data: s } = useSettings();
-  const priceOf = (box, agenda) =>
-    s && agenda && priceForBox(box, agenda.pricePerHour ?? s.pricePerHour, agenda.agreedPrice) * s.slotHours;
-  const samePrice = (agenda) => new Set(agenda.boxes.map((b) => priceOf(b, agenda))).size === 1;
+  const priceOf = (box, agenda) => priceForBox(box, s.pricePerHour, agenda.agreedPrice) * s.slotHours;
+  const unit = s ? `el turno de ${hoursLabel(s.slotHours * 60)}` : 'el turno';
   return (
     <BoxesPage
       base="/agenda"
       title={`¿Dónde vas a atender, ${firstName(user)}?`}
-      asideOf={(boxes, agenda) =>
-        s && agenda ? (
-          <>
-            {samePrice(agenda) && (boxes.length === 2 ? 'Los dos, ' : 'Todos, ')}
-            <b>
-              {priceRangeText(boxes, agenda.pricePerHour ?? s.pricePerHour, {
-                hours: s.slotHours,
-                agreed: agenda.agreedPrice,
-              })}
-            </b>{' '}
-            el turno de {hoursLabel(s.slotHours * 60)}
-          </>
-        ) : null
-      }
+      Plate={OfferPlate}
+      says="ver turnos"
       factsOf={(box, view, agenda) => ({
-        label: 'Próximo turno libre',
+        price: s && agenda && money(priceOf(box, agenda)),
+        unit,
         when: view && (view.next ? whenText(view.next) : 'Sin lugar en 14 días'),
-        note: agenda && !samePrice(agenda) && money(priceOf(box, agenda)),
         free: view?.free,
         days: view?.days,
-        cta: 'Ver turnos',
       })}
       foot={
         <NextChip>
@@ -158,18 +143,18 @@ export function AdminBoxesPage() {
     <BoxesPage
       base="/admin/agenda"
       title={`¿Cuál querés ver, ${firstName(user)}?`}
-      asideOf={(boxes) => (
+      aside={(boxes) => (
         <Link to={`/admin/agenda/${ALL}`}>
           {boxes.length === 2 ? 'Ver los dos juntos' : 'Ver todos juntos'}
         </Link>
       )}
+      Plate={WatchPlate}
+      says="ver agenda"
       factsOf={(_box, view) => ({
-        label: 'Próxima reserva',
         when: view && (view.booked ? whenText(view.booked) : 'Ninguna en 14 días'),
         note: view ? view.booked?.reservation?.tenant?.name : '\u00a0', // casi siempre hay una: deja el renglón
         free: view?.free,
         days: view?.days,
-        cta: 'Ver agenda',
       })}
       foot={
         <AdminAlerts>

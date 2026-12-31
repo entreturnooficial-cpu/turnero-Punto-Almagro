@@ -20,7 +20,7 @@ const patchBody = (fetch, path) => {
 };
 
 describe('ajustes', () => {
-  it('guarda horarios, precios y días', async () => {
+  it('guarda horarios y días, sin un precio general', async () => {
     const fetch = mockApi(
       adminApi({
         'PATCH /settings': (b) => [200, { settings: { ...settings, ...b } }],
@@ -28,18 +28,17 @@ describe('ajustes', () => {
     );
     renderApp('/admin/ajustes');
     const user = userEvent.setup();
-    const price = await screen.findByLabelText('Precio por hora ($)');
-    await user.clear(price);
-    await user.type(price, '12000');
+    const form = (await screen.findByRole('heading', { name: 'Seña' })).closest('form');
+    expect(within(form).queryByLabelText(/Precio por hora/)).not.toBeInTheDocument(); // cada consultorio tiene el suyo
     await user.click(screen.getByRole('checkbox', { name: 'Sáb' })); // lo saca
     await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
     expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
     expect(patchBody(fetch, '/settings')).toMatchObject({
-      pricePerHour: 12000,
       openDays: [1, 2, 3, 4, 5],
       openMin: 480,
       closeMin: 1200,
     });
+    expect(patchBody(fetch, '/settings')).not.toHaveProperty('pricePerHour');
     expect(patchBody(fetch, '/settings')).not.toHaveProperty('cbu');
     expect(screen.queryByLabelText('CBU o CVU')).not.toBeInTheDocument();
   });
@@ -129,7 +128,7 @@ describe('ajustes', () => {
       }
     });
 
-    it('cada dato se guarda al salir del campo, y el precio se puede sacar', async () => {
+    it('cada consultorio tiene su precio, y cada dato se guarda al salir del campo', async () => {
       const { fetch, card, user } = await openBoxes(
         {
           'PATCH /boxes/b1': (b) => [200, { box: { ...boxes[0], ...b } }],
@@ -137,21 +136,22 @@ describe('ajustes', () => {
         },
         [boxes[0], { ...boxes[1], pricePerHour: 18000 }],
       );
-      const price = card('Box 1').getByLabelText('Precio por hora');
-      expect(price).toHaveAttribute('placeholder', 'Según la categoría');
+      const price = card('Box 1').getByLabelText('Precio por hora ($)');
+      expect(price).toHaveValue('10000'); // todavía no se lo puso: se ve el que se cobra
+      await user.clear(price);
       await user.type(price, '$ 15.000');
       await user.tab();
       expect(await screen.findByText('Guardado.')).toBeInTheDocument();
       expect(patchBody(fetch, '/boxes/b1')).toEqual({ pricePerHour: 15000 });
 
-      expect(card('Box 2').getByLabelText('Precio por hora')).toHaveValue('18000');
-      await user.clear(card('Box 2').getByLabelText('Precio por hora'));
+      expect(card('Box 2').getByLabelText('Precio por hora ($)')).toHaveValue('18000');
+      await user.clear(card('Box 2').getByLabelText('Precio por hora ($)'));
       await user.tab();
-      await waitFor(() => expect(patchBody(fetch, '/boxes/b2')).toEqual({ pricePerHour: null })); // el de la categoría
+      expect(card('Box 2').getByRole('alert')).toHaveTextContent('Poné cuánto sale la hora');
 
       await user.click(card('Box 2').getByLabelText('Nombre')); // entrar y salir sin tocar no guarda
       await user.tab();
-      expect(sent(fetch, 'PATCH', '/boxes/b2')).toHaveLength(1);
+      expect(sent(fetch, 'PATCH', '/boxes/b2')).toHaveLength(0);
     });
 
     it('«Ideal para» se guarda sin lo que ya dice la página', async () => {
@@ -170,15 +170,19 @@ describe('ajustes', () => {
 
     it('un dato mal escrito se avisa en ese consultorio, no se guarda y no se borra', async () => {
       const { fetch, card, user } = await openBoxes();
-      const price = card('Box 1').getByLabelText('Precio por hora');
+      const price = card('Box 1').getByLabelText('Precio por hora ($)');
+      await user.clear(price);
       await user.type(price, '15000,50');
       await user.tab();
-      expect(card('Box 1').getByRole('alert')).toHaveTextContent('Revisá el precio: un número sin centavos');
+      expect(card('Box 1').getByRole('alert')).toHaveTextContent(
+        'Poné cuánto sale la hora: un número sin centavos',
+      );
       expect(price).toHaveValue('15000,50');
       await user.click(card('Box 1').getByLabelText('Qué tiene')); // salir de otro campo no borra el aviso
       await user.tab();
-      expect(card('Box 1').getByRole('alert')).toHaveTextContent('Revisá el precio');
+      expect(card('Box 1').getByRole('alert')).toHaveTextContent('Poné cuánto sale la hora');
       await user.clear(price);
+      await user.type(price, '10000');
       await user.clear(card('Box 1').getByLabelText('Nombre'));
       await user.tab();
       expect(card('Box 1').getByRole('alert')).toHaveTextContent('El consultorio tiene que tener un nombre.');

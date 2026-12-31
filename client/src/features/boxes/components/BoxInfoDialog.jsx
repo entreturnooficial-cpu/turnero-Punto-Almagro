@@ -5,8 +5,7 @@ import { minToStr, money } from '../../../shared/utils/format.js';
 import { priceForBox } from '../../settings/utils/pricing.js';
 
 /**
- * Qué tiene un box y cuánto sale el turno: `agreedPrice`, si quien mira tiene un precio arreglado; si no,
- * el propio del box; si no, `pricePerHour` (el de la categoría de quien mira, o el general).
+ * Qué tiene un box y cuánto sale el turno. Lo ve la administradora: es el precio del box, sin arreglos.
  */
 export function BoxInfoDialog({ box, style, settings, onClose }) {
   const price = priceForBox(box, settings?.pricePerHour);

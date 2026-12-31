@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { userDao } from '../DAO/mongo/user-mongo.dao.js';
 import { AppError, badRequest, conflict, unauthorized } from '../handlers/errors/custom-error.js';
-import { catalogDao, legalDao } from '../DAO/mongo/catalog-mongo.dao.js';
+import { legalDao } from '../DAO/mongo/catalog-mongo.dao.js';
 import { normalizeCuit } from '../utils/cuit.util.js';
 import * as T from '../utils/mail-templates.util.js';
 
@@ -26,10 +26,6 @@ export function createAuthService({ env, notifier, settingsService }) {
     if (data.privacyVersion !== privacy.version) {
       throw conflict('El aviso de datos personales cambió recién. Leelo de nuevo y aceptalo.');
     }
-    const categories = await catalogDao.listCategories();
-    if (categories.length && !categories.some((c) => String(c._id) === String(data.category))) {
-      throw badRequest('Elegí en qué categoría entrás.');
-    }
     if (await userDao.existsByEmail(data.email)) return { pending: true, email: data.email };
     const token = crypto.randomBytes(32).toString('base64url');
     let user;
@@ -41,7 +37,6 @@ export function createAuthService({ env, notifier, settingsService }) {
         email: data.email,
         phone: data.phone,
         profession: data.profession,
-        category: categories.length ? data.category : undefined,
         cuit: normalizeCuit(data.cuit),
         ivaCondition: data.ivaCondition,
         emailVerified: false,

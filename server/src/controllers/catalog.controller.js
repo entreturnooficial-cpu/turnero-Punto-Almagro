@@ -7,15 +7,6 @@ import { idParams, isoDate, minute, photoIdField } from '../validations/common.v
 import { CACHE, sendImage } from '../utils/send-image.util.js';
 
 const money = z.number({ error: 'Ingresá el precio por hora.' }).int().min(0).max(10_000_000);
-const categoryBody = z
-  .object({
-    name: z.string({ error: 'Poné un nombre.' }).trim().min(1, 'Poné un nombre.').max(60),
-    note: z.string().trim().max(200),
-    pricePerHour: money,
-    order: z.number().int().min(0).max(1000),
-    active: z.boolean(),
-  })
-  .strict();
 const machineBody = z
   .object({
     name: z.string({ error: 'Poné un nombre.' }).trim().min(1, 'Poné un nombre.').max(60),
@@ -33,32 +24,12 @@ const slotQuery = z.object({
   end: z.coerce.number().pipe(minute),
 });
 
-/** /api/catalog: categorías de profesional, máquinas y fotos de boxes y máquinas. */
+/** /api/catalog: máquinas y fotos de boxes y máquinas. */
 export function catalogController({ catalogService, machinesService }) {
   const router = Router();
   router.use(requireAuth);
   const admin = requireRole('admin');
   const isAdmin = (req) => req.user.role === 'admin';
-
-  router.get('/categories', async (req, res) => {
-    res.json({ categories: await catalogService.listCategories({ includeInactive: isAdmin(req) }) });
-  });
-  router.post(
-    '/categories',
-    admin,
-    validate({ body: categoryBody.partial({ note: true, order: true, active: true }) }),
-    async (req, res) => {
-      res.status(201).json({ category: await catalogService.createCategory(req.valid.body) });
-    },
-  );
-  router.patch(
-    '/categories/:id',
-    admin,
-    validate({ params: idParams, body: categoryBody.partial() }),
-    async (req, res) => {
-      res.json({ category: await catalogService.updateCategory(req.valid.params.id, req.valid.body) });
-    },
-  );
 
   router.get('/machines', async (req, res) => {
     res.json({ machines: await catalogService.listMachines({ includeInactive: isAdmin(req) }) });

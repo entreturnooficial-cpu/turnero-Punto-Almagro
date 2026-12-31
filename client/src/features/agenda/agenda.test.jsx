@@ -31,6 +31,8 @@ describe('elegir en qué box', () => {
     expect(screen.getByRole('heading', { name: '¿Dónde vas a atender, Laura?' })).toBeInTheDocument();
     expect(one.getByText('Ideal para masajes y depilación.')).toBeInTheDocument();
     expect(one.getByText('Camilla y lavamanos.')).toBeInTheDocument();
+    expect(await one.findByText('$40.000')).toBeInTheDocument();
+    expect(one.getByText('el turno de 4 horas')).toBeInTheDocument();
     expect(await one.findByText('Hoy, 8 a 12 h')).toBeInTheDocument();
     expect(one.getByText('12')).toBeInTheDocument();
     expect(
@@ -39,7 +41,6 @@ describe('elegir en qué box', () => {
     const two = within(await door('Box 2'));
     expect(two.queryByText(/^Ideal para/)).not.toBeInTheDocument(); // si no lo escribió, no se nombra
     expect(two.getByText('Hoy, 16 a 20 h')).toBeInTheDocument();
-    expect(screen.getByText('$40.000')).toBeInTheDocument();
     expect(await screen.findByText(/Tu próximo turno · Hoy/)).toBeInTheDocument();
 
     await userEvent.setup().click(screen.getByRole('link', { name: 'Box 2: ver turnos' }));
@@ -47,21 +48,17 @@ describe('elegir en qué box', () => {
     expect(router.state.location.pathname).toBe('/agenda/b2');
   });
 
-  it('si un consultorio sale distinto, cada uno dice su precio', async () => {
+  it('cada consultorio dice su precio, y con una lista, qué tiene', async () => {
     mockApi(
       tenantApi({
         'GET /agenda': (_b, q) => {
           const a = agendaFor(q);
-          return [
-            200,
-            { ...a, pricePerHour: 8000, boxes: [a.boxes[0], { ...a.boxes[1], pricePerHour: 12000 }] },
-          ];
+          return [200, { ...a, boxes: [a.boxes[0], { ...a.boxes[1], pricePerHour: 12000 }] }];
         },
       }),
     );
     renderApp('/agenda');
-    expect(await screen.findByText('$32.000 a $48.000')).toBeInTheDocument();
-    expect(within(await door('Box 1')).getByText('$32.000')).toBeInTheDocument();
+    expect(await within(await door('Box 1')).findByText('$40.000')).toBeInTheDocument();
     expect(within(await door('Box 2')).getByText('$48.000')).toBeInTheDocument();
   });
 
@@ -166,15 +163,16 @@ describe('agenda de la inquilina', () => {
     expect(await screen.findByText('Saliste de la lista de espera.')).toBeInTheDocument();
   });
 
-  it('cuenta qué tiene, para qué es ideal y cuánto sale para su categoría', async () => {
+  it('cuenta qué tiene, para qué es ideal y cuánto sale', async () => {
     const one = {
       ...boxes[0],
       ideal: 'masajes',
-      desc: 'Tiene camilla, luz con lupa y ventilador. Da a la calle.',
+      desc: 'Tiene luz con lupa, camilla y ventilador. Da a la calle.',
+      pricePerHour: 8000,
     };
     mockApi(
       tenantApi({
-        'GET /agenda': (_b, q) => [200, { ...agendaFor(q), pricePerHour: 8000, boxes: [one, boxes[1]] }],
+        'GET /agenda': (_b, q) => [200, { ...agendaFor(q), boxes: [one, boxes[1]] }],
       }),
     );
     renderApp('/agenda/b1');
@@ -191,12 +189,12 @@ describe('agenda de la inquilina', () => {
     expect(screen.queryByText(/\$10\.000 la hora/)).not.toBeInTheDocument();
   });
 
-  it('en un consultorio con precio propio, el del consultorio', async () => {
+  it('cada consultorio se cobra a su precio', async () => {
     mockApi(
       tenantApi({
         'GET /agenda': (_b, q) => [
           200,
-          { ...agendaFor(q), pricePerHour: 8000, boxes: [boxes[0], { ...boxes[1], pricePerHour: 12000 }] },
+          { ...agendaFor(q), boxes: [boxes[0], { ...boxes[1], pricePerHour: 12000 }] },
         ],
       }),
     );

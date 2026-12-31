@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockApi, renderApp } from '../../test/renderApp.jsx';
-import { NOW } from '../../test/fixtures.js';
+import { boxes, NOW } from '../../test/fixtures.js';
 import { adminApi, tenants } from '../../test/admin-fixtures.js';
 
 beforeEach(() => {
@@ -210,12 +210,21 @@ describe('agenda de la administradora', () => {
   });
 
   it.each([
-    ['el precio de su categoría', {}, 'Todo · $24.000'],
+    ['el precio del consultorio', {}, 'Todo · $24.000'],
     ['el que arregló con la administradora, si tiene', { agreedPrice: 100 }, 'Todo · $400'],
   ])('al reservar para alguien se cobra %s', async (_name, extra, total) => {
-    const category = { id: 'c9', name: 'Esteticistas', pricePerHour: 6000 };
-    const users = tenants.map((u) => (u.id === 'u1' ? { ...u, category, ...extra } : u));
-    mockApi(adminApi({ 'GET /users': () => [200, { users }] }));
+    const users = tenants.map((u) => (u.id === 'u1' ? { ...u, ...extra } : u));
+    const priced = boxes.map((b) => ({ ...b, pricePerHour: 6000 }));
+    mockApi(
+      adminApi({
+        'GET /users': () => [200, { users }],
+        'GET /boxes': () => [200, { boxes: priced }],
+        'GET /agenda': (b, q) => {
+          const [status, body] = adminApi()['GET /agenda'](b, q);
+          return [status, { ...body, boxes: priced }];
+        },
+      }),
+    );
     renderApp('/admin/agenda/todos');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Box 1 de 16:00 a 20:00: libre' }));

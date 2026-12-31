@@ -47,11 +47,10 @@ export function equipment(desc = '') {
     if (LIST.test(text)) items.push(...split(text.replace(LIST, '')).filter(Boolean));
     else notes.push(`${text}.`);
   }
+  const list = items.map((text) => ({ text: capital(text), icon: iconOf(text) ?? 'check' }));
   return {
-    items: items.map((text) => ({
-      text: capital(text),
-      icon: iconOf(text) ?? 'check',
-    })),
+    // La camilla va primera: es lo que más se busca, y en el celular entran pocas cosas.
+    items: list.sort((a, b) => (b.icon === 'bed') - (a.icon === 'bed')),
     notes: notes.join(' '),
   };
 }

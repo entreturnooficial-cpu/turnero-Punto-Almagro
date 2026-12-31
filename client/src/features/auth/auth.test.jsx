@@ -76,10 +76,6 @@ const signup = {
   'GET /public/signup': () => [
     200,
     {
-      categories: [
-        { id: 'c1', name: 'Médicos', note: '', pricePerHour: 10000 },
-        { id: 'c2', name: 'Esteticistas', note: '', pricePerHour: 8000 },
-      ],
       privacy: { version: 2, text: 'Aviso de privacidad (Ley 25.326). Responsable: Yanina Onzari.' },
     },
   ],
@@ -88,7 +84,6 @@ const signup = {
 async function fillRegister(user, { cuit = '20-12345678-6', password = 'claveSegura1' } = {}) {
   await user.type(await screen.findByLabelText('Nombre y apellido'), 'Paula Herrera');
   await user.type(screen.getByLabelText('Profesión o especialidad'), 'Psicóloga');
-  await user.selectOptions(await screen.findByLabelText('¿En qué categoría entrás?'), 'c2');
   await user.type(screen.getByLabelText('Mail'), 'paula@demo.com');
   await user.type(screen.getByLabelText('Teléfono'), '11 5555-9999');
   await user.type(screen.getByLabelText('CUIT'), cuit);
@@ -97,7 +92,7 @@ async function fillRegister(user, { cuit = '20-12345678-6', password = 'claveSeg
 }
 
 describe('pedir acceso', () => {
-  it('manda la solicitud con categoría, CUIT y el aviso aceptado, y pide confirmar el mail', async () => {
+  it('manda la solicitud con la profesión, la CUIT y el aviso aceptado, y pide confirmar el mail', async () => {
     const fetch = mockApi({
       ...nadie,
       ...signup,
@@ -115,7 +110,7 @@ describe('pedir acceso', () => {
     expect(JSON.parse(call[1].body)).toMatchObject({
       name: 'Paula Herrera',
       password: 'claveSegura1',
-      category: 'c2',
+      profession: 'Psicóloga',
       cuit: '20-12345678-6',
       ivaCondition: 'monotributo',
       acceptPrivacy: true,

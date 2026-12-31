@@ -40,10 +40,6 @@ export const settings = {
   billing: { cuit: '', businessName: '', address: '', pointOfSale: null },
 };
 
-export const categories = [
-  { id: 'c1', name: 'Médicos', note: '', pricePerHour: 10000, order: 0, active: true },
-  { id: 'c2', name: 'Esteticistas', note: '', pricePerHour: 8000, order: 1, active: true },
-];
 export const machines = [
   {
     id: 'm1',
@@ -135,7 +131,6 @@ export const tenantApi = (over = {}) => ({
   'GET /boxes': () => [200, { boxes }],
   'GET /agenda': (_b, q) => [200, agendaFor(q)],
   'GET /bookings/mine': () => [200, { reservations: [reservation()] }],
-  'GET /catalog/categories': () => [200, { categories }],
   'GET /catalog/machines': () => [200, { machines }],
   'GET /catalog/machines/availability': () => [
     200,

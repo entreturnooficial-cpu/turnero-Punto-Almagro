@@ -12,10 +12,8 @@ export const userSchema = new mongoose.Schema(
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     phone: { type: String, trim: true, default: '' },
     profession: { type: String, trim: true, default: '' },
-    // Categoría (define el precio por hora) y datos para facturar
-    category: { type: mongoose.Schema.Types.ObjectId, ref: 'Category' },
     // Precio por hora que la administradora arregló con esta profesional: vale en cualquier box y le gana al del
-    // box y al de la categoría. null = no hay arreglo.
+    // box. null = no hay arreglo.
     agreedPrice: { type: Number, min: 1, default: null },
     address: { type: String, trim: true, default: '' }, // domicilio fiscal, para la factura
     cuit: { type: String, trim: true, default: '' },
@@ -49,15 +47,7 @@ userSchema.set('toJSON', {
     delete ret.resetTokenExpires;
     delete ret.emailTokenHash;
     delete ret.emailTokenExpires;
-    // Poblada (lista de profesionales) ya pasó por el toJSON de la categoría y trae `id` en vez de `_id`.
-    const categoryId = ret.category?._id ?? ret.category?.id;
-    if (categoryId) {
-      ret.category = {
-        id: String(categoryId),
-        name: ret.category.name,
-        pricePerHour: ret.category.pricePerHour,
-      };
-    } else if (ret.category) ret.category = String(ret.category);
+    delete ret.category; // antes definía el precio por hora: ya no se usa, pero queda en la base
     return ret;
   },
 });

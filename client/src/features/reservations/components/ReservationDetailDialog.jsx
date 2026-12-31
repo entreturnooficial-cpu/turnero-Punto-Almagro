@@ -146,13 +146,7 @@ export function ReservationDetailDialog({ id, onClose }) {
                 </dd>
               </>
             )}
-            {r.categoryName && (
-              <>
-                <dt>Categoría</dt>
-                <dd>{r.categoryName}</dd>
-              </>
-            )}
-            {/* El precio por hora que se cobró: el del box, si tenía uno propio, o el de la categoría. */}
+            {/* El precio por hora que se cobró. */}
             {r.pricePerHour > 0 && (
               <>
                 <dt>Valor hora</dt>

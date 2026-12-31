@@ -30,7 +30,7 @@ class UserMongoDao {
   findMany({ role, status }) {
     const filter = { role };
     if (status) filter.status = status;
-    return User.find(filter).populate('category', 'name pricePerHour').sort({ status: 1, name: 1 });
+    return User.find(filter).sort({ status: 1, name: 1 });
   }
 
   findAdmins() {
@@ -65,12 +65,9 @@ class UserMongoDao {
     );
   }
 
-  /** Categoría, precio arreglado y datos fiscales (los cambia la administradora). */
+  /** Precio arreglado y datos fiscales (los cambia la administradora). */
   updateProfile(id, patch) {
-    return User.findByIdAndUpdate(id, { $set: patch }, { returnDocument: 'after' }).populate(
-      'category',
-      'name pricePerHour',
-    );
+    return User.findByIdAndUpdate(id, { $set: patch }, { returnDocument: 'after' });
   }
 
   /** El domicilio fiscal que trajo ARCA, solo si sigue vacío (no pisa lo que haya cargado alguien). */
@@ -80,14 +77,6 @@ class UserMongoDao {
       { $set: { address } },
     );
     return r.modifiedCount === 1;
-  }
-
-  countByCategory(categoryId) {
-    return User.countDocuments({
-      category: categoryId,
-      role: 'tenant',
-      status: { $in: ['pendiente', 'aprobado'] },
-    });
   }
 
   setResetToken(id, hash, expires) {

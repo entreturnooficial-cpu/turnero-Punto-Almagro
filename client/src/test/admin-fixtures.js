@@ -3,7 +3,7 @@
  * (miércoles 25/11/2026, 10:00 en Argentina).
  */
 import { addDays, daysBetween, weekday } from '../shared/utils/format.js';
-import { TODAY, boxes, settings, categories, machines } from './fixtures.js';
+import { TODAY, boxes, settings, machines } from './fixtures.js';
 
 export const yanina = {
   id: 'u0',
@@ -188,7 +188,6 @@ export const adminApi = (over = {}) => ({
   'GET /bookings': () => [200, { reservations: [detail({ status: 'confirmada' })] }],
   'GET /bookings/r5': () => [200, { reservation: detail() }],
   'GET /refunds': () => [200, { refunds: [refund()] }],
-  'GET /catalog/categories': () => [200, { categories }],
   'GET /catalog/machines': () => [200, { machines }],
   'GET /payments/mp/account': () => [
     200,

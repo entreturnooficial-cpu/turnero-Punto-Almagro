@@ -51,7 +51,6 @@ export function RegisterPage() {
   const [error, setError] = useState('');
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [sentTo, setSentTo] = useState(null);
-  const categories = info.data?.categories ?? [];
 
   function onSubmit(e) {
     e.preventDefault();
@@ -62,7 +61,6 @@ export function RegisterPage() {
       setError(msg);
     };
     const required = ['name', 'profession', 'email', 'phone', 'cuit', 'ivaCondition', 'password'];
-    if (categories.length) required.splice(2, 0, 'category');
     const missing = required.find((k) => !data[k]);
     if (missing) return fail(missing, 'Completá todos los datos.');
     if (!looksLikeEmail(data.email)) return fail('email', 'Revisá el mail: parece incompleto.');
@@ -85,7 +83,6 @@ export function RegisterPage() {
     register.mutate(
       {
         ...rest,
-        category: rest.category || undefined,
         acceptPrivacy: true,
         privacyVersion: info.data.privacy.version,
       },
@@ -105,21 +102,6 @@ export function RegisterPage() {
       <form className="stack" onSubmit={onSubmit} noValidate>
         <Field label="Nombre y apellido" name="name" autoComplete="name" required />
         <Field label="Profesión o especialidad" name="profession" required />
-        {categories.length > 0 && (
-          <div className="field">
-            <label htmlFor="reg-category">¿En qué categoría entrás?</label>
-            <select id="reg-category" name="category" defaultValue="" required>
-              <option value="" disabled>
-                Elegí una
-              </option>
-              {categories.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
         <div className="grid-2">
           <Field label="Mail" name="email" type="email" autoComplete="email" inputMode="email" required />
           <Field label="Teléfono" name="phone" type="tel" autoComplete="tel" required />

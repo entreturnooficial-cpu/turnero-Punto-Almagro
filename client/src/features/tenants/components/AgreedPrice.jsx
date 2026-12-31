@@ -64,8 +64,8 @@ function AgreedPriceDialog({ user, onClose }) {
           />
         </label>
         <p className="muted small">
-          Paga esto en cualquier consultorio, aunque el consultorio o su categoría tengan otro precio. Vale
-          para las reservas que se hagan desde ahora. Los equipos se cobran aparte.
+          Paga esto en cualquier consultorio, aunque tenga otro precio. Vale para las reservas que se hagan
+          desde ahora. Los equipos se cobran aparte.
         </p>
         {user.agreedPrice && (
           <button
