@@ -34,7 +34,7 @@ const agendaWith = (when, change) =>
   });
 
 describe('Reservar por semana', () => {
-  it('muestra la semana de ese box y se reserva o se pide aviso tocando un horario', async () => {
+  it('muestra la semana de ese consultorio y se reserva o se pide aviso tocando un horario', async () => {
     mockApi(tenantApi());
     const { router, unmount } = renderApp('/agenda/b1?vista=dia');
     const user = userEvent.setup();
@@ -154,7 +154,7 @@ describe('lo que vale en las tres vistas', () => {
     ).toBeInTheDocument();
   });
 
-  it('un box se abre siempre por semana; un link a un día abre ese día', async () => {
+  it('un consultorio se abre siempre por semana; un link a un día abre ese día', async () => {
     mockApi(tenantApi());
     const first = renderApp('/agenda/b1');
     const user = userEvent.setup();

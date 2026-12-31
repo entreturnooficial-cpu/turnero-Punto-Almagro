@@ -74,7 +74,8 @@ export function createMachinesService({ settingsService, availabilityService, cl
   async function assertFree(machines, turn, options) {
     if (!machines.length) return;
     const taken = await findTaken(machines, turn, options);
-    if (taken) throw conflict(`${taken.name} ya está reservada el ${fmtDate(turn.date)} en ese horario.`);
+    if (taken)
+      throw conflict(`El equipo «${taken.name}» ya está reservado el ${fmtDate(turn.date)} en ese horario.`);
   }
 
   /** Las máquinas activas y si están libres durante todo ese horario (para sumarlas al reservar). */
@@ -97,13 +98,13 @@ export function createMachinesService({ settingsService, availabilityService, cl
 
   function assertRentable(r) {
     if (r.status !== 'confirmada')
-      throw badRequest('Para alquilar una máquina, el turno tiene que estar confirmado.');
+      throw badRequest('Para alquilar un equipo, el turno tiene que estar confirmado.');
     if (isPast(r.date, r.end, availabilityService.now())) throw badRequest('Ese turno ya pasó.');
   }
 
   async function activeMachine(id) {
     const machine = await catalogDao.findMachine(id);
-    if (!machine?.active) throw badRequest('Esa máquina ya no está para alquilar.');
+    if (!machine?.active) throw badRequest('Ese equipo ya no está para alquilar.');
     return machine;
   }
 
@@ -141,11 +142,11 @@ export function createMachinesService({ settingsService, availabilityService, cl
     const min = minRental(settings, r);
     if (end - start < min)
       throw badRequest(
-        `Las máquinas se alquilan por ${min === 60 ? '1 hora' : `${min / 60} horas`} como mínimo.`,
+        `Los equipos se alquilan por ${min === 60 ? '1 hora' : `${min / 60} horas`} como mínimo.`,
       );
     const amount = rentalPrice({ start, end }, machine.pricePerHour);
     if (!(amount > 0))
-      throw badRequest('Esa máquina no tiene un precio cargado. Consultalo con la administración.');
+      throw badRequest('Ese equipo no tiene un precio cargado. Consultalo con la administración.');
     const { _id, name, pricePerHour } = machine;
     return { machine: _id, name, pricePerHour, start, end, amount };
   }

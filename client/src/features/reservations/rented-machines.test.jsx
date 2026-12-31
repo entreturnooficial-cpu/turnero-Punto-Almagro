@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { mockApi, renderApp } from '../../test/renderApp.jsx';
 import { NOW, TODAY, reservation, tenantApi } from '../../test/fixtures.js';
 import { adminAgendaFor, adminApi, detail } from '../../test/admin-fixtures.js';
-import { owedTotal } from './index.js';
+import { owedSummary } from './index.js';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -19,7 +19,7 @@ const wholeTurn = { machine: 'm2', name: 'Radiofrecuencia', pricePerHour: 3000 }
 const rented = { machine: 'm1', name: 'Sculp', pricePerHour: 3000, start: 600, end: 720, amount: 6000 };
 const turn = reservation({ id: 't1', date: '2026-12-10', machines: [wholeTurn, rented], total: 58000 });
 const QUIT = 'Quitar Sculp de 10 a 12 h';
-const removal = { amount: 6000, allowed: true, rule: 'Se devuelve todo lo que pagaste por la máquina.' };
+const removal = { amount: 6000, allowed: true, rule: 'Se devuelve todo lo que pagaste por el equipo.' };
 const sentTo = (fetch) =>
   fetch.mock.calls.filter(([, o]) => o.method === 'POST').map(([url, o]) => [url, JSON.parse(o.body)]);
 
@@ -44,9 +44,9 @@ describe('máquinas alquiladas en Mis reservas', () => {
     expect(screen.getByText('Con Radiofrecuencia')).toBeInTheDocument(); // esa va con el turno: sin «Quitar»
     expect(screen.getAllByRole('button', { name: /^Quitar/ })).toHaveLength(1);
     await user.click(quit);
-    const dialog = within(screen.getByRole('dialog', { name: 'Quitar la máquina' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Quitar el equipo' }));
     expect(await dialog.findByText('$6.000')).toBeInTheDocument();
-    await user.click(dialog.getByRole('button', { name: 'Sí, quitarla' }));
+    await user.click(dialog.getByRole('button', { name: 'Sí, quitarlo' }));
     expect(await screen.findByText(/Te devolvemos \$6\.000\./)).toBeInTheDocument();
     expect(sentTo(fetch)).toEqual([['/api/bookings/t1/machines/m1/remove', { start: 600 }]]);
     // Ya no está: no vuelve a preguntar cuánto se devuelve por ella.
@@ -61,10 +61,10 @@ describe('máquinas alquiladas en Mis reservas', () => {
       ],
     });
     await userEvent.setup().click(await screen.findByRole('button', { name: QUIT }));
-    const dialog = within(screen.getByRole('dialog', { name: 'Quitar la máquina' }));
+    const dialog = within(screen.getByRole('dialog', { name: 'Quitar el equipo' }));
     expect(await dialog.findByText('Faltan menos de 7 días para el turno.')).toBeInTheDocument();
     expect(dialog.queryByText('Te devolvemos')).not.toBeInTheDocument();
-    expect(dialog.getByRole('button', { name: 'Sí, quitarla' })).toBeDisabled();
+    expect(dialog.getByRole('button', { name: 'Sí, quitarlo' })).toBeDisabled();
   });
 
   it('en un turno que ya pasó no ofrece quitarla', async () => {
@@ -74,7 +74,7 @@ describe('máquinas alquiladas en Mis reservas', () => {
   });
 
   it('lo pagado por la máquina no cuenta para el tope de la seña', () => {
-    expect(owedTotal([turn], NOW.getTime())).toBe(52000);
+    expect(owedSummary([turn], NOW.getTime()).amount).toBe(52000);
   });
 });
 
@@ -108,13 +108,13 @@ it('la administradora la ve en la agenda y en el detalle, y la puede quitar', as
   expect(within(slot).getByText('Con Sculp de 10 a 12 h')).toBeInTheDocument();
   await user.click(slot);
   const dialog = await screen.findByRole('dialog', { name: 'Reserva de Laura Gómez' });
-  const list = within(dialog).getByText('Máquinas').nextElementSibling;
+  const list = within(dialog).getByText('Equipos').nextElementSibling;
   expect(list).toHaveTextContent('Radiofrecuencia ($3.000/h)');
   expect(list).toHaveTextContent('Sculp de 10 a 12 h ($6.000)');
   await user.click(within(list).getByRole('button', { name: /^Quitar/ }));
-  const confirm = within(screen.getByRole('dialog', { name: 'Quitar la máquina' }));
+  const confirm = within(screen.getByRole('dialog', { name: 'Quitar el equipo' }));
   expect(await confirm.findByText('Se devuelve')).toBeInTheDocument();
-  await user.click(confirm.getByRole('button', { name: 'Sí, quitarla' }));
-  expect(await screen.findByText('Máquina quitada del turno. Se le avisó por mail.')).toBeInTheDocument();
+  await user.click(confirm.getByRole('button', { name: 'Sí, quitarlo' }));
+  expect(await screen.findByText('Equipo quitado del turno. Se le avisó por mail.')).toBeInTheDocument();
   expect(sentTo(fetch)).toEqual([['/api/bookings/r5/machines/m1/remove', { start: 600 }]]);
 });

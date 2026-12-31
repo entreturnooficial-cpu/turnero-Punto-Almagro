@@ -3,7 +3,7 @@ import { equipment } from './utils/equipment.js';
 
 const texts = (desc) => equipment(desc).items.map((i) => i.text);
 
-describe('qué tiene un box', () => {
+describe('qué tiene un consultorio', () => {
   it('pasa la oración a una lista, sin partir lo que va entre paréntesis ni «cálidas y frías»', () => {
     expect(
       texts(

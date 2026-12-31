@@ -198,7 +198,7 @@ describe('Mercado Pago simulado (sin credenciales)', () => {
       expect(await surplus()).toHaveLength(1);
     });
 
-    it('si el turno pasó a un box más barato mientras pagaba, el motivo lo dice', async () => {
+    it('si el turno pasó a un consultorio más barato mientras pagaba, el motivo lo dice', async () => {
       const { r, link } = await open();
       const checkout = await link(); // por los $20.000 que faltaban de $40.000
       await Reservation.updateOne({ _id: r._id }, { total: 30000 });

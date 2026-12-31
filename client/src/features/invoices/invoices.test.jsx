@@ -258,8 +258,8 @@ describe('facturación', () => {
     ).toEqual([
       '6 horas de Consultorio 1',
       '1 h 30 min de Gabinete',
-      '1 h 30 min de máquina Depilación definitiva',
-      '5 h 30 min de máquina Sculp',
+      '1 h 30 min de equipo Depilación definitiva',
+      '5 h 30 min de equipo Sculp',
     ]);
     expect(confirm).toHaveTextContent('3 turnos de octubre de 2026.');
     expect(confirm).toHaveTextContent(/factura real: una vez emitida no se puede borrar/);

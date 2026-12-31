@@ -32,7 +32,7 @@ export function createCatalogService({ storage }) {
 
   async function updateMachine(id, patch) {
     const m = await catalogDao.updateMachine(id, patch);
-    if (!m) throw notFound('Esa máquina ya no existe.');
+    if (!m) throw notFound('Ese equipo ya no existe.');
     return m;
   }
 
@@ -40,7 +40,7 @@ export function createCatalogService({ storage }) {
   async function photosOf(kind, id) {
     const isBox = kind === 'boxes';
     const item = isBox ? await boxDao.findById(id) : await catalogDao.findMachine(id);
-    if (!item) throw notFound(isBox ? 'Ese box ya no existe.' : 'Esa máquina ya no existe.');
+    if (!item) throw notFound(isBox ? 'Ese consultorio ya no existe.' : 'Ese equipo ya no existe.');
     return photoAlbum({
       storage,
       folder: `${kind}/${id}-`,

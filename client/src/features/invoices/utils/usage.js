@@ -1,6 +1,6 @@
 /** ¿El nombre ya dice «máquina»? Así no queda «máquina Máquina Sculp». */
 const saysMachine = (name) =>
-  /^maquina\b/i.test(
+  /^(maquina|equipo)\b/i.test(
     name
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
@@ -34,6 +34,6 @@ export function usageLines(items = []) {
     ...[...spaces].sort(byName).map(([name, minutes]) => ({ label: name, minutes })),
     ...[...machines]
       .sort(byName)
-      .map(([name, minutes]) => ({ label: saysMachine(name) ? name : `máquina ${name}`, minutes })),
+      .map(([name, minutes]) => ({ label: saysMachine(name) ? name : `equipo ${name}`, minutes })),
   ];
 }

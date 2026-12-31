@@ -125,7 +125,7 @@ export function SummaryPage() {
           </div>
           {st.boxChanges?.length > 0 && (
             <article className="panel">
-              <h2 className="card-title">Cambios de box sin confirmar</h2>
+              <h2 className="card-title">Cambios de consultorio sin confirmar</h2>
               <p className="muted small">
                 Les preguntamos por mail si les sirve. Si se acerca el turno y no responden, conviene
                 llamarlos.
@@ -135,7 +135,7 @@ export function SummaryPage() {
           )}
           <div className="two-col">
             <article className="panel">
-              <h2 className="card-title">Ingresos por box</h2>
+              <h2 className="card-title">Ingresos por consultorio</h2>
               {st.byBox.map((x, i) => (
                 <div key={x.box.id} className="bar-row" style={{ '--box': `var(--box${(i % 3) + 1})` }}>
                   <span>

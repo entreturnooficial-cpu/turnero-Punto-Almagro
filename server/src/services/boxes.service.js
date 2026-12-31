@@ -9,7 +9,7 @@ export function createBoxesService({ clock }) {
 
   async function get(id) {
     const box = await boxDao.findById(id);
-    if (!box) throw notFound('No encontramos ese box.');
+    if (!box) throw notFound('No encontramos ese consultorio.');
     return box;
   }
 
@@ -20,14 +20,16 @@ export function createBoxesService({ clock }) {
   /** Sin ningún box activo no habría nada para reservar. */
   async function assertNotTheLast(box) {
     if (box.active && (await boxDao.findAll()).length < 2)
-      throw conflict('Es el único box activo: tiene que quedar uno.');
+      throw conflict('Es el único consultorio activo: tiene que quedar uno.');
   }
 
   /** Un box desactivado no está en la agenda: que no se lleve reservas que todavía no pasaron. */
   async function assertCanTurnOff(box) {
     const instant = clock();
     if (await reservationDao.existsUpcomingForBox(box._id, localNow(instant).date, instant))
-      throw conflict('Ese box tiene reservas por delante: cambialas o cancelalas antes de desactivarlo.');
+      throw conflict(
+        'Ese consultorio tiene reservas por delante: cambialas o cancelalas antes de desactivarlo.',
+      );
     await assertNotTheLast(box);
   }
 
@@ -42,7 +44,7 @@ export function createBoxesService({ clock }) {
     const box = await get(id);
     const used =
       (await reservationDao.existsForBox(box._id)) || (await availabilityDao.existsBlockForBox(box._id));
-    if (used) throw conflict('Este box tiene reservas o bloqueos. Desactivalo en lugar de borrarlo.');
+    if (used) throw conflict('Este consultorio tiene reservas o bloqueos. Desactivalo en lugar de borrarlo.');
     await assertNotTheLast(box);
     await availabilityDao.deleteWindowsForBox(box._id);
     await boxDao.deleteById(box._id);

@@ -147,7 +147,7 @@ export function ReservationCard({
           <p className="small">
             Tuvimos un imprevisto y te cambiamos el turno. Antes era{' '}
             <strong>
-              {boxName ?? 'en otro box'} · {fmtDate(r.boxChange.from.date)} ·{' '}
+              {boxName ?? 'en otro consultorio'} · {fmtDate(r.boxChange.from.date)} ·{' '}
               {shortRange(r.boxChange.from.start, r.boxChange.from.end)}
             </strong>
             . Si no te sirve, podés elegir otro día o cancelarlo y te devolvemos todo lo que pagaste.

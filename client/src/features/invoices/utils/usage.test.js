@@ -20,8 +20,8 @@ describe('usageLines (las horas del cartel de «Facturar»)', () => {
     ).toEqual([
       { label: 'Consultorio 1', minutes: 300 },
       { label: 'Gabinete', minutes: 90 },
-      { label: 'máquina Depilación definitiva', minutes: 240 },
-      { label: 'máquina Sculp', minutes: 330 },
+      { label: 'equipo Depilación definitiva', minutes: 240 },
+      { label: 'equipo Sculp', minutes: 330 },
     ]);
   });
 
@@ -33,16 +33,16 @@ describe('usageLines (las horas del cartel de «Facturar»)', () => {
       ]),
     ).toEqual([
       { label: 'Box 1', minutes: 480 },
-      { label: 'máquina Sculp', minutes: 360 },
+      { label: 'equipo Sculp', minutes: 360 },
     ]);
   });
 
-  it('un espacio o una máquina nuevos aparecen solos, sin repetir «máquina»', () => {
+  it('un espacio o una máquina nuevos aparecen solos, sin repetir «equipo» ni «máquina»', () => {
     expect(
       usageLines([
-        turno('Box 4', 480, 540, ['Máquina de radiofrecuencia', 'maquina láser', 'Ultracavitador']),
+        turno('Box 4', 480, 540, ['Máquina de radiofrecuencia', 'Equipo láser', 'Ultracavitador']),
       ]).map((line) => line.label),
-    ).toEqual(['Box 4', 'Máquina de radiofrecuencia', 'maquina láser', 'máquina Ultracavitador']);
+    ).toEqual(['Box 4', 'Equipo láser', 'Máquina de radiofrecuencia', 'equipo Ultracavitador']);
   });
 
   it('ordena «Consultorio 2» antes que «Consultorio 10» y no se cae con datos incompletos', () => {

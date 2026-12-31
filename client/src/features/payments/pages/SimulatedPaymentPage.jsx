@@ -7,7 +7,7 @@ import { paymentsApi } from '../api/payments.api.js';
 import { CheckoutSummary } from '../components/CheckoutSummary.jsx';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
 
-const TITLE = { saldo: 'Pagar saldo', maquina: 'Pagar máquina' };
+const TITLE = { saldo: 'Pagar saldo', maquina: 'Pagar equipo' };
 
 /**
  * Pago de prueba (/pago/simulado?checkout=…): solo existe en desarrollo, cuando la API no tiene

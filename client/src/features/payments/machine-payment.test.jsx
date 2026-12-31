@@ -34,7 +34,7 @@ function goBack(checkout, over) {
 describe('pagar una máquina alquilada por horas', () => {
   it('aprobado: dice qué máquina, a qué hora y en qué turno', async () => {
     goBack({ status: 'aprobado' });
-    expect(await screen.findByRole('heading', { name: '¡Máquina alquilada!' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '¡Equipo alquilado!' })).toBeInTheDocument();
     expect(screen.getByText(/10:00 a 12:00/)).toHaveTextContent('Sculp · 10:00 a 12:00');
     expect(screen.getByText(/En tu turno/)).toHaveTextContent('Box 2 · Jueves 10 de diciembre');
   });
@@ -48,13 +48,18 @@ describe('pagar una máquina alquilada por horas', () => {
   it('rechazado: el turno sigue igual y se puede probar de nuevo con las mismas horas', async () => {
     const fetch = goBack(
       { status: 'abierto', lastPaymentStatus: 'rejected' },
-      { 'POST /bookings/t1/machines': () => [409, { error: { message: 'Sculp ya está reservada.' } }] },
+      {
+        'POST /bookings/t1/machines': () => [
+          409,
+          { error: { message: 'El equipo «Sculp» ya está reservado.' } },
+        ],
+      },
     );
     expect(
-      await screen.findByText(/la máquina no quedó alquilada\. Tu turno sigue igual/),
+      await screen.findByText(/el equipo no quedó alquilado\. Tu turno sigue igual/),
     ).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Probar de nuevo' }));
-    expect(await screen.findByText('Sculp ya está reservada.')).toBeInTheDocument();
+    expect(await screen.findByText('El equipo «Sculp» ya está reservado.')).toBeInTheDocument();
     const [, sent] = fetch.mock.calls.find(([, o]) => o.method === 'POST');
     expect(JSON.parse(sent.body)).toEqual({ machineId: 'm1', start: 600, end: 720 });
   });

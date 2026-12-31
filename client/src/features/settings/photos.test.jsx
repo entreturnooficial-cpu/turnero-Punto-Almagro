@@ -33,13 +33,13 @@ async function open(photos, { fail } = {}) {
     }),
   );
   renderApp('/admin/ajustes');
-  const panel = within(await screen.findByRole('region', { name: 'Boxes' }));
+  const panel = within(await screen.findByRole('region', { name: 'Consultorios' }));
   const card = within(panel.getByRole('listitem', { name: 'Box 1' }));
   return { fetch, card, user: userEvent.setup() };
 }
 const thumbs = (card) => card.queryAllByRole('button', { name: /^Elegir la foto/ });
 
-describe('Ajustes: las fotos de un box', () => {
+describe('Ajustes: las fotos de un consultorio', () => {
   it('se suman varias juntas, de a una, y queda elegida la última', async () => {
     const { fetch, card, user } = await open([]);
     expect(thumbs(card)).toHaveLength(0);

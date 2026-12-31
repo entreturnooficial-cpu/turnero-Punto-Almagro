@@ -167,7 +167,7 @@ export function ReservationDetailDialog({ id, onClose }) {
             )}
             {r.machines?.length > 0 && (
               <>
-                <dt>Máquinas</dt>
+                <dt>Equipos</dt>
                 <dd>
                   {r.machines.map((m) => (
                     <span key={`${m.machine}-${m.start ?? ''}`} className="detail-machine">
@@ -200,7 +200,7 @@ export function ReservationDetailDialog({ id, onClose }) {
             </dd>
             {r.boxChange?.status && (r.needsAnswer || r.boxChange.status !== 'pendiente') && (
               <>
-                <dt>Cambio de box</dt>
+                <dt>Cambio de consultorio</dt>
                 <dd>{BOX_ANSWER[r.boxChange.status]}</dd>
               </>
             )}
@@ -227,8 +227,8 @@ export function ReservationDetailDialog({ id, onClose }) {
               {r.reschedules?.map((m) => (
                 <p key={m.at} className="small muted">
                   {m.by === 'admin' ? 'La administración lo cambió' : 'Lo cambió de día'}: antes{' '}
-                  {boxName(m.from.box) ? `en el ${boxName(m.from.box)}, ` : ''}el {fmtDateShort(m.from.date)}{' '}
-                  de {range(m.from.start, m.from.end)}.
+                  {boxName(m.from.box) ? `en ${boxName(m.from.box)}, ` : ''}el {fmtDateShort(m.from.date)} de{' '}
+                  {range(m.from.start, m.from.end)}.
                   {m.price &&
                     ` El precio pasó de ${money(m.price.from)} a ${money(m.price.to)}${
                       m.price.refund ? ` (a devolver: ${money(m.price.refund)})` : ''

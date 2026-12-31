@@ -372,7 +372,7 @@ export function AdminAgendaPage() {
       <section className="page-head">
         <div>
           <BoxSwitch boxes={boxes} base={BASE} all same={nav.same} />
-          <h1>Agenda de boxes</h1>
+          <h1>Agenda de consultorios</h1>
           <p className="muted">{HELP}</p>
         </div>
         {tools}

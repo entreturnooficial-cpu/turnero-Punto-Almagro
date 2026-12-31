@@ -60,7 +60,7 @@ export function RentMachineDialog({ machine, onClose }) {
           <strong>Te llevamos a Mercado Pago…</strong>
         </p>
         <p className="muted small">
-          La máquina queda guardada {settings?.payWindowMin ?? 15} minutos mientras pagás.
+          El equipo queda guardado {settings?.payWindowMin ?? 15} minutos mientras pagás.
         </p>
       </div>
     );
@@ -74,18 +74,19 @@ export function RentMachineDialog({ machine, onClose }) {
         icon="calendar"
         action={
           <Link className="btn btn-primary" to="/agenda">
-            Reservar un box
+            Agendá tu espacio
           </Link>
         }
       >
-        Las máquinas se usan durante tu turno. Primero reservá un box y después volvé a alquilarla.
+        Los equipos se usan durante tu turno. Primero reservá un consultorio y después volvé acá para alquilar
+        el equipo.
       </EmptyState>
     );
   } else {
     body = (
       <div className="rent">
         <label className="field">
-          <span>¿En qué turno la vas a usar?</span>
+          <span>¿En qué turno lo vas a usar?</span>
           <select
             value={turn?.id ?? ''}
             onChange={(e) => {
@@ -168,10 +169,10 @@ function RentHours({ slot, picked, onPick, onPay, error, cancelDays }) {
           </button>
           {cancelDays !== undefined && (
             <p className="small muted">
-              La máquina se paga entera.{' '}
+              El equipo se paga entero.{' '}
               {removable
-                ? `Si la quitás del turno con ${cancelDays} días o más de anticipación, se devuelve todo; después ya no se puede quitar.`
-                : `Como faltan menos de ${cancelDays} días para ese turno, después no la vas a poder quitar.`}
+                ? `Si lo quitás del turno con ${cancelDays} días o más de anticipación, se devuelve todo; después ya no se puede quitar.`
+                : `Como faltan menos de ${cancelDays} días para ese turno, después no lo vas a poder quitar.`}
             </p>
           )}
         </>

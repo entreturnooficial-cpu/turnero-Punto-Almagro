@@ -7,7 +7,7 @@ import { useAddBlock, useAddWindow } from '../../hooks/useAdminAgenda.js';
 const TEXT = {
   block: {
     title: 'Bloquear horario',
-    intro: 'Marcá cuándo usás vos el box. Para los profesionales va a figurar como "Ocupado".',
+    intro: 'Marcá cuándo usás vos el consultorio. Para los profesionales va a figurar como "Ocupado".',
     ok: 'Bloquear',
   },
   window: {
@@ -49,7 +49,7 @@ export function RangeDialog({ kind, initial, boxes, onClose, onDone }) {
     setProblem(null);
     let body = values;
     if (kind === 'block') {
-      if (!v.boxIds.length) return setProblem('Elegí al menos un box.');
+      if (!v.boxIds.length) return setProblem('Elegí al menos un consultorio.');
       body = { boxIds: v.boxIds, date: values.date, start: values.start, end: values.end, weekly: v.weekly };
       if (v.note.trim()) body.note = v.note.trim();
       body.boxId = v.boxIds[0]; // para ofrecer publicar lo que quedó libre en ese box
@@ -80,7 +80,7 @@ export function RangeDialog({ kind, initial, boxes, onClose, onDone }) {
         <div className="grid-2">
           {kind === 'block' ? (
             <fieldset className="field plain-fieldset">
-              <legend>Boxes</legend>
+              <legend>Consultorios</legend>
               <div className="pills">
                 {boxes.map((b) => (
                   <label key={b.id} className="pill-check">
@@ -101,7 +101,7 @@ export function RangeDialog({ kind, initial, boxes, onClose, onDone }) {
             </fieldset>
           ) : (
             <label className="field">
-              <span>Box</span>
+              <span>Consultorio</span>
               <select value={v.boxId} onChange={set('boxId')}>
                 {boxes.map((b) => (
                   <option key={b.id} value={b.id}>

@@ -103,8 +103,8 @@ export function PaymentResultPage() {
     return (
       <ResultLayout kind="warn" title="Te devolvemos este pago">
         <p>
-          Recibimos tu pago de {money(checkout.amount)}, pero llegó cuando la máquina ya no se podía sumar a
-          tu turno. Te lo devolvemos entero por Mercado Pago; puede tardar unos días en verse.
+          Recibimos tu pago de {money(checkout.amount)}, pero llegó cuando el equipo ya no se podía sumar a tu
+          turno. Te lo devolvemos entero por Mercado Pago; puede tardar unos días en verse.
         </p>
         {summary}
       </ResultLayout>

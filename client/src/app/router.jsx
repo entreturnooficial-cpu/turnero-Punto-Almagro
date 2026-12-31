@@ -71,7 +71,9 @@ export const routes = [
                       { path: '/agenda', element: <TenantBoxesPage /> },
                       { path: '/agenda/:boxId', element: <TenantAgendaPage /> },
                       { path: '/mis-reservas', element: <MyReservationsPage /> },
-                      { path: '/maquinas', element: <MachinesPage /> },
+                      { path: '/equipos', element: <MachinesPage /> },
+                      // Antes se llamaban máquinas: los enlaces viejos siguen andando.
+                      { path: '/maquinas', element: <Navigate to="/equipos" replace /> },
                       { path: '/reglamento', element: <RulesPage /> },
                       { path: '/pago/resultado', element: <PaymentResultPage /> },
                       { path: '/pago/simulado', element: <SimulatedPaymentPage /> },

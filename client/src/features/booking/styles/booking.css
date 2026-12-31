@@ -283,6 +283,13 @@
   font-weight: 700;
   font-size: 0.9rem;
 }
+.repeat-perk {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent-strong);
+  font-weight: 600;
+}
 .series {
   display: flex;
   flex-wrap: wrap;

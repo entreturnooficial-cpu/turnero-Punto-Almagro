@@ -21,7 +21,7 @@ function AgreedPriceDialog({ user, onClose }) {
       refresh();
       toast(
         price
-          ? `Desde ahora ${user.name} paga ${money(price)} la hora en cualquier box.`
+          ? `Desde ahora ${user.name} paga ${money(price)} la hora en cualquier consultorio.`
           : `Se sacó el arreglo: ${user.name} vuelve a pagar el precio de siempre.`,
       );
       onClose();
@@ -64,8 +64,8 @@ function AgreedPriceDialog({ user, onClose }) {
           />
         </label>
         <p className="muted small">
-          Paga esto en cualquier box, aunque el box o su categoría tengan otro precio. Vale para las reservas
-          que se hagan desde ahora. Las máquinas se cobran aparte.
+          Paga esto en cualquier consultorio, aunque el consultorio o su categoría tengan otro precio. Vale
+          para las reservas que se hagan desde ahora. Los equipos se cobran aparte.
         </p>
         {user.agreedPrice && (
           <button

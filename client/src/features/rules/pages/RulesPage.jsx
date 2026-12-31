@@ -4,6 +4,7 @@ import { EmptyState, ErrorState, PageLoader } from '../../../shared/ui/feedback.
 import { minToStr, money } from '../../../shared/utils/format.js';
 import {
   useSettings,
+  depositRule,
   policyLines,
   termsList,
   catalogApi,
@@ -42,7 +43,7 @@ export function RulesPage() {
     <>
       <section className="page-head">
         <div>
-          <h1>Boxes y reglamento</h1>
+          <h1>Consultorios y reglamento</h1>
           <p className="muted">Lo que tenés que saber antes de reservar.</p>
         </div>
       </section>
@@ -75,7 +76,7 @@ export function RulesPage() {
             ))}
           </div>
         ) : (
-          <EmptyState small>Todavía no hay boxes cargados.</EmptyState>
+          <EmptyState small>Todavía no hay consultorios cargados.</EmptyState>
         ))}
 
       {s && (
@@ -100,23 +101,24 @@ export function RulesPage() {
             </div>
             <div>
               <small>Seña</small>
-              <strong>{s.depositPct}%</strong>
+              <strong>{s.depositFrom === null ? 'No se usa' : `${s.depositPct}%`}</strong>
+              {depositRule(s) && <span className="muted small">{depositRule(s)}</span>}
             </div>
           </div>
           {agreed && (
             <p className="muted small">
-              Tenés un precio arreglado: <strong>{money(agreed)} la hora</strong>, en cualquier box.
+              Tenés un precio arreglado: <strong>{money(agreed)} la hora</strong>, en cualquier consultorio.
             </p>
           )}
           {myCategory && !allOwn && !agreed && (
             <p className="muted small">
               Tu categoría es <strong>{myCategory.name}</strong>: {money(myCategory.pricePerHour)} la hora
-              {someOwn ? ', salvo en los boxes que tienen su propio precio' : ''}.
+              {someOwn ? ', salvo en los consultorios que tienen su propio precio' : ''}.
             </p>
           )}
           {activeMachines.length > 0 && (
             <p className="muted small">
-              También podés sumar máquinas a la reserva: miralas en <Link to="/maquinas">Máquinas</Link>.
+              También podés sumar equipos a la reserva: miralos en <Link to="/equipos">Equipos</Link>.
             </p>
           )}
           <article className="prose">

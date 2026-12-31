@@ -147,15 +147,15 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false }) {
       {!isAdmin && !own && (
         <p className="small muted">
           Lo que pagaste sigue valiendo. Si después cancelás, la devolución se cuenta desde la fecha más
-          temprana que tuvo el turno. El cambio es dentro del mismo box; si necesitás otro, pedíselo a la
-          administración.
+          temprana que tuvo el turno. El cambio es dentro del mismo consultorio; si necesitás otro, pedíselo a
+          la administración.
         </p>
       )}
       {agenda.isPending && <Spinner label="Buscando horarios libres…" />}
       {agenda.error && <ErrorState error={agenda.error} onRetry={agenda.refetch} />}
       {agenda.data && !options.length && (
         <p className="empty">
-          No hay horarios libres de la misma duración{isAdmin ? '' : ' en tu box'} en estos días.
+          No hay horarios libres de la misma duración{isAdmin ? '' : ' en tu consultorio'} en estos días.
         </p>
       )}
       <div className="move-options" role="radiogroup" aria-label="Horarios libres">
@@ -208,22 +208,21 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false }) {
       {otherBox && prices.error && <ErrorState error={prices.error} onRetry={prices.refetch} />}
       {backToOwn && (
         <p className="small move-price">
-          En el {pick.box.name} el turno vuelve a salir <strong>{money(own.total)}</strong>. Si ya te
-          devolvimos la diferencia, te queda como saldo para pagar.
+          En {pick.box.name} el turno vuelve a salir <strong>{money(own.total)}</strong>. Si ya te devolvimos
+          la diferencia, te queda como saldo para pagar.
         </p>
       )}
       {otherBox && price !== undefined && (
         <div className="move-price">
           {pricier && (
             <p className="small">
-              En el {pick.box.name} este turno sale <strong>{money(price)}</strong> y hoy está en{' '}
+              En {pick.box.name} este turno sale <strong>{money(price)}</strong> y hoy está en{' '}
               <strong>{money(r.total)}</strong>.
             </p>
           )}
           {cheaper && (
             <p className="small">
-              El {pick.box.name} sale menos: el turno pasa de {money(r.total)} a{' '}
-              <strong>{money(price)}</strong>.{' '}
+              {pick.box.name} sale menos: el turno pasa de {money(r.total)} a <strong>{money(price)}</strong>.{' '}
               {refund > 0 ? (
                 <>
                   Se le devuelven <strong>{money(refund)}</strong>.

@@ -15,7 +15,7 @@ const priceOf = (b) => (Number.isFinite(b.pricePerHour) ? b.pricePerHour : null)
 
 /** Lo escrito en un campo, listo para guardar: [valor, qué está mal]. */
 const READ = {
-  name: (text) => [text.trim(), !text.trim() && 'El box tiene que tener un nombre.'],
+  name: (text) => [text.trim(), !text.trim() && 'El consultorio tiene que tener un nombre.'],
   desc: (text) => [text.trim()],
   // Va en medio de una frase que arma la página, «Ideal para … .»: sin eso, sin el punto y sin mayúscula («PRP» queda).
   ideal: (text) => [
@@ -162,20 +162,20 @@ export function BoxesPanel({ boxes }) {
   function nextName() {
     const used = new Set(boxes.map((b) => b.name.trim().toLowerCase()));
     let n = boxes.length + 1;
-    while (used.has(`box ${n}`)) n++;
-    return `Box ${n}`;
+    while (used.has(`consultorio ${n}`)) n++;
+    return `Consultorio ${n}`;
   }
 
   return (
     <section className="panel stack" aria-labelledby="boxes-title">
       <div>
         <h2 className="card-title" id="boxes-title">
-          Boxes
+          Consultorios
         </h2>
         <p className="muted small">
-          Los cambios se guardan solos. El precio de un box lo pagan todas las profesionales, salvo las que
-          tengan un precio arreglado; si lo dejás vacío, cada una paga el de su categoría. Las fotos las ven
-          en el reglamento y al reservar.
+          Los cambios se guardan solos. El precio de un consultorio lo pagan todas las profesionales, salvo
+          las que tengan un precio arreglado; si lo dejás vacío, cada una paga el de su categoría. Las fotos
+          las ven en el reglamento y al reservar.
         </p>
       </div>
       <ul className="box-cards">
@@ -195,7 +195,7 @@ export function BoxesPanel({ boxes }) {
             onClick={() => add.mutate({ name: nextName() })}
           >
             <Icon name="plus" size={22} />
-            Agregar un box
+            Agregar un consultorio
           </button>
         </li>
       </ul>

@@ -7,10 +7,10 @@ const STATE = { free: 'Libre', busy: 'Ocupada', mine: 'Ya es tuya', past: 'Ya pa
 export function HourPicker({ hours, picked, min, onPick }) {
   const isPicked = (h) => Boolean(picked) && h.start >= picked.start && h.end <= picked.end;
   const help = hours.some((h) => h.state === 'free')
-    ? `Tocá la primera y la última hora que la necesitás.${
+    ? `Tocá la primera y la última hora que lo necesitás.${
         min > 60 ? ` Se alquila por ${hoursLabel(min)} como mínimo.` : ''
       }`
-    : 'Ya no quedan horas libres de esta máquina en ese turno.';
+    : 'Ya no quedan horas libres de este equipo en ese turno.';
   return (
     <fieldset className="hour-pick">
       <legend>¿A qué hora?</legend>

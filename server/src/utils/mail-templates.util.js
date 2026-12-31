@@ -19,21 +19,21 @@ const enAgenda = (r) => ['Ver en la agenda', `/admin/agenda?dia=${r.date}`];
 
 export const registroRecibido = (u) => [
   'Recibimos tu solicitud',
-  `Hola ${u.name}:\n\nRecibimos tu solicitud para alquilar boxes en Punto Almagro. Desde la administración se van a comunicar con vos para coordinar una entrevista.\n\nCuando tu cuenta esté aprobada, te avisamos por este medio.`,
+  `Hola ${u.name}:\n\nRecibimos tu solicitud para alquilar consultorios en Punto Almagro. Desde la administración se van a comunicar con vos para coordinar una entrevista.\n\nCuando tu cuenta esté aprobada, te avisamos por este medio.`,
   look('Solicitud recibida', 'info'),
 ];
 
 export const nuevaSolicitud = (u) => [
   `Nueva solicitud de acceso: ${u.name}`,
-  `${u.name} (${u.profession}) pidió acceso para alquilar boxes.\n\nTeléfono: ${u.phone}\nMail: ${u.email}\n\nPodés aprobarla o rechazarla desde la sección Profesionales.`,
+  `${u.name} (${u.profession}) pidió acceso para alquilar consultorios.\n\nTeléfono: ${u.phone}\nMail: ${u.email}\n\nPodés aprobarla o rechazarla desde la sección Profesionales.`,
   look('Solicitud nueva', 'warn', 'Ver la solicitud', '/admin/profesionales'),
 ];
 
 export const cambioDeEstado = {
   aprobado: (u) => [
     '¡Tu cuenta fue aprobada!',
-    `Hola ${u.name}:\n\nTu cuenta ya está habilitada. Desde ahora podés entrar y reservar los boxes disponibles.`,
-    look('Cuenta aprobada', 'ok', 'Reservar un box', '/agenda'),
+    `Hola ${u.name}:\n\nTu cuenta ya está habilitada. Desde ahora podés entrar y reservar los consultorios disponibles.`,
+    look('Cuenta aprobada', 'ok', 'Agendá tu espacio', '/agenda'),
   ],
   rechazado: (u) => [
     'Tu solicitud no fue aprobada',
@@ -95,7 +95,7 @@ const saldoText = (r) =>
 
 export const reservaConfirmadaMP = (t, rs, each) => [
   `${rs.length > 1 ? 'Reservas confirmadas · ' : 'Reserva confirmada · '}${titleWhen(rs)}`,
-  `Hola ${t.name}:\n\n${rs.length > 1 ? 'Tus reservas quedaron confirmadas:' : 'Tu reserva quedó confirmada:'}\n${listOf(rs)}\n\n${pagoText(rs, each)} por Mercado Pago.${saldoText(rs[0])}\n\nRecordá dejar el box limpio y ordenado al terminar.`,
+  `Hola ${t.name}:\n\n${rs.length > 1 ? 'Tus reservas quedaron confirmadas:' : 'Tu reserva quedó confirmada:'}\n${listOf(rs)}\n\n${pagoText(rs, each)} por Mercado Pago.${saldoText(rs[0])}\n\nRecordá dejar el espacio limpio y ordenado al terminar.`,
   look('¡Listo!', 'ok', ...MIS_RESERVAS),
 ];
 
@@ -143,34 +143,34 @@ export const pagoSinTurnoParaAdmin = (t, amount, paymentId) => [
 const rentalText = (m) => `${m.name} de ${range(m.start, m.end)}`;
 
 export const maquinaAlquilada = (t, r, m, amount) => [
-  `Máquina alquilada · ${fmtDateShort(r.date)}`,
+  `Equipo alquilado · ${fmtDateShort(r.date)}`,
   `Hola ${t.name}:\n\nAlquilaste ${rentalText(m)} para tu turno:\n${reservationText(r)}\n\nPagaste ${money(amount)} por Mercado Pago.`,
   look('¡Listo!', 'ok', ...MIS_RESERVAS),
 ];
 
 export const maquinaAlquiladaParaAdmin = (t, r, m, amount) => [
-  `Máquina alquilada: ${t.name}`,
+  `Equipo alquilado: ${t.name}`,
   `${t.name} alquiló ${rentalText(m)} para su turno:\n${reservationText(r)}\n\nPagó ${money(amount)} por Mercado Pago.`,
-  look('Máquina alquilada', 'ok', ...enAgenda(r)),
+  look('Equipo alquilado', 'ok', ...enAgenda(r)),
 ];
 
 /** Pagó una máquina que ya no se podía sumar a su turno: la plata vuelve sola. */
 export const maquinaSinLugarParaAdmin = (t, m, amount) => [
-  `Devolver pago de una máquina: ${t.name}`,
+  `Devolver pago de un equipo: ${t.name}`,
   `${t.name} pagó ${money(amount)} por Mercado Pago para alquilar ${rentalText(m)} el ${fmtDate(m.date)}, pero ya no se podía sumar a su turno.\n\nEl sistema le devuelve el total por Mercado Pago (lo ves en Pagos → Devoluciones).`,
   look('Devolución', 'warn', ...DEVOLUCIONES),
 ];
 
 export const maquinaQuitada = (t, r, m, byAdmin) => [
-  `Máquina quitada del turno · ${fmtDateShort(r.date)}`,
+  `Equipo quitado del turno · ${fmtDateShort(r.date)}`,
   `Hola ${t.name}:\n\n${byAdmin ? 'La administración quitó' : 'Quitaste'} ${rentalText(m)} de tu turno:\n${reservationText(r)}\n\nEl turno sigue en pie. Te vamos a devolver ${money(m.amount)}.`,
   look('Tu reserva', 'warn', ...MIS_RESERVAS),
 ];
 
 export const maquinaQuitadaParaAdmin = (t, r, m) => [
-  `Quitó una máquina: ${t.name}`,
+  `Quitó un equipo: ${t.name}`,
   `${t.name} quitó ${rentalText(m)} de su turno:\n${reservationText(r)}\n\nEl turno sigue en pie. Corresponde devolverle ${money(m.amount)}.`,
-  look('Máquina liberada', 'warn', ...DEVOLUCIONES),
+  look('Equipo liberado', 'warn', ...DEVOLUCIONES),
 ];
 
 /* ---------- Lista de espera, reservas de la admin y recordatorios ---------- */
@@ -202,7 +202,7 @@ export const recordatorioManana = (t, r, answerLink) => [
     r.total - r.paid > 0 ? `\nTenés un saldo pendiente de ${money(r.total - r.paid)}.` : ''
   }${
     answerLink
-      ? `\n\nTe habíamos cambiado de box y todavía no nos dijiste si te sirve. Podés responder acá:\n${answerLink}`
+      ? `\n\nTe habíamos cambiado de consultorio y todavía no nos dijiste si te sirve. Podés responder acá:\n${answerLink}`
       : ''
   }\n\n¡Te esperamos!`,
   answerLink
@@ -218,7 +218,7 @@ export const mpCuentaCaida = () => [
 
 /* ---------- Cambios de día ---------- */
 
-const slotText = (s) => `${s.box?.name ?? 'Box'} · ${fmtDate(s.date)} · ${range(s.start, s.end)}`;
+const slotText = (s) => `${s.box?.name ?? 'Consultorio'} · ${fmtDate(s.date)} · ${range(s.start, s.end)}`;
 
 // Al pasarlo de box: si cambió el precio, cuánto sale ahora y lo que falta o se le devuelve.
 const newPriceText = (before, after) => {
@@ -251,7 +251,7 @@ Lo que pagaste sigue valiendo.${newPriceText(before, after)}`,
 /** answering: lo cambió porque no le servía el box al que la pasaron. */
 export const reservaCambiadaParaAdmin = (t, before, after, answering) => [
   `Cambio de día: ${t.name}`,
-  `${answering ? `A ${t.name} no le servía el cambio de box y eligió otro turno.` : `${t.name} cambió su turno.`}
+  `${answering ? `A ${t.name} no le servía el cambio de consultorio y eligió otro turno.` : `${t.name} cambió su turno.`}
 Antes: ${slotText(before)}
 Ahora: ${slotText(after)}`,
   look('Cambio de turno', 'info', ...enAgenda(after)),
@@ -260,7 +260,7 @@ Ahora: ${slotText(after)}`,
 /* ---------- Cambios de box por un imprevisto: la profesional dice si le sirve ---------- */
 
 export const cambioDeBoxParaConfirmar = (t, before, after, link) => [
-  `Te cambiamos de box, ¿te sirve? · ${fmtDateShort(after.date)}`,
+  `Te cambiamos de consultorio, ¿te sirve? · ${fmtDateShort(after.date)}`,
   `Hola ${t.name}:
 
 Tuvimos un imprevisto y te cambiamos el turno:
@@ -277,7 +277,7 @@ Si no respondés, el turno queda como te lo dejamos.`,
 ];
 
 export const cambioDeBoxConfirmado = (t, r) => [
-  `${t.name} confirmó el cambio de box`,
+  `${t.name} confirmó el cambio de consultorio`,
   `A ${t.name} le sirve el cambio. El turno queda así:
 ${reservationText(r)}`,
   look('Cambio confirmado', 'ok', ...enAgenda(r)),
@@ -340,7 +340,7 @@ export const facturaEmitida = (t, inv) => [
   `Factura del alquiler ${inv.periodLabel.startsWith('del ') ? '' : 'de '}${inv.periodLabel}`,
   `Hola ${t.name}:
 
-Se emitió la factura C N.º ${String(inv.pointOfSale).padStart(5, '0')}-${String(inv.number).padStart(8, '0')} por ${money(inv.amount)}, del alquiler de boxes ${inv.periodLabel.startsWith('del ') ? '' : 'de '}${inv.periodLabel}.
+Se emitió la factura C N.º ${String(inv.pointOfSale).padStart(5, '0')}-${String(inv.number).padStart(8, '0')} por ${money(inv.amount)}, del alquiler de consultorios ${inv.periodLabel.startsWith('del ') ? '' : 'de '}${inv.periodLabel}.
 CAE: ${inv.cae} (vence el ${inv.caeDue}).`,
   look('Factura', 'info'),
 ];

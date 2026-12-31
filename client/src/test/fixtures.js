@@ -24,7 +24,7 @@ export const settings = {
   depositPct: 30,
   cancelDays: 7,
   lateRefundPct: 50,
-  terms: 'Dejá el box limpio y ordenado.\nRespetá el horario reservado.',
+  terms: 'Dejá el consultorio limpio y ordenado.\nRespetá el horario reservado.',
   termsVersion: 3,
   bookingWeeksAhead: 8,
   payWindowMin: 15,

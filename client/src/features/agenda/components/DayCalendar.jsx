@@ -86,7 +86,7 @@ export function DayCalendar({
       grid = (
         <div className="tl-empty">
           <p>
-            <strong>Todavía no hay boxes disponibles para reservar.</strong>
+            <strong>Todavía no hay consultorios disponibles para reservar.</strong>
           </p>
         </div>
       );
@@ -94,7 +94,7 @@ export function DayCalendar({
       grid = (
         <div className={`tl-empty${anim}`} key={day}>
           <p>
-            <strong>Este día el consultorio está cerrado.</strong>
+            <strong>Este día está cerrado.</strong>
           </p>
           {isHoliday(dayData) && <p className="muted">{dayData.closedReason}</p>}
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => shiftDay(1)}>

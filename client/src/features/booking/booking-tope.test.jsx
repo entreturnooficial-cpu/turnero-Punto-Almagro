@@ -4,8 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { mockApi, renderApp } from '../../test/renderApp.jsx';
 import { NOW, tenantApi } from '../../test/fixtures.js';
 
-// Con un tope chico se prueba qué pasa al llegar (el de verdad es 56: todos los días durante 8 semanas).
-vi.mock('./constants.js', () => ({ MAX_DATES: 8 }));
+// Con un tope chico se prueba qué pasa al llegar (el de verdad es 28: todos los días durante 4 semanas).
+vi.mock('./constants.js', () => ({ FIXED_WEEKS: 4, MAX_DATES: 4 }));
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -27,22 +27,22 @@ describe('tope de turnos por reserva', () => {
     const dialog = screen.getByRole('dialog', { name: 'Reservar turno' });
     await user.click(within(dialog).getByRole('button', { name: /Agregar días/ }));
     await user.click(await within(dialog).findByRole('button', { name: /Jueves 26 de noviembre: libre/ }));
-    await user.click(within(dialog).getByRole('button', { name: '8 semanas' }));
+    await user.click(within(dialog).getByRole('button', { name: '4 semanas' }));
 
-    // Miércoles y jueves durante 8 semanas: 16 turnos.
+    // Miércoles y jueves durante 4 semanas: 8 turnos.
     expect(
-      await within(dialog).findByText(/Son 16 turnos y se pueden reservar hasta 8 juntos/),
+      await within(dialog).findByText(/Son 8 turnos y se pueden reservar hasta 4 juntos/),
     ).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: /Todo ahora/ })).toBeDisabled();
 
-    // Sacando el jueves quedan 8: se puede pagar, pero no se suman más días.
+    // Sacando el jueves quedan 4: se puede pagar, pero no se suman más días.
     await user.click(within(dialog).getByRole('button', { name: /Jueves 26 de noviembre: sumado/ }));
     expect(within(dialog).getByRole('button', { name: /Todo ahora/ })).toBeEnabled();
     expect(
       within(dialog).getByRole('button', { name: /Viernes 27 de noviembre: libre, pero ya tenés el máximo/ }),
     ).toBeDisabled();
     expect(
-      within(dialog).getByText('Llegaste a 8 turnos: es lo máximo que se reserva junto.'),
+      within(dialog).getByText('Llegaste a 4 turnos: es lo máximo que se reserva junto.'),
     ).toBeInTheDocument();
   });
 });

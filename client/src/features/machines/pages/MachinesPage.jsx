@@ -14,7 +14,7 @@ import { RentMachineDialog } from '../components/RentMachineDialog.jsx';
  * Desde acá se alquilan por horas. Se actualiza sola con las que el consultorio carga en Ajustes.
  */
 export function MachinesPage() {
-  useTitle('Máquinas');
+  useTitle('Equipos');
   const machines = useQuery({ queryKey: ['machines'], queryFn: catalogApi.machines });
   const [renting, setRenting] = useState(null); // la máquina que se está alquilando
   const active = (machines.data ?? []).filter((m) => m.active !== false);
@@ -23,9 +23,9 @@ export function MachinesPage() {
     <>
       <section className="page-head">
         <div>
-          <h1>Máquinas para alquilar</h1>
+          <h1>Equipos para alquilar</h1>
           <p className="muted">
-            Se usan en el box, durante tu turno, y pagás solo las horas que las necesitás.
+            Se usan en el consultorio, durante tu turno, y pagás solo las horas que los necesitás.
           </p>
         </div>
       </section>
@@ -34,7 +34,7 @@ export function MachinesPage() {
       {machines.error && <ErrorState error={machines.error} onRetry={machines.refetch} />}
       {machines.data &&
         (active.length === 0 ? (
-          <EmptyState>Todavía no hay máquinas para alquilar.</EmptyState>
+          <EmptyState>Todavía no hay equipos para alquilar.</EmptyState>
         ) : (
           <>
             <div className="info-grid">
@@ -58,11 +58,11 @@ export function MachinesPage() {
               ))}
             </div>
             <p className="muted small machines-how">
-              Primero reservá el box; después elegí acá en qué turno la usás y a qué hora. Si la necesitás
-              todo el turno, también la podés sumar al reservar.
+              Primero reservá el consultorio; después elegí acá en qué turno usás el equipo y a qué hora. Si
+              necesitás el equipo todo el turno, también lo podés sumar al reservar.
             </p>
             <Link className="btn btn-ghost" to="/agenda">
-              Reservar un box
+              Agendá tu espacio
             </Link>
           </>
         ))}

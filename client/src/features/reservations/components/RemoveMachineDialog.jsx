@@ -21,8 +21,8 @@ export function RemoveMachineDialog({ reservation, machine, isAdmin = false, onC
       onSuccess: ({ refund }) => {
         toast(
           isAdmin
-            ? 'Máquina quitada del turno. Se le avisó por mail.'
-            : `Quitamos la máquina de tu turno. Te devolvemos ${money(refund.amount)}.`,
+            ? 'Equipo quitado del turno. Se le avisó por mail.'
+            : `Quitamos el equipo de tu turno. Te devolvemos ${money(refund.amount)}.`,
         );
         onClose();
       },
@@ -31,8 +31,8 @@ export function RemoveMachineDialog({ reservation, machine, isAdmin = false, onC
   return (
     <ConfirmDialog
       open
-      title="Quitar la máquina"
-      okLabel="Sí, quitarla"
+      title="Quitar el equipo"
+      okLabel="Sí, quitarlo"
       cancelLabel="No, mantener"
       danger
       busy={remove.isPending}

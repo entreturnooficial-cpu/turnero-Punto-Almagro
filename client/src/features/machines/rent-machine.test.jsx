@@ -41,7 +41,7 @@ async function openRent({ turns = [next], ...over } = {}) {
       ...over,
     }),
   );
-  renderApp('/maquinas');
+  renderApp('/equipos');
   const user = userEvent.setup();
   await user.click(await screen.findByRole('button', { name: NAME }));
   const dialog = within(await screen.findByRole('dialog', { name: NAME }));
@@ -68,7 +68,7 @@ describe('alquilar una máquina por horas', () => {
     });
 
     // Solo los confirmados que no terminaron, el más cercano primero.
-    const turns = await dialog.findByLabelText('¿En qué turno la vas a usar?');
+    const turns = await dialog.findByLabelText('¿En qué turno lo vas a usar?');
     expect([...turns.options].map((o) => o.text)).toEqual([
       'Elegí un turno',
       'Jue 3/12 · Box 2 · 12 a 16 h',
@@ -81,10 +81,10 @@ describe('alquilar una máquina por horas', () => {
     await user.click(await hour('10 a 11'));
     await user.click(await hour('11 a 12'));
     expect(dialog.getByRole('status')).toHaveTextContent('10 a 12 h · 2 horas$6.000');
-    expect(dialog.getByText(/Si la quitás del turno con 7 días o más/)).toBeInTheDocument();
+    expect(dialog.getByText(/Si lo quitás del turno con 7 días o más/)).toBeInTheDocument();
     await user.click(dialog.getByRole('button', { name: 'Pagar $6.000 con Mercado Pago' }));
 
-    expect(await screen.findByRole('heading', { name: 'Pagar máquina' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Pagar equipo' })).toBeInTheDocument();
     expect(screen.getByText(/10:00 a 12:00/)).toHaveTextContent('Radiofrecuencia');
     expect(screen.getByText(/En tu turno/)).toHaveTextContent('Box 2 · Jueves 10 de diciembre');
     const [, sent] = fetch.mock.calls.find(([, o]) => o.method === 'POST');
@@ -103,7 +103,7 @@ describe('alquilar una máquina por horas', () => {
     await user.click(await hour('9 a 10'));
     expect(dialog.getByRole('status')).toHaveTextContent('9 a 11 h · 2 horas');
     // Falta poco para el turno: lo dice antes de pagar.
-    expect(dialog.getByText(/después no la vas a poder quitar/)).toBeInTheDocument();
+    expect(dialog.getByText(/después no lo vas a poder quitar/)).toBeInTheDocument();
   });
 
   it('si otra la tomó recién, lo dice y vuelve a mostrar las horas', async () => {
@@ -112,20 +112,25 @@ describe('alquilar una máquina por horas', () => {
       'GET /bookings/t1/machines/m1/hours': () => slot({ busy }),
       'POST /bookings/t1/machines': () => {
         busy = [span(10, 11)];
-        return [409, { error: { code: 'CONFLICT', message: 'Radiofrecuencia ya está reservada.' } }];
+        return [
+          409,
+          { error: { code: 'CONFLICT', message: 'El equipo «Radiofrecuencia» ya está reservado.' } },
+        ];
       },
     });
     await user.click(await hour('10 a 11'));
     await user.click(dialog.getByRole('button', { name: 'Pagar $3.000 con Mercado Pago' }));
-    expect(await dialog.findByRole('alert')).toHaveTextContent('Radiofrecuencia ya está reservada.');
+    expect(await dialog.findByRole('alert')).toHaveTextContent(
+      'El equipo «Radiofrecuencia» ya está reservado.',
+    );
     await waitFor(async () => expect(await hour('10 a 11')).toBeDisabled());
     expect(dialog.getByRole('button', { name: 'Elegí las horas' })).toBeDisabled();
   });
 
-  it('sin turnos, manda a reservar un box', async () => {
+  it('sin turnos, manda a reservar un consultorio', async () => {
     const { dialog } = await openRent({ turns: [] });
-    expect(await dialog.findByText(/Primero reservá un box/)).toBeInTheDocument();
-    expect(dialog.getByRole('link', { name: 'Reservar un box' })).toHaveAttribute('href', '/agenda');
+    expect(await dialog.findByText(/Primero reservá un consultorio/)).toBeInTheDocument();
+    expect(dialog.getByRole('link', { name: 'Agendá tu espacio' })).toHaveAttribute('href', '/agenda');
   });
 
   it('una máquina sin precio no se alquila', async () => {
@@ -134,7 +139,7 @@ describe('alquilar una máquina por horas', () => {
         'GET /catalog/machines': () => [200, { machines: [{ ...machines[0], pricePerHour: 0 }] }],
       }),
     );
-    renderApp('/maquinas');
+    renderApp('/equipos');
     expect(await screen.findByRole('heading', { name: 'Radiofrecuencia' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: NAME })).not.toBeInTheDocument();
   });

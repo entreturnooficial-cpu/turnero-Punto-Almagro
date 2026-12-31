@@ -22,15 +22,15 @@ import { TermsDialog } from './TermsDialog.jsx';
 import { DaysPicker } from './DaysPicker.jsx';
 import { SeriesGrid } from './SeriesGrid.jsx';
 import { bookingApi } from '../api/booking.api.js';
-import { MAX_DATES } from '../constants.js';
+import { FIXED_WEEKS, MAX_DATES } from '../constants.js';
+import { whyNoDeposit } from '../utils/deposit.js';
 import { PrivacyDialog, authApi } from '../../auth/index.js';
-import { owedTotal, useMyReservations } from '../../reservations/index.js';
+import { owedSummary, useMyReservations } from '../../reservations/index.js';
 
 const STEPS = ['Monto', 'Confirmar y pagar'];
 const WEEKS = [
   [1, 'Solo este día'],
-  [4, '4 semanas'],
-  [8, '8 semanas'],
+  [FIXED_WEEKS, `${FIXED_WEEKS} semanas`],
 ];
 
 /**
@@ -160,16 +160,33 @@ export function BookingDialog({ slot, settings, onClose }) {
   const q = quote(settings, start, end, { pricePerHour, machines: chosen });
   // Lo que suman las máquinas marcadas a toda la reserva: van por todo el turno, en cada día elegido.
   const machinesTotal = (q.total - quote(settings, start, end, { pricePerHour }).total) * Math.max(n, 1);
-  // Tope de la seña: lo que ya debe de otras reservas más esta no puede pasar el monto de los
-  // ajustes; si pasa, se paga completa (el servidor controla lo mismo).
-  const cap = settings.depositCap;
-  const owed = owedTotal(mine.data ?? []);
-  const senaCapped = cap !== null && cap !== undefined && n > 0 && owed + q.total * n > cap;
+  // Si se puede dejar seña, o por qué no. En un turno fijo cuentan las semanas que pidió, aunque alguna se saltee.
+  const owed = owedSummary(mine.data ?? []);
+  const noSena = whyNoDeposit(settings, {
+    turns: Math.max(n, 1),
+    asked: weeks > 1 ? series.length : n,
+    total: q.total,
+    owed,
+  });
+  // Si no, pero fijándolo sí, se lo contamos (si entra al menos una semana más de las que se pueden reservar).
+  const fixed = picked.length * FIXED_WEEKS;
+  const senaIfFixed =
+    weeks === 1 &&
+    noSena &&
+    fixed <= MAX_DATES &&
+    addDays(date, 7) <= addDays(lastWeek, 6) &&
+    !whyNoDeposit(settings, { turns: fixed, total: q.total, owed });
   const each = payType === 'sena' ? q.deposit : q.total;
   const amountNow = each * n;
   const balance = (q.total - each) * n;
   const many = n > 1;
   const busy = book.isPending;
+
+  const pay = (type) => {
+    setPayType(type);
+    setError(null);
+    setStep(2);
+  };
 
   async function confirm() {
     setError(null);
@@ -203,6 +220,11 @@ export function BookingDialog({ slot, settings, onClose }) {
         return;
       }
       setError(err.message);
+      // La seña ya no va (cambiaron los turnos libres o los ajustes): que elija de nuevo, con lo que haya ahora.
+      if (err.code === 'DEPOSIT_NOT_ALLOWED') {
+        setPayType(null);
+        setStep(1);
+      }
       if (err.status === 409) {
         qc.invalidateQueries({ queryKey: ['agenda'] });
         qc.invalidateQueries({ queryKey: ['settings'] });
@@ -263,6 +285,12 @@ export function BookingDialog({ slot, settings, onClose }) {
                   </button>
                 ))}
               </div>
+              {senaIfFixed && (
+                <p className="small repeat-perk">
+                  <Icon name="check" size={15} />
+                  Fijándolo {FIXED_WEEKS} semanas podés pagar ahora solo el {settings.depositPct}%.
+                </p>
+              )}
               {weeks > 1 && !known && !slots.error && (
                 <p className="small muted">Buscando si está libre esas semanas…</p>
               )}
@@ -319,7 +347,7 @@ export function BookingDialog({ slot, settings, onClose }) {
                 <Icon name="plus" size={18} />
                 <span>
                   <strong>Agregar días</strong>
-                  <small>El mismo box y horario otro día, todo en un solo pago</small>
+                  <small>El mismo consultorio y horario otro día, todo en un solo pago</small>
                 </span>
               </button>
             )}
@@ -343,7 +371,7 @@ export function BookingDialog({ slot, settings, onClose }) {
             </div>
             {machines.length > 0 && (
               <fieldset className="machines-pick">
-                <legend>¿Sumás alguna máquina?</legend>
+                <legend>¿Sumás algún equipo?</legend>
                 {machines.map((m) => (
                   <label key={m.id} className={`machine-opt${m.available ? '' : ' busy'}`}>
                     <input
@@ -363,8 +391,8 @@ export function BookingDialog({ slot, settings, onClose }) {
                         {m.available
                           ? `${money(m.pricePerHour)} la hora`
                           : machineDates.length > 1 && m.busyOn?.length
-                            ? `Ocupada el ${fmtDateShort(m.busyOn[0]).toLowerCase()}${m.busyOn.length > 1 ? ' y otros días' : ''} en ese horario`
-                            : 'Ocupada en ese horario'}
+                            ? `Ocupado el ${fmtDateShort(m.busyOn[0]).toLowerCase()}${m.busyOn.length > 1 ? ' y otros días' : ''} en ese horario`
+                            : 'Ocupado en ese horario'}
                       </small>
                     </span>
                   </label>
@@ -378,18 +406,18 @@ export function BookingDialog({ slot, settings, onClose }) {
                     </>
                   )}
                   Van por todo el turno ({hoursLabel(end - start)}
-                  {many ? `, en los ${n} turnos` : ''}). ¿Necesitás una máquina menos horas? Reservá el box y
-                  después alquilala por hora en <Link to="/maquinas">Máquinas</Link>.
+                  {many ? `, en los ${n} turnos` : ''}). ¿Necesitás un equipo menos horas? Reservá el
+                  consultorio y después alquilá el equipo por hora en <Link to="/equipos">Equipos</Link>.
                 </p>
               </fieldset>
             )}
             <h3 className="q">¿Cuánto pagás ahora?</h3>
+            <FormError>{error}</FormError>
             <div className="opts">
               <Option
                 selected={payType === 'total'}
                 onClick={() => {
-                  setPayType('total');
-                  setStep(2);
+                  pay('total');
                 }}
                 disabled={!n || tooMany}
                 title="Todo ahora"
@@ -397,23 +425,21 @@ export function BookingDialog({ slot, settings, onClose }) {
                 sub={many ? `${n} turnos abonados` : 'Ya queda todo abonado'}
                 flag="Recomendado"
               />
-              <Option
-                selected={payType === 'sena' && !senaCapped}
-                onClick={() => {
-                  setPayType('sena');
-                  setStep(2);
-                }}
-                disabled={!n || tooMany || senaCapped}
-                title={`Seña del ${settings.depositPct}%`}
-                amount={senaCapped ? null : money(q.deposit * n)}
-                sub={
-                  !senaCapped
-                    ? `El resto (${money((q.total - q.deposit) * n)}) ${many ? 'antes de cada turno' : 'antes del turno'}`
-                    : owed
-                      ? `Con seña, lo que tenés sin terminar de pagar puede sumar hasta ${money(cap)} (ya tenés ${money(owed)}): esta reserva se paga completa`
-                      : `Las reservas de más de ${money(cap)} se pagan completas`
-                }
-              />
+              {settings.depositFrom !== null && (
+                <Option
+                  selected={payType === 'sena' && !noSena}
+                  onClick={() => {
+                    pay('sena');
+                  }}
+                  disabled={!n || tooMany || Boolean(noSena)}
+                  title={`Seña del ${settings.depositPct}%`}
+                  amount={noSena ? null : money(q.deposit * n)}
+                  sub={
+                    noSena ||
+                    `El resto (${money((q.total - q.deposit) * n)}) ${many ? 'antes de cada turno' : 'antes del turno'}`
+                  }
+                />
+              )}
             </div>
           </>
         )}
@@ -463,7 +489,7 @@ export function BookingDialog({ slot, settings, onClose }) {
                 <button type="button" className="inline-link" onClick={() => setShowTerms(true)}>
                   términos y condiciones
                 </button>
-                : dejo el box limpio y ordenado al terminar.
+                : dejo el espacio limpio y ordenado al terminar.
               </span>
             </label>
             <FormError>{error}</FormError>

@@ -12,7 +12,7 @@ const MESSAGES = {
   ],
   rechazado: [
     'Tu solicitud no fue aprobada',
-    'Por el momento no podés reservar boxes. Ante cualquier duda, comunicate con la administración.',
+    'Por el momento no podés reservar consultorios. Ante cualquier duda, comunicate con la administración.',
   ],
   suspendido: [
     'Tu cuenta está suspendida',

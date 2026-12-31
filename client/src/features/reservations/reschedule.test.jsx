@@ -37,7 +37,7 @@ describe('cambiar de día', () => {
     expect(JSON.parse(call[1].body)).toEqual({ boxId: 'b2', date: '2026-11-26', start: 480, end: 720 });
   });
 
-  it('ofrece solo su mismo box', async () => {
+  it('ofrece solo su mismo consultorio', async () => {
     mockApi(
       tenantApi({
         'GET /bookings/mine': () => [
@@ -54,7 +54,7 @@ describe('cambiar de día', () => {
     const radios = await within(dialog).findAllByRole('radio');
     expect(radios.length).toBeGreaterThan(0);
     expect(radios.every((r) => r.closest('label').textContent.startsWith('Box 2'))).toBe(true);
-    expect(within(dialog).getByText(/El cambio es dentro del mismo box/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/El cambio es dentro del mismo consultorio/)).toBeInTheDocument();
   });
 
   it('un turno lejano abre en su fecha y se pueden pedir más días, hasta donde se reserva', async () => {

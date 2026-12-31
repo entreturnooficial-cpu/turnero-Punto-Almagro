@@ -120,7 +120,7 @@ export function MyReservationsPage() {
 
       {asking.length > 0 && (
         <>
-          <h2 className="section-title">Te cambiamos de box: ¿te sirve?</h2>
+          <h2 className="section-title">Te cambiamos de consultorio: ¿te sirve?</h2>
           <div className="res-list">{asking.map(card)}</div>
         </>
       )}

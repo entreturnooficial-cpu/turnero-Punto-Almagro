@@ -133,8 +133,8 @@ test('celular: las pantallas de la administradora no tienen scroll horizontal', 
   await loginByApi(page, USERS.yanina);
   for (const [path, title] of [
     ['/admin/agenda', /^¿Cuál querés ver/],
-    ['/admin/agenda/todos', 'Agenda de boxes'],
-    ['/admin/agenda?vista=semana', 'Agenda de boxes'],
+    ['/admin/agenda/todos', 'Agenda de consultorios'],
+    ['/admin/agenda?vista=semana', 'Agenda de consultorios'],
     ['/admin/pagos', 'Pagos'],
     ['/admin/resumen', null],
     ['/admin/ajustes', null],
@@ -279,7 +279,9 @@ test('celular: con dos consultorios, las puertas van lado a lado y los nombres s
   await expectNoOuterScroll(page);
 });
 
-test('celular: en «Ingresos por box» un nombre largo no pisa la barra de al lado', async ({ page }) => {
+test('celular: en «Ingresos por consultorio» un nombre largo no pisa la barra de al lado', async ({
+  page,
+}) => {
   await renameBoxes(page, { 'Box 1': 'Otorrinolaringología' });
   await loginByApi(page, USERS.yanina);
   await page.goto('/admin/resumen');
@@ -297,7 +299,7 @@ test('celular: ninguna pantalla se desplaza por fuera del marco', async ({ page,
 
   const yanina = await openAs(USERS.yanina);
   await yanina.goto('/admin/ajustes');
-  await expect(yanina.getByRole('heading', { name: 'Boxes', exact: true })).toBeVisible();
+  await expect(yanina.getByRole('heading', { name: 'Consultorios', exact: true })).toBeVisible();
   await expectNoOuterScroll(yanina);
   await yanina.goto('/admin/profesionales');
   await expect(yanina.getByRole('table')).toBeVisible();

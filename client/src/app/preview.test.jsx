@@ -97,9 +97,9 @@ describe('verla como profesional', () => {
       expect(bar.queryByRole('combobox')).toBeNull();
     });
 
-    it('si los boxes tienen su propio precio, dice por qué no cambia y dónde se arregla', async () => {
+    it('si los consultorios tienen su propio precio, dice por qué no cambia y dónde se arregla', async () => {
       const bar = await look(CATEGORIES, [10000, 12000]);
-      expect(await bar.findByText(/cada box tiene su propio precio/)).toBeInTheDocument();
+      expect(await bar.findByText(/cada consultorio tiene su propio precio/)).toBeInTheDocument();
       expect(bar.getByRole('button', { name: 'Cambiarlo en Ajustes' })).toBeInTheDocument();
     });
 

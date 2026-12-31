@@ -12,7 +12,7 @@ const names = new Intl.ListFormat('es', { type: 'conjunction' });
 function samePriceNote(boxes) {
   const own = boxes.filter((b) => Number.isFinite(b.pricePerHour)).map((b) => b.name);
   if (!own.length) return '';
-  if (own.length === boxes.length) return 'Los precios no cambian: cada box tiene su propio precio.';
+  if (own.length === boxes.length) return 'Los precios no cambian: cada consultorio tiene su propio precio.';
   return `En ${names.format(own)} el precio no cambia: ${own.length > 1 ? 'tienen el suyo' : 'tiene el suyo'}.`;
 }
 

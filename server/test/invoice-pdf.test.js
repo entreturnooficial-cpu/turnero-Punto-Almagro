@@ -67,7 +67,7 @@ describe('PDF de facturas', () => {
       caeDue: '2026-12-11',
     });
     expect(subject).toBe('Factura del alquiler del 01/11/2026 al 15/11/2026');
-    expect(body).toContain('alquiler de boxes del 01/11/2026 al 15/11/2026');
+    expect(body).toContain('alquiler de consultorios del 01/11/2026 al 15/11/2026');
   });
   it('incluye un renglón por turno', async () => {
     const detail = {

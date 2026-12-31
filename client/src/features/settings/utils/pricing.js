@@ -37,8 +37,20 @@ export function quote(settings, start, end, { pricePerHour = settings.pricePerHo
   return { hours, total, deposit: Math.round((total * settings.depositPct) / 100) };
 }
 
+/** Cuándo se puede dejar seña, en pocas palabras (nada, si es siempre). */
+export function depositRule(s) {
+  if (s.depositFrom === null) return 'Cada reserva se paga completa';
+  return (s.depositFrom ?? 1) > 1 ? `Reservando ${s.depositFrom} turnos o más juntos` : '';
+}
+
 /** Política de cancelación en dos líneas. */
 export function policyLines(s) {
+  if (s.depositFrom === null) {
+    return [
+      `Con ${s.cancelDays} días o más de anticipación: se devuelve todo lo abonado.`,
+      `Con menos de ${s.cancelDays} días: se devuelve el ${s.lateRefundPct}%.`,
+    ];
+  }
   if (s.depositNonRefundable) {
     return [
       'La seña no se devuelve en ningún caso.',

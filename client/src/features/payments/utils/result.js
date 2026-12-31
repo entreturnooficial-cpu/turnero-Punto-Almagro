@@ -30,11 +30,11 @@ const RESULT = {
   },
   // La máquina no se suma al turno hasta que se paga: si no se aprueba, el turno queda como estaba.
   maquina: {
-    title: () => '¡Máquina alquilada!',
-    text: 'La sumamos a tu turno. Te mandamos el detalle por mail.',
+    title: () => '¡Equipo alquilado!',
+    text: 'Lo sumamos a tu turno. Te mandamos el detalle por mail.',
     pending: (r) => r.status === 'confirmada',
-    failed: 'Mercado Pago no aprobó el pago y la máquina no quedó alquilada. Tu turno sigue igual.',
-    closed: 'Mercado Pago no aprobó el pago y la máquina no quedó alquilada.',
+    failed: 'Mercado Pago no aprobó el pago y el equipo no quedó alquilado. Tu turno sigue igual.',
+    closed: 'Mercado Pago no aprobó el pago y el equipo no quedó alquilado.',
     again: ({ rental }, r) =>
       machinesApi.rent({ turnId: r.id, machineId: rental.machine, start: rental.start, end: rental.end }),
   },

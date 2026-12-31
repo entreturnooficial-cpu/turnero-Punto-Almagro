@@ -20,13 +20,14 @@ async function moveToBox2(page, day, who) {
 async function linkFromMail(adminApi, email, day) {
   const { emails } = await (await adminApi.get('/api/notifications/emails')).json();
   const mail = emails.find(
-    (m) => m.to === email && m.subject.startsWith('Te cambiamos de box') && m.body.includes(fmtDate(day)),
+    (m) =>
+      m.to === email && m.subject.startsWith('Te cambiamos de consultorio') && m.body.includes(fmtDate(day)),
   );
-  expect(mail, 'mail del cambio de box').toBeTruthy();
+  expect(mail, 'mail del cambio de consultorio').toBeTruthy();
   return mail.body.match(/https?:\/\/\S+/)[0];
 }
 
-test.describe('Yanina pasa a alguien de box por un imprevisto', () => {
+test.describe('Yanina pasa a alguien de consultorio por un imprevisto', () => {
   // Al entrar sin sesión, la consulta de quién es responde 401.
   test.use({ allowedConsoleErrors: [{ pattern: /401/, reason: 'entra al link sin haber ingresado' }] });
 
@@ -57,7 +58,7 @@ test.describe('Yanina pasa a alguien de box por un imprevisto', () => {
     await expect(yanina.getByRole('dialog')).toContainText('Confirmó que le sirve.');
   });
 
-  test('a Martín no le sirve: elige otro día en el box que tenía', async ({
+  test('a Martín no le sirve: elige otro día en el consultorio que tenía', async ({
     page,
     openAs,
     adminApi,
@@ -101,7 +102,7 @@ test.describe('Yanina pasa a alguien de box por un imprevisto', () => {
     const card = reservationCard(page, 'Box 2', freeDay, H(8), H(12));
     await card.getByRole('button', { name: 'Cancelar turno' }).click();
     const confirm = dialog(page, 'Cancelar reserva');
-    await expect(confirm).toContainText('La administración cambió el box de este turno');
+    await expect(confirm).toContainText('La administración cambió el consultorio de este turno');
     await expect(confirm).toContainText('$40.000');
     await confirm.getByRole('button', { name: 'Sí, cancelar' }).click();
     await expect(toasts(page)).toContainText('Te devolvemos $40.000');

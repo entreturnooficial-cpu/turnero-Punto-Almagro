@@ -31,7 +31,7 @@ export function LinkPanel() {
   async function share() {
     if (!navigator.share) return copy();
     try {
-      await navigator.share({ title: 'Boxes en Punto Almagro', url });
+      await navigator.share({ title: 'Agendá tu espacio en Punto Almagro', url });
     } catch {
       // cerró el cuadro para compartir
     }

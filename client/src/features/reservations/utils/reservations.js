@@ -8,18 +8,22 @@ export function isActive(r, now = Date.now()) {
 }
 
 /**
- * Lo que suman las reservas que todavía no se terminaron de pagar: las confirmadas con saldo y las
- * señadas que esperan el pago (mientras dura la retención). Es lo que cuenta el tope de la seña,
- * igual que el servidor. Lo pagado por máquinas alquiladas por horas no cuenta: nunca se debe.
+ * Las reservas que todavía no se terminaron de pagar: las confirmadas con saldo y las señadas que esperan el pago
+ * (mientras dura la retención). Es lo que cuentan los topes de la seña, igual que el servidor.
+ * amount: lo que suman (sin las máquinas alquiladas por horas: nunca se deben); turns: cuántos turnos son; bookings:
+ * lo mismo, contando como uno los que se reservaron juntos.
  */
-export function owedTotal(list, now = Date.now()) {
-  return list
-    .filter(
-      (r) =>
-        (r.status === 'confirmada' && r.paid < r.total) ||
-        (r.status === 'pendiente_pago' && r.payType === 'sena' && (!r.holdUntil || isActive(r, now))),
-    )
-    .reduce((sum, r) => sum + (r.total ?? 0) - rentedTotal(r), 0);
+export function owedSummary(list, now = Date.now()) {
+  const owing = list.filter(
+    (r) =>
+      (r.status === 'confirmada' && r.paid < r.total) ||
+      (r.status === 'pendiente_pago' && r.payType === 'sena' && (!r.holdUntil || isActive(r, now))),
+  );
+  return {
+    amount: owing.reduce((sum, r) => sum + (r.total ?? 0) - rentedTotal(r), 0),
+    turns: owing.length,
+    bookings: new Set(owing.map((r) => r.groupId ?? r.id)).size,
+  };
 }
 
 /** Estado para la etiqueta: suma "cumplida" y "venció el plazo de pago". */
@@ -58,18 +62,18 @@ export function payLabel(r) {
 
 /** "Box 1 · Martes 25 de noviembre · 08:00 a 12:00" */
 export const reservationText = (r) =>
-  `${r.box?.name ?? 'Box'} · ${fmtDate(r.date)} · ${range(r.start, r.end)}`;
+  `${r.box?.name ?? 'Consultorio'} · ${fmtDate(r.date)} · ${range(r.start, r.end)}`;
 
 /** Link para agregar el turno al Google Calendar de la inquilina. */
 export function gcalUrl(r) {
   const stamp = (min) => `${r.date.replace(/-/g, '')}T${minToStr(min).replace(':', '')}00`;
-  const box = r.box?.name ?? 'Box';
+  const box = r.box?.name ?? 'Consultorio';
   const params = new URLSearchParams({
     action: 'TEMPLATE',
     text: `Turno ${box} · Punto Almagro`,
     dates: `${stamp(r.start)}/${stamp(r.end)}`,
     ctz: 'America/Argentina/Buenos_Aires',
-    details: `Reserva de ${box}. Recordá dejar el box limpio y ordenado al terminar.`,
+    details: `Reserva de ${box}. Recordá dejar el espacio limpio y ordenado al terminar.`,
   });
   return `https://calendar.google.com/calendar/render?${params}`;
 }

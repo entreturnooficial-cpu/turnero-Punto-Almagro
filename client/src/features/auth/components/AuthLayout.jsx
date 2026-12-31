@@ -21,9 +21,9 @@ function HeroPreview() {
   return (
     <div className="hero-preview" aria-hidden="true">
       <div className="hp-head">
-        <span>Box 1</span>
-        <span>Box 2</span>
-        <span>Box 3</span>
+        <span>Consultorio</span>
+        <span>Gabinete</span>
+        <span>Oficina</span>
       </div>
       <div className="hp-grid">
         {col([

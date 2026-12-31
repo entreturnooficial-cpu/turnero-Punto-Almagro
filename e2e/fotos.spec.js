@@ -13,7 +13,7 @@ test('la administradora sube fotos: se ven en el reglamento y, sin cuenta, al in
 }) => {
   const yanina = await openAs(USERS.yanina);
   await yanina.goto('/admin/ajustes');
-  const box = yanina.getByRole('region', { name: 'Boxes' }).getByRole('listitem', { name: 'Box 3' });
+  const box = yanina.getByRole('region', { name: 'Consultorios' }).getByRole('listitem', { name: 'Box 3' });
   await box.getByLabel('Subir fotos').setInputFiles([photo('una.png'), photo('otra.png')]);
   await expect(box.getByRole('button', { name: /^Elegir la foto/ })).toHaveCount(2);
   const look = yanina.getByRole('region', { name: 'Cómo se ve tu página' });

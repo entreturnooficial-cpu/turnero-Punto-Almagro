@@ -128,7 +128,7 @@ export function createPaymentsService({
       const title = `${name} · ${fmtDateShort(date)} · ${range(start, end)}`;
       return await linkCheckout(mp, checkout, r.tenant, { title, holdUntil });
     } catch (err) {
-      logger.error({ err }, 'No se pudo crear el link de Mercado Pago de una máquina');
+      logger.error({ err }, 'No se pudo crear el link de Mercado Pago de un equipo');
       await machinesService.release(r); // sin link no la puede pagar: que no quede tomada
       throw conflict('No pudimos abrir Mercado Pago. Probá de nuevo en un rato.');
     }
@@ -250,7 +250,7 @@ export function createPaymentsService({
           payment,
           tenantId: checkout.tenant,
           mpAccount: checkout.mpAccount,
-          why: 'llegó cuando la máquina ya no se podía sumar a tu turno',
+          why: 'llegó cuando el equipo ya no se podía sumar a tu turno',
         });
         await notifier.notifyAdmins(...T.maquinaSinLugarParaAdmin(tenant, rental, amount));
         return checkoutDao.findById(checkout._id);

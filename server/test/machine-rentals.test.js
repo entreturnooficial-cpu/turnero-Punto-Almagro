@@ -137,9 +137,9 @@ describe('alquilar', () => {
     expect((await hoursOf(laura, turn)).mine).toEqual([{ start: at(10), end: at(12) }]);
 
     const [mail] = ctx.mailer.to('laura@demo.com');
-    expect(mail.subject).toBe('Máquina alquilada · Jue 10/12');
+    expect(mail.subject).toBe('Equipo alquilado · Jue 10/12');
     expect(mail.text).toContain(`${LASER} de 10:00 a 12:00`);
-    expect(ctx.mailer.to('yanina@demo.com')[0].subject).toBe('Máquina alquilada: Laura Gómez');
+    expect(ctx.mailer.to('yanina@demo.com')[0].subject).toBe('Equipo alquilado: Laura Gómez');
     // Yanina ve en la agenda a qué hora va la máquina a ese box.
     const agenda = JSON.stringify((await yanina.get(`/api/agenda?from=${FAR}&to=${FAR}`)).body);
     expect(agenda).toContain(JSON.stringify({ name: LASER, start: at(10), end: at(12) }));
@@ -156,14 +156,14 @@ describe('alquilar', () => {
     const clash = await rent(martin, his, 9, 11);
     expect(clash.status).toBe(409);
     expect(clash.body.error.message).toBe(
-      `${LASER} ya está reservada el Jueves 10 de diciembre en ese horario.`,
+      `El equipo «${LASER}» ya está reservado el Jueves 10 de diciembre en ese horario.`,
     );
     await rentAndPay(martin, his, 10, 12);
     await pay(checkout);
     expect([(await saved(mine)).total, (await saved(his)).total]).toEqual([50000, 50000]);
   });
 
-  it('si el consultorio dice que no se mueve de box, queda tomada todo el turno', async () => {
+  it('si el consultorio dice que no se mueve de consultorio, queda tomada todo el turno', async () => {
     const mine = await paidTurn(laura);
     const his = await paidTurn(martin, { boxId: b3 });
     const evening = await paidTurn(martin, { boxId: b3, start: at(16), end: at(20) });
@@ -207,19 +207,17 @@ describe('alquilar', () => {
 
     await yanina.patch('/api/settings').send({ machineMinHours: 2 });
     expect((await hoursOf(laura, turn)).minMinutes).toBe(120);
-    expect(await errorOf(rent(laura, turn, 10, 11))).toBe(
-      'Las máquinas se alquilan por 2 horas como mínimo.',
-    );
+    expect(await errorOf(rent(laura, turn, 10, 11))).toBe('Los equipos se alquilan por 2 horas como mínimo.');
     expect((await rent(laura, turn, 10, 12)).status).toBe(201);
 
     const change = (patch) => yanina.patch(`/api/catalog/machines/${laser}`).send(patch);
     await change({ active: false });
-    expect(await errorOf(rent(laura, turn, 10, 12))).toBe('Esa máquina ya no está para alquilar.');
+    expect(await errorOf(rent(laura, turn, 10, 12))).toBe('Ese equipo ya no está para alquilar.');
     await change({ active: true });
 
     await Reservation.updateOne({ _id: turn }, { status: 'pendiente_pago', holdUntil: minutesLater(15) });
     expect(await errorOf(rent(laura, turn, 10, 12))).toBe(
-      'Para alquilar una máquina, el turno tiene que estar confirmado.',
+      'Para alquilar un equipo, el turno tiene que estar confirmado.',
     );
   });
 
@@ -288,7 +286,7 @@ describe('pagos que llegan tarde o de más', () => {
     expect((await Checkout.findById(checkout.id)).status).toBe('sin_maquina');
     expect(mp.refunds).toEqual([{ paymentId, amount: 10000 }]);
     expect(ctx.mailer.to('laura@demo.com')[0].subject).toBe('Te devolvemos $10.000');
-    expect(ctx.mailer.to('yanina@demo.com')[0].subject).toBe('Devolver pago de una máquina: Laura Gómez');
+    expect(ctx.mailer.to('yanina@demo.com')[0].subject).toBe('Devolver pago de un equipo: Laura Gómez');
   });
 
   it('si elige otras horas antes de pagar, suelta las primeras; si paga las dos, vuelve la segunda', async () => {
@@ -349,7 +347,7 @@ describe('la máquina sigue al turno', () => {
     expect((await move(martin, old, { boxId: b3 })).status).toBe(200);
   });
 
-  it('al pasarlo a un box más barato cuenta solo sus horas', async () => {
+  it('al pasarlo a un consultorio más barato cuenta solo sus horas', async () => {
     await yanina.patch(`/api/boxes/${b3}`).send({ pricePerHour: 8000 });
     const { prices } = (await yanina.get(`/api/bookings/${turn}/box-prices`)).body;
     expect(prices[b3]).toBe(42000); // 4 h de box a $ 8.000 y $ 10.000 de la máquina
@@ -358,7 +356,7 @@ describe('la máquina sigue al turno', () => {
     expect(await saved(turn)).toMatchObject({ total: 42000, paid: 42000 });
   });
 
-  it('si la pasaron de box, alquila y vuelve al suyo, lo que pagó por la máquina sigue contando', async () => {
+  it('si la pasaron de consultorio, alquila y vuelve al suyo, lo que pagó por la máquina sigue contando', async () => {
     const other = await paidTurn(laura, { dates: ['2026-12-14'] });
     await yanina.patch(`/api/boxes/${b3}`).send({ pricePerHour: 8000 });
     await move(yanina, other, { boxId: b3, date: '2026-12-14', newTotal: 32000 });
@@ -449,7 +447,7 @@ describe('quitarla sin cancelar el turno', () => {
     expect(mp.refunds).toEqual([{ paymentId, amount: 10000 }]);
     expect((await Refund.findOne({ reservation: turn })).reason).toBe('maquina');
     expect(ctx.mailer.to('laura@demo.com')[0].text).toContain('El turno sigue en pie.');
-    expect(ctx.mailer.to('yanina@demo.com')[0].subject).toBe('Quitó una máquina: Laura Gómez');
+    expect(ctx.mailer.to('yanina@demo.com')[0].subject).toBe('Quitó un equipo: Laura Gómez');
 
     expect((await remove(laura, turn, 10)).status).toBe(404); // repetirlo no devuelve dos veces
     expect(mp.refunds).toHaveLength(1);

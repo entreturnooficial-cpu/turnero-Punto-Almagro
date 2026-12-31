@@ -35,7 +35,7 @@ describe('Ajustes → Tu link', () => {
     const share = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator, 'share', { value: share, configurable: true });
     await user.click(panel.getByRole('button', { name: 'Compartir' }));
-    expect(share).toHaveBeenCalledWith({ title: 'Boxes en Punto Almagro', url: branding.url });
+    expect(share).toHaveBeenCalledWith({ title: 'Agendá tu espacio en Punto Almagro', url: branding.url });
     delete navigator.share;
   });
 

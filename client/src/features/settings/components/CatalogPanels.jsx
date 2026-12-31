@@ -69,7 +69,7 @@ function CatalogRow({ item, textKey, textLabel, onSave, saving, onCancel }) {
   );
 }
 
-/** Lista editable compartida por categorías y máquinas. */
+/** Lista editable compartida por categorías y equipos. noun: cómo se llama cada uno; male: si es «un» y no «una». */
 function CatalogPanel({
   title,
   intro,
@@ -81,7 +81,9 @@ function CatalogPanel({
   textLabel,
   renderExtra,
   noun,
+  male = false,
 }) {
+  const o = male ? 'o' : 'a';
   const qc = useQueryClient();
   const toast = useToast();
   const refresh = useRefreshAll();
@@ -137,11 +139,11 @@ function CatalogPanel({
             >
               {it.active ? 'Desactivar' : 'Volver a activar'}
             </button>
-            {!it.active && <span className="small muted">Desactivada: no aparece para reservar.</span>}
+            {!it.active && <span className="small muted">Desactivad{o}: no aparece para reservar.</span>}
           </div>
         </div>
       ))}
-      {q.data && !q.data.length && !adding && <p className="empty">Todavía no cargaste ninguna.</p>}
+      {q.data && !q.data.length && !adding && <p className="empty">Todavía no cargaste ningun{o}.</p>}
       {adding && (
         <div className="catalog-item new">
           <CatalogRow
@@ -204,7 +206,7 @@ export function CategoriesPanel() {
   return (
     <CatalogPanel
       title="Categorías de profesionales"
-      intro="Cada profesional elige su categoría al registrarse y paga el precio por hora de esa categoría, salvo en los boxes que tengan su propio precio (se pone en «Boxes»). Desde Profesionales podés cambiarle la categoría o arreglar un precio con ella."
+      intro="Cada profesional elige su categoría al registrarse y paga el precio por hora de esa categoría, salvo en los consultorios que tengan su propio precio (se pone en «Consultorios»). Desde Profesionales podés cambiarle la categoría o arreglar un precio con ella."
       queryKey={['categories']}
       list={catalogApi.categories}
       create={catalogApi.createCategory}
@@ -219,15 +221,16 @@ export function CategoriesPanel() {
 export function MachinesPanel() {
   return (
     <CatalogPanel
-      title="Máquinas para alquilar"
-      intro="Se suman a la reserva: el precio por hora de la máquina se agrega al del box, y una máquina no se puede usar en dos boxes a la vez."
+      title="Equipos para alquilar"
+      intro="Se suman a la reserva: el precio por hora del equipo se agrega al del consultorio, y un equipo no se puede usar en dos consultorios a la vez."
       queryKey={['machines']}
       list={catalogApi.machines}
       create={catalogApi.createMachine}
       update={catalogApi.updateMachine}
       textKey="desc"
       textLabel="Descripción (opcional)"
-      noun="máquina"
+      noun="equipo"
+      male
       renderExtra={(m) => <PhotoControl kind="machines" item={m} />}
     />
   );

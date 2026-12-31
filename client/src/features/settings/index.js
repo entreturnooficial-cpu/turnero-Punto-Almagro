@@ -1,6 +1,6 @@
 /* API pública de la feature settings (ajustes del consultorio). */
 export { useSettings, SETTINGS_KEY } from './hooks/useSettings.js';
-export { quote, priceForBox, priceRangeText, policyLines, termsList } from './utils/pricing.js';
+export { depositRule, quote, priceForBox, priceRangeText, policyLines, termsList } from './utils/pricing.js';
 export { isRented, machineLabel, rentalPrice, rentedTotal } from './utils/machines.js';
 export { isAmount, parseAmount } from './utils/amount.js';
 export { SettingsPage } from './pages/SettingsPage.jsx';

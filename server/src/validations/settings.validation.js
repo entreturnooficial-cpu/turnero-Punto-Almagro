@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SLOT_HOURS_OPTIONS, PAY_WINDOW_OPTIONS } from '../utils/constants/settings.constants.js';
+import { MAX_DATES } from '../utils/constants/reservation.constants.js';
 import { isValidCuit } from '../utils/cuit.util.js';
 import { isoDate } from './common.validation.js';
 
@@ -50,13 +51,19 @@ export const settingsPatchBody = z
       .min(0, 'El monto hasta el que se paga con seña no puede ser negativo.')
       .max(100_000_000)
       .nullable(),
+    depositFrom: z
+      .number({ error: 'Elegí desde cuántos turnos juntos se puede dejar seña.' })
+      .int('Los turnos para dejar seña van en números enteros.')
+      .min(1, 'Elegí desde cuántos turnos juntos se puede dejar seña.')
+      .max(MAX_DATES, `Se reservan hasta ${MAX_DATES} turnos juntos.`)
+      .nullable(),
     depositNonRefundable: z.boolean(),
     rescheduleMax: z.number().int().min(0).max(5),
     rescheduleDaysBefore: z.number().int().min(0).max(60),
     machineMinHours: z
-      .number({ error: 'Elegí el mínimo de horas para alquilar una máquina.' })
-      .int('El mínimo para alquilar una máquina va en horas enteras.')
-      .min(1, 'Una máquina se alquila por una hora como mínimo.')
+      .number({ error: 'Elegí el mínimo de horas para alquilar un equipo.' })
+      .int('El mínimo para alquilar un equipo va en horas enteras.')
+      .min(1, 'Un equipo se alquila por una hora como mínimo.')
       .max(12),
     machinesMove: z.boolean(),
     privacyText: z.string().trim().min(50, 'El aviso de datos personales es demasiado corto.').max(20_000),

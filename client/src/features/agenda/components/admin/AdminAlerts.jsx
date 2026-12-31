@@ -16,8 +16,8 @@ export function AdminAlerts({ children }) {
       data?.boxChanges?.length,
       '/admin/resumen',
       'calendar',
-      'cambio de box sin confirmar',
-      'cambios de box sin confirmar',
+      'cambio de consultorio sin confirmar',
+      'cambios de consultorio sin confirmar',
     ],
   ].filter(([count]) => count > 0);
   if (data && !alerts.length && children) return children;

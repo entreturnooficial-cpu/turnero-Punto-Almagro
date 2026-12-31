@@ -10,9 +10,11 @@ import { adminReservationsApi } from '../../reservations/index.js';
 function what(r) {
   const res = r.reservation;
   if (r.reason === 'sobrante') return 'Pago de Mercado Pago que no correspondía';
-  const slot = res?.date && `${res.box?.name ?? 'Box'} · ${fmtDate(res.date)} · ${range(res.start, res.end)}`;
-  if (r.reason === 'cambio_box') return ['Diferencia por el cambio de box', slot].filter(Boolean).join(' · ');
-  if (r.reason === 'maquina') return ['Máquina que se quitó del turno', slot].filter(Boolean).join(' · ');
+  const slot =
+    res?.date && `${res.box?.name ?? 'Consultorio'} · ${fmtDate(res.date)} · ${range(res.start, res.end)}`;
+  if (r.reason === 'cambio_box')
+    return ['Diferencia por el cambio de consultorio', slot].filter(Boolean).join(' · ');
+  if (r.reason === 'maquina') return ['Equipo que se quitó del turno', slot].filter(Boolean).join(' · ');
   return slot || 'Reserva cancelada';
 }
 

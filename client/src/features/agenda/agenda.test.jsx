@@ -18,7 +18,7 @@ const door = async (name) =>
   (await screen.findByRole('link', { name: `${name}: ver turnos` })).closest('article');
 
 describe('elegir en qué box', () => {
-  it('muestra cada box con para qué es ideal, qué tiene, el próximo libre y cuántos quedan', async () => {
+  it('muestra cada consultorio con para qué es ideal, qué tiene, el próximo libre y cuántos quedan', async () => {
     const ideal = [{ ...boxes[0], ideal: 'masajes y depilación' }, boxes[1]];
     mockApi(
       tenantApi({
@@ -47,7 +47,7 @@ describe('elegir en qué box', () => {
     expect(router.state.location.pathname).toBe('/agenda/b2');
   });
 
-  it('si un box sale distinto, cada uno dice su precio', async () => {
+  it('si un consultorio sale distinto, cada uno dice su precio', async () => {
     mockApi(
       tenantApi({
         'GET /agenda': (_b, q) => {
@@ -65,7 +65,7 @@ describe('elegir en qué box', () => {
     expect(within(await door('Box 2')).getByText('$48.000')).toBeInTheDocument();
   });
 
-  it('un link a un día entra a ese día en el box que se elija', async () => {
+  it('un link a un día entra a ese día en el consultorio que se elija', async () => {
     mockApi(tenantApi());
     renderApp('/agenda?dia=2026-11-27');
     await userEvent.setup().click(await screen.findByRole('link', { name: 'Box 1: ver turnos' }));
@@ -87,7 +87,7 @@ describe('elegir en qué box', () => {
     expect(await screen.findByText(/Todavía no hay consultorios/)).toBeInTheDocument();
   });
 
-  it('un box que ya no está lo dice y ofrece los que hay', async () => {
+  it('un consultorio que ya no está lo dice y ofrece los que hay', async () => {
     mockApi(tenantApi());
     renderApp('/agenda/b9');
     expect(await screen.findByText('Ese consultorio ya no está disponible.')).toBeInTheDocument();
@@ -102,7 +102,7 @@ describe('elegir en qué box', () => {
 });
 
 describe('agenda de la inquilina', () => {
-  it('al pasar al otro box sigue en el día que estaba mirando', async () => {
+  it('al pasar al otro consultorio sigue en el día que estaba mirando', async () => {
     mockApi(tenantApi());
     const { router } = renderApp('/agenda/b1?dia=2026-11-27');
     const user = userEvent.setup();
@@ -138,7 +138,7 @@ describe('agenda de la inquilina', () => {
     await user.click(await screen.findByRole('button', { name: 'Día siguiente' }));
     expect(screen.getByRole('heading', { name: 'Jueves 26 de noviembre' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: /Domingo 29 de noviembre/ }));
-    expect(await screen.findByText('Este día el consultorio está cerrado.')).toBeInTheDocument();
+    expect(await screen.findByText('Este día está cerrado.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Hoy' }));
     expect(screen.getByRole('heading', { name: 'Miércoles 25 de noviembre' })).toBeInTheDocument();
   });
@@ -191,7 +191,7 @@ describe('agenda de la inquilina', () => {
     expect(screen.queryByText(/\$10\.000 la hora/)).not.toBeInTheDocument();
   });
 
-  it('en un box con precio propio, el del box', async () => {
+  it('en un consultorio con precio propio, el del consultorio', async () => {
     mockApi(
       tenantApi({
         'GET /agenda': (_b, q) => [
@@ -229,7 +229,7 @@ describe('agenda de la inquilina', () => {
 describe('si la API no contesta', () => {
   const down = () => [500, { error: { message: 'No pudimos conectarnos.' } }];
 
-  it('la portada y la página de un box lo dicen y dejan reintentar', async () => {
+  it('la portada y la página de un consultorio lo dicen y dejan reintentar', async () => {
     mockApi(tenantApi({ 'GET /boxes': down, 'GET /agenda': down }));
     const { unmount } = renderApp('/agenda');
     expect(await screen.findByText('No pudimos conectarnos.')).toBeInTheDocument();

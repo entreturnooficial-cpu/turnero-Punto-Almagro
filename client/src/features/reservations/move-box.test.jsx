@@ -46,8 +46,8 @@ async function pickBox2({ reservation = manana(), prices = { b1: 40000, b2: 6000
   return { user, dialog, sent, change: within(dialog).getByRole('button', { name: 'Cambiar' }) };
 }
 
-describe('la administradora pasa un turno a otro box', () => {
-  it('a un box más caro por un problema: no se le cobra de más, sin tocar nada', async () => {
+describe('la administradora pasa un turno a otro consultorio', () => {
+  it('a un consultorio más caro por un problema: no se le cobra de más, sin tocar nada', async () => {
     const { user, dialog, sent, change } = await pickBox2();
     expect(
       await within(dialog).findByText(/Sigue en \$40\.000: no se le cobra de más\./),
@@ -61,7 +61,7 @@ describe('la administradora pasa un turno a otro box', () => {
     expect(sent().requested).toBe(false);
   });
 
-  it('a un box más caro porque lo pidió: pasa al precio nuevo y ve cuánto queda por pagar', async () => {
+  it('a un consultorio más caro porque lo pidió: pasa al precio nuevo y ve cuánto queda por pagar', async () => {
     const { user, dialog, sent, change } = await pickBox2();
     await user.click(await within(dialog).findByRole('radio', { name: 'Lo pidió Laura' }));
     expect(within(dialog).getByText('Pasa a $60.000. Le quedan $40.000 por pagar.')).toBeInTheDocument();
@@ -70,13 +70,13 @@ describe('la administradora pasa un turno a otro box', () => {
     expect(sent()).toMatchObject({ boxId: 'b2', newTotal: 60000, requested: true });
   });
 
-  it('a un box más barato: baja de precio y avisa cuánto se le devuelve', async () => {
+  it('a un consultorio más barato: baja de precio y avisa cuánto se le devuelve', async () => {
     const { user, dialog, sent, change } = await pickBox2({
       reservation: manana({ paid: 40000, balance: 0 }),
       prices: { b1: 40000, b2: 30000 },
     });
     expect(await within(dialog).findByText(/Se le devuelven/)).toHaveTextContent(
-      'El Box 2 sale menos: el turno pasa de $40.000 a $30.000. Se le devuelven $10.000.',
+      'Box 2 sale menos: el turno pasa de $40.000 a $30.000. Se le devuelven $10.000.',
     );
     expect(
       within(dialog).getByText(/Le llega un mail a Laura para que confirme el cambio/),
@@ -86,7 +86,7 @@ describe('la administradora pasa un turno a otro box', () => {
     expect(sent()).toMatchObject({ boxId: 'b2', newTotal: 30000, requested: false });
   });
 
-  it('a un box más barato con solo la seña: no hay devolución, debe menos', async () => {
+  it('a un consultorio más barato con solo la seña: no hay devolución, debe menos', async () => {
     const { dialog } = await pickBox2({
       reservation: manana({ paid: 20000, balance: 20000 }),
       prices: { b1: 40000, b2: 30000 },
@@ -107,7 +107,7 @@ describe('la administradora pasa un turno a otro box', () => {
     expect(sent()).not.toHaveProperty('newTotal');
   });
 
-  it('un turno de más adelante se puede pasar a otro box en su misma fecha', async () => {
+  it('un turno de más adelante se puede pasar a otro consultorio en su misma fecha', async () => {
     const { user, dialog, sent, change } = await pickBox2({
       reservation: manana({ date: '2027-01-20' }),
       prices: { b1: 40000, b2: 40000 },
@@ -147,7 +147,7 @@ describe('la administradora pasa un turno a otro box', () => {
     const user = userEvent.setup();
     await openReservation(user);
     expect(
-      await screen.findByText(/antes en el Box 2, el .* El precio pasó de \$40\.000 a \$60\.000\./),
+      await screen.findByText(/antes en Box 2, el .* El precio pasó de \$40\.000 a \$60\.000\./),
     ).toBeInTheDocument();
   });
 
@@ -162,16 +162,16 @@ describe('la administradora pasa un turno a otro box', () => {
     );
     renderApp('/admin/agenda/todos');
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('link', { name: /1 cambio de box sin confirmar/ }));
-    const panel = (await screen.findByRole('heading', { name: 'Cambios de box sin confirmar' })).closest(
-      'article',
-    );
+    await user.click(await screen.findByRole('link', { name: /1 cambio de consultorio sin confirmar/ }));
+    const panel = (
+      await screen.findByRole('heading', { name: 'Cambios de consultorio sin confirmar' })
+    ).closest('article');
     await user.click(within(panel).getByRole('button'));
     expect(await screen.findByText(/Todavía no respondió/)).toBeInTheDocument();
   });
 });
 
-describe('la profesional responde el cambio de box', () => {
+describe('la profesional responde el cambio de consultorio', () => {
   const moved = reservation({
     id: 'r2',
     date: '2026-12-10',
@@ -207,7 +207,7 @@ describe('la profesional responde el cambio de box', () => {
         return [200, { reservation: list[0] }];
       },
     });
-    expect(await screen.findByRole('heading', { name: /Te cambiamos de box/ })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /Te cambiamos de consultorio/ })).toBeInTheDocument();
     expect(await screen.findByText(/Box 2 · .*10 de diciembre/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Elegir otro día' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Cancelar turno' })).toBeInTheDocument();
@@ -230,7 +230,7 @@ describe('la profesional responde el cambio de box', () => {
     expect(await screen.findByText(/volvió a cambiar/)).toBeInTheDocument();
   });
 
-  it('elige otro día en su box o en el nuevo, menos en el suyo el día del problema', async () => {
+  it('elige otro día en su consultorio o en el nuevo, menos en el suyo el día del problema', async () => {
     const { user, sent } = open({ 'POST /bookings/r2/reschedule': () => [200, { reservation: moved }] });
     await user.click(await screen.findByRole('button', { name: 'Elegir otro día' }));
     const dialog = screen.getByRole('dialog', { name: 'Cambiar de día' });

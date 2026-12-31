@@ -46,7 +46,7 @@ describe('ajustes: categorías, máquinas y reglas', () => {
     );
     renderApp('/admin/ajustes');
     const user = userEvent.setup();
-    const panel = (await screen.findByRole('heading', { name: 'Máquinas para alquilar' })).closest('section');
+    const panel = (await screen.findByRole('heading', { name: 'Equipos para alquilar' })).closest('section');
     await user.click(await within(panel).findByRole('button', { name: 'Desactivar' }));
     expect(await screen.findByText('Se guardó Radiofrecuencia.')).toBeInTheDocument();
     expect(sent(fetch, 'PATCH', '/catalog/machines/m1')).toEqual({ active: false });

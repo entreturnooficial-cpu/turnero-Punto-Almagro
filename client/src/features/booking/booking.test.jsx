@@ -134,7 +134,7 @@ describe('reservar en dos pasos (solo Mercado Pago)', () => {
     expect(body.dates).toEqual(['2026-11-25', '2026-12-02', '2026-12-16']);
   });
 
-  it('«Agregar días»: suma otros días con el mismo box y horario y los paga juntos', async () => {
+  it('«Agregar días»: suma otros días con el mismo consultorio y horario y los paga juntos', async () => {
     const fetch = mockApi(
       tenantApi({
         'GET /agenda': (_b, q) => [200, agendaFor(q, { busy: ['2026-11-27'] })],
@@ -271,7 +271,7 @@ describe('reservar en dos pasos (solo Mercado Pago)', () => {
 
     await user.click(within(dialog).getByRole('button', { name: /Agregar días/ }));
     await user.click(await within(dialog).findByRole('button', { name: /Jueves 26 de noviembre: libre/ }));
-    expect(await within(dialog).findByText('Ocupada el jue 26/11 en ese horario')).toBeInTheDocument();
+    expect(await within(dialog).findByText('Ocupado el jue 26/11 en ese horario')).toBeInTheDocument();
     expect(within(dialog).getByRole('checkbox', { name: /Radiofrecuencia/ })).not.toBeChecked();
     expect(within(dialog).getByRole('button', { name: /Todo ahora/ })).toHaveTextContent('$80.000');
 
@@ -280,7 +280,7 @@ describe('reservar en dos pasos (solo Mercado Pago)', () => {
     expect(await within(dialog).findByRole('checkbox', { name: /Radiofrecuencia/ })).toBeChecked();
 
     await user.click(within(dialog).getByRole('button', { name: /Jueves 26 de noviembre: libre/ }));
-    await within(dialog).findByText('Ocupada el jue 26/11 en ese horario');
+    await within(dialog).findByText('Ocupado el jue 26/11 en ese horario');
     await user.click(within(dialog).getByRole('button', { name: /Todo ahora/ }));
     await user.click(within(dialog).getByRole('checkbox', { name: /Acepto los/ }));
     await user.click(within(dialog).getByRole('button', { name: 'Pagar $80.000 con Mercado Pago' }));
@@ -299,7 +299,7 @@ describe('reservar en dos pasos (solo Mercado Pago)', () => {
     const dialog = within(await openBooking(user));
     const machine = await dialog.findByRole('checkbox', { name: /Radiofrecuencia/ });
     expect(dialog.getByText(/Van por todo el turno \(4 horas\)\./)).toBeInTheDocument();
-    expect(dialog.getByRole('link', { name: 'Máquinas' })).toHaveAttribute('href', '/maquinas');
+    expect(dialog.getByRole('link', { name: 'Equipos' })).toHaveAttribute('href', '/equipos');
     await user.click(machine);
     expect(dialog.getByText('Suma $12.000.')).toBeInTheDocument();
     await user.click(dialog.getByRole('button', { name: '4 semanas' }));
@@ -319,7 +319,7 @@ describe('reservar en dos pasos (solo Mercado Pago)', () => {
           taken = true; // otra profesional reservó la máquina mientras tanto
           return [
             409,
-            { error: { code: 'CONFLICT', message: 'La máquina ya está reservada en ese horario.' } },
+            { error: { code: 'CONFLICT', message: 'El equipo ya está reservado en ese horario.' } },
           ];
         },
       }),
@@ -346,13 +346,13 @@ describe('reservar en dos pasos (solo Mercado Pago)', () => {
     await user.click(within(dialog).getByRole('button', { name: /Todo ahora/ }));
     await user.click(within(dialog).getByRole('checkbox', { name: /Acepto los/ }));
     await user.click(within(dialog).getByRole('button', { name: /^Pagar .* con Mercado Pago$/ }));
-    expect(await within(dialog).findByRole('alert')).toHaveTextContent('La máquina ya está reservada');
+    expect(await within(dialog).findByRole('alert')).toHaveTextContent('El equipo ya está reservado');
 
     // Después del choque se vuelven a pedir los 8 días y la máquina aparece ocupada.
     await waitFor(() => expect(asked()).toHaveLength(16));
     await user.click(within(dialog).getByRole('button', { name: 'Volver' }));
     expect(
-      await within(dialog).findByText('Ocupada el mié 25/11 y otros días en ese horario'),
+      await within(dialog).findByText('Ocupado el mié 25/11 y otros días en ese horario'),
     ).toBeInTheDocument();
     expect(within(dialog).getByRole('checkbox', { name: /Radiofrecuencia/ })).not.toBeChecked();
   });

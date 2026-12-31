@@ -130,7 +130,7 @@ export function createAvailabilityService({ settingsService, clock = () => new D
 
   async function activeBox(boxId) {
     const box = await boxDao.findById(boxId);
-    if (!box || !box.active) throw notFound('No encontramos ese box.');
+    if (!box || !box.active) throw notFound('No encontramos ese consultorio.');
     return box;
   }
 

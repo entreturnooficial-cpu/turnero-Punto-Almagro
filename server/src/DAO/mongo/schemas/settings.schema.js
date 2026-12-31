@@ -21,10 +21,11 @@ export const settingsSchema = new mongoose.Schema(
     payWindowMin: Number, // minutos para pagar antes de que se libere el turno
     maxBalances: { type: Number, default: undefined }, // turnos con saldo pendiente permitidos (null = sin tope)
     depositCap: { type: Number, default: undefined }, // monto hasta el que se puede pagar con seña (null = sin tope)
+    depositFrom: { type: Number, default: undefined }, // desde cuántos turnos juntos se puede dejar seña (null = nunca)
     depositNonRefundable: Boolean, // la seña no se devuelve nunca si cancela la profesional
     rescheduleMax: Number, // veces que una profesional puede cambiar un turno de día (0 = no se puede)
     rescheduleDaysBefore: Number, // hasta cuántos días antes del turno
-    // Alquiler de máquinas por horas
+    // Alquiler de equipos por horas
     machineMinHours: Number, // lo mínimo que se alquila
     machinesMove: Boolean, // false = queda tomada todo el turno de quien la alquila
     // Aviso de datos personales (Ley 25.326)

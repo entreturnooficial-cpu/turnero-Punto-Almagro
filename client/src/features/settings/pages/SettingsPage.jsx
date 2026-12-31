@@ -16,6 +16,7 @@ import { HolidaysField } from '../components/HolidaysField.jsx';
 import { MpAccountPanel } from '../components/MpAccountPanel.jsx';
 import { BoxesPanel } from '../components/BoxesPanel.jsx';
 import { CategoriesPanel, MachinesPanel } from '../components/CatalogPanels.jsx';
+import { DepositNotice } from '../components/DepositNotice.jsx';
 import { isAmount, parseAmount } from '../utils/amount.js';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
 import { invoicesApi } from '../../invoices/api/invoices.api.js';
@@ -23,6 +24,14 @@ import './settings.css';
 
 const DURATIONS = [1, 2, 3, 4, 6];
 const MACHINE_HOURS = [1, 2, 3, 4];
+/** Desde cuántos turnos juntos se puede dejar seña. */
+const DEPOSIT_FROM = [
+  ['1', 'Siempre'],
+  ['2', 'Desde 2 turnos juntos'],
+  ['3', 'Desde 3 turnos juntos'],
+  ['4', 'Desde 4 turnos juntos (4 semanas)'],
+  ['', 'Nunca: se paga el total'],
+];
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 
 /** Pasa los ajustes al formato del formulario (horas como "08:00", números como texto). */
@@ -43,6 +52,7 @@ function toForm(s) {
     payWindowMin: String(s.payWindowMin ?? 15),
     maxBalances: s.maxBalances === null || s.maxBalances === undefined ? '' : String(s.maxBalances),
     depositCap: s.depositCap === null || s.depositCap === undefined ? '' : String(s.depositCap),
+    depositFrom: s.depositFrom === null ? '' : String(s.depositFrom ?? 1),
     depositNonRefundable: Boolean(s.depositNonRefundable),
     machineMinHours: String(s.machineMinHours ?? 1),
     machinesMove: s.machinesMove ?? true,
@@ -109,6 +119,7 @@ function toPatch(f) {
       payWindowMin: Number(f.payWindowMin),
       maxBalances: f.maxBalances === '' ? null : Number(f.maxBalances),
       depositCap,
+      depositFrom: f.depositFrom === '' ? null : Number(f.depositFrom),
       depositNonRefundable: f.depositNonRefundable,
       machineMinHours: Number(f.machineMinHours),
       machinesMove: f.machinesMove,
@@ -213,13 +224,38 @@ function SettingsForm({ settings }) {
           step: 500,
           inputMode: 'numeric',
         })}
-        {field('Seña (%)', 'depositPct', { type: 'number', min: 0, max: 100, step: 5 })}
-        {field('Seña solo hasta ($)', 'depositCap', { inputMode: 'numeric', placeholder: 'Sin límite' })}
+        <label className="field">
+          <span>¿Cuándo se puede dejar seña?</span>
+          <select value={f.depositFrom} onChange={set('depositFrom')}>
+            {DEPOSIT_FROM.map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+            {!DEPOSIT_FROM.some(([value]) => value === f.depositFrom) && (
+              <option value={f.depositFrom}>Desde {f.depositFrom} turnos juntos</option>
+            )}
+          </select>
+        </label>
+        {f.depositFrom !== '' &&
+          field('Seña (%)', 'depositPct', { type: 'number', min: 0, max: 100, step: 5 })}
+        {f.depositFrom !== '' &&
+          field('Seña solo hasta ($)', 'depositCap', {
+            type: 'text',
+            inputMode: 'numeric',
+            placeholder: 'Sin límite',
+          })}
       </div>
       <p className="muted small">
-        Si una reserva, sumada a lo que la profesional todavía debe de otras, pasa ese monto, se paga
-        completa. Vacío: sin límite.
+        {f.depositFrom === ''
+          ? 'Todas las reservas se pagan completas. Las señas que ya te dejaron siguen valiendo.'
+          : `${
+              Number(f.depositFrom) > 1
+                ? `Quien reserva ${f.depositFrom} turnos o más juntos (por ejemplo, fijándolo 4 semanas) puede pagar solo la seña; con menos, se paga el total. Los que se reservan juntos cuentan como uno en «Turnos con saldo pendiente». `
+                : ''
+            }Si una reserva, sumada a lo que la profesional todavía debe de otras, pasa el monto de la seña, se paga completa (vacío: sin límite).`}
       </p>
+      <DepositNotice f={f} />
 
       <h2 className="card-title">Cancelaciones</h2>
       <div className="grid-3">
@@ -278,26 +314,28 @@ function SettingsForm({ settings }) {
           max: 60,
         })}
       </div>
-      <label className="check-card">
-        <input
-          type="checkbox"
-          checked={f.depositNonRefundable}
-          onChange={(e) => setF((x) => ({ ...x, depositNonRefundable: e.target.checked }))}
-        />
-        <span>
-          La seña no se devuelve nunca si cancela la profesional (vos podés devolverla cancelando desde la
-          agenda).
-        </span>
-      </label>
+      {f.depositFrom !== '' && (
+        <label className="check-card">
+          <input
+            type="checkbox"
+            checked={f.depositNonRefundable}
+            onChange={(e) => setF((x) => ({ ...x, depositNonRefundable: e.target.checked }))}
+          />
+          <span>
+            La seña no se devuelve nunca si cancela la profesional (vos podés devolverla cancelando desde la
+            agenda).
+          </span>
+        </label>
+      )}
 
-      <h2 className="card-title">Alquiler de máquinas por hora</h2>
+      <h2 className="card-title">Alquiler de equipos por hora</h2>
       <p className="muted small">
-        Las profesionales las alquilan desde «Máquinas», dentro de un turno que ya reservaron, y pagan solo
+        Las profesionales los alquilan desde «Equipos», dentro de un turno que ya reservaron, y pagan solo
         esas horas.
       </p>
       <div className="grid-3">
         <label className="field">
-          <span>Mínimo para alquilar una máquina</span>
+          <span>Mínimo para alquilar un equipo</span>
           <select value={f.machineMinHours} onChange={set('machineMinHours')}>
             {MACHINE_HOURS.map((h) => (
               <option key={h} value={h}>
@@ -314,8 +352,8 @@ function SettingsForm({ settings }) {
           onChange={(e) => setF((x) => ({ ...x, machinesMove: e.target.checked }))}
         />
         <span>
-          Una máquina se puede pasar de un box a otro en el medio de un turno. Si lo destildás, queda tomada
-          todo el turno de quien la alquila, aunque la pague menos horas.
+          Un equipo se puede pasar de un consultorio a otro en el medio de un turno. Si destildás esta opción,
+          el equipo queda tomado todo el turno de quien lo alquila, aunque lo pague menos horas.
         </span>
       </label>
 

@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 describe('resumen', () => {
-  it('muestra ingresos, ocupación, pendientes, ingresos por box y próximos días', async () => {
+  it('muestra ingresos, ocupación, pendientes, ingresos por consultorio y próximos días', async () => {
     mockApi(adminApi());
     renderApp('/admin/resumen');
     expect(await screen.findByText('Cómo viene noviembre.')).toBeInTheDocument();

@@ -40,13 +40,13 @@ function noticeOf(settings, r, now) {
 export function machineRefundFor(settings, r, machine, now, { byAdmin = false } = {}) {
   const all = { allowed: true, amount: machine.amount };
   if (byAdmin)
-    return { ...all, rule: 'La quita la administración: se devuelve todo lo que se pagó por la máquina.' };
+    return { ...all, rule: 'Lo quita la administración: se devuelve todo lo que se pagó por el equipo.' };
   const { early, since } = noticeOf(settings, r, now);
-  if (early || awaitsAnswer(r)) return { ...all, rule: 'Se devuelve todo lo que pagaste por la máquina.' };
+  if (early || awaitsAnswer(r)) return { ...all, rule: 'Se devuelve todo lo que pagaste por el equipo.' };
   return {
     allowed: false,
     amount: 0,
-    rule: `Faltan menos de ${settings.cancelDays} días para el turno${since}: la máquina ya no se puede quitar. Si tenés un problema, hablalo con la administración.`,
+    rule: `Faltan menos de ${settings.cancelDays} días para el turno${since}: el equipo ya no se puede quitar. Si tenés un problema, hablalo con la administración.`,
   };
 }
 
@@ -58,11 +58,12 @@ export function refundFor(settings, r, now, { byAdmin = false } = {}) {
   if (awaitsAnswer(r))
     return {
       amount: paid,
-      rule: 'La administración cambió el box de este turno: se devuelve todo lo abonado.',
+      rule: 'La administración cambió el consultorio de este turno: se devuelve todo lo abonado.',
     };
   const { early, since } = noticeOf(s, r, now);
 
-  if (s.depositNonRefundable) {
+  // «La seña no se devuelve», salvo que ya no se use: a quien pagó el total no se le puede retener una seña que no hay.
+  if (s.depositNonRefundable && (s.depositFrom !== null || r.payType === 'sena')) {
     const extra = Math.max(0, paid - depositOf(s, r));
     if (early) {
       return {
@@ -95,7 +96,14 @@ export function refundFor(settings, r, now, { byAdmin = false } = {}) {
   };
 }
 
-export function policyLines(s) {
+/** Las reglas en pocas líneas. sena: si se usa la seña (o esa reserva la dejó antes de que se dejara de usar). */
+export function policyLines(s, { sena = s.depositFrom !== null } = {}) {
+  if (!sena) {
+    return [
+      `Con ${s.cancelDays} días o más de anticipación: se devuelve todo lo abonado.`,
+      `Con menos de ${s.cancelDays} días: se devuelve el ${s.lateRefundPct}%.`,
+    ];
+  }
   if (s.depositNonRefundable) {
     return [
       'La seña no se devuelve en ningún caso.',

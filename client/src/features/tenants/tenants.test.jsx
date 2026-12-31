@@ -128,7 +128,7 @@ describe('profesionales', () => {
       await user.type(dialog().getByLabelText('Precio por hora ($)'), '5.000');
       await user.click(dialog().getByRole('button', { name: 'Guardar' }));
       expect(
-        await screen.findByText('Desde ahora Laura Gómez paga $5.000 la hora en cualquier box.'),
+        await screen.findByText('Desde ahora Laura Gómez paga $5.000 la hora en cualquier consultorio.'),
       ).toBeInTheDocument();
       expect(sent()).toEqual([{ agreedPrice: 5000 }]);
       expect(await row.findByText('$5.000')).toBeInTheDocument();

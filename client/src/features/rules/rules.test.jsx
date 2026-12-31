@@ -7,17 +7,17 @@ import { boxes, laura, settings, tenantApi } from '../../test/fixtures.js';
 afterEach(() => vi.unstubAllGlobals());
 
 describe('reglamento', () => {
-  it('muestra los boxes, los datos del turno, los términos y la política', async () => {
+  it('muestra los consultorios, los datos del turno, los términos y la política', async () => {
     mockApi(tenantApi());
     renderApp('/reglamento');
     expect(await screen.findByRole('heading', { name: 'Box 2' })).toBeInTheDocument();
     expect(screen.getByText('Lunes a sábado')).toBeInTheDocument();
     expect(screen.getByText('4 h · $40.000')).toBeInTheDocument();
-    expect(screen.getByText('Dejá el box limpio y ordenado.')).toBeInTheDocument();
+    expect(screen.getByText('Dejá el consultorio limpio y ordenado.')).toBeInTheDocument();
     expect(screen.getByText(new RegExp(`se devuelve el ${settings.lateRefundPct}%`))).toBeInTheDocument();
   });
 
-  it('cada box muestra su precio por hora; con precio propio, el turno va de cuánto a cuánto', async () => {
+  it('cada consultorio muestra su precio por hora; con precio propio, el turno va de cuánto a cuánto', async () => {
     mockApi(
       tenantApi({ 'GET /boxes': () => [200, { boxes: [boxes[0], { ...boxes[1], pricePerHour: 12000 }] }] }),
     );
@@ -29,7 +29,7 @@ describe('reglamento', () => {
     expect(screen.getByText('4 h · $40.000 a $48.000')).toBeInTheDocument();
   });
 
-  it('las fotos de cada box se pasan de a una y, al tocarlas, se ven en grande', async () => {
+  it('las fotos de cada consultorio se pasan de a una y, al tocarlas, se ven en grande', async () => {
     const user = userEvent.setup();
     const list = [
       { ...boxes[0], photos: ['aa', 'bb'] },
@@ -59,7 +59,7 @@ describe('reglamento', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('si tiene un precio arreglado, lo dice y es el mismo en todos los boxes', async () => {
+  it('si tiene un precio arreglado, lo dice y es el mismo en todos los consultorios', async () => {
     const tenant = { ...laura, agreedPrice: 5000 };
     mockApi(
       tenantApi({

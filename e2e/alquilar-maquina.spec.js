@@ -19,9 +19,9 @@ test('Laura alquila una máquina por horas, Yanina la ve en la agenda y Laura la
   await rent.getByRole('button', { name: /^10 a 11 h/ }).click();
   await rent.getByRole('button', { name: /^11 a 12 h/ }).click();
   await rent.getByRole('button', { name: 'Pagar $10.000 con Mercado Pago' }).click();
-  await expect(page.getByRole('heading', { name: 'Pagar máquina' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Pagar equipo' })).toBeVisible();
   await page.getByRole('button', { name: 'Aprobar el pago' }).click();
-  await expect(page.getByRole('heading', { name: '¡Máquina alquilada!' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '¡Equipo alquilado!' })).toBeVisible();
 
   await page.getByRole('link', { name: 'Ver mis reservas' }).click();
   const card = reservationCard(page, 'Box 2', freeDay, start, end);
@@ -36,9 +36,9 @@ test('Laura alquila una máquina por horas, Yanina la ve en la agenda y Laura la
 
   // Falta más de una semana: la puede quitar y el turno sigue en pie.
   await card.getByRole('button', { name: /^Quitar/ }).click();
-  const confirm = dialog(page, 'Quitar la máquina');
+  const confirm = dialog(page, 'Quitar el equipo');
   await expect(confirm).toContainText('$10.000');
-  await confirm.getByRole('button', { name: 'Sí, quitarla' }).click();
+  await confirm.getByRole('button', { name: 'Sí, quitarlo' }).click();
   await expect(toasts(page)).toContainText('Te devolvemos $10.000');
   await expect(card).toContainText('Confirmada');
   await expect(card).toContainText('$40.000 de $40.000');

@@ -14,7 +14,7 @@ const range = (from, to) => new URLSearchParams({ from, to });
 const agenda = agendaFor(range(TODAY, '2026-12-08'));
 
 describe('un solo box', () => {
-  it('deja nada más que ese box, con su color', () => {
+  it('deja nada más que ese consultorio, con su color', () => {
     const one = onlyBox(agenda, 'b2');
     expect(one.boxes.map((b) => b.name)).toEqual(['Box 2']);
     expect(one.days.every((d) => Object.keys(d.boxes).join() === 'b2')).toBe(true);

@@ -16,7 +16,7 @@ export async function openTenantAgenda(page, date, box = 'Box 1') {
 /** Agenda de la administradora en un día, con todos los boxes juntos. */
 export async function openAdminAgenda(page, date) {
   await page.goto(`/admin/agenda?dia=${date}`);
-  await expect(page.getByRole('heading', { level: 1, name: 'Agenda de boxes' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'Agenda de consultorios' })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: fmtDate(date) })).toBeVisible();
   await expect(page.getByRole('list', { name: 'Box 1' })).toBeVisible();
 }
@@ -100,10 +100,10 @@ export function reservationCard(page, box, date, start, end) {
 
 /** Abre «Alquilar» de una máquina y elige en qué turno se usa. Devuelve la ventana. */
 export async function openRentMachine(page, machine, { box, date }) {
-  await page.goto('/maquinas');
+  await page.goto('/equipos');
   await page.getByRole('button', { name: `Alquilar ${machine}` }).click();
   const rent = dialog(page, `Alquilar ${machine}`);
-  const turns = rent.getByLabel('¿En qué turno la vas a usar?');
+  const turns = rent.getByLabel('¿En qué turno lo vas a usar?');
   await expect(turns).toBeVisible();
   // Con un solo turno ya viene elegido; con más, se busca por fecha y box.
   const option = turns.locator('option', { hasText: ` ${fmtDateShort(date).split(' ').at(-1)} · ${box} ·` });
