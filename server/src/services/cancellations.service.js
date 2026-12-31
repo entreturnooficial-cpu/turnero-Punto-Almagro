@@ -1,6 +1,6 @@
 import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
 import { availabilityDao } from '../DAO/mongo/availability-mongo.dao.js';
-import { machineRefundFor, refundFor, policyLines } from '../utils/refund-policy.util.js';
+import { leftDeposit, machineRefundFor, refundFor, policyLines } from '../utils/refund-policy.util.js';
 import { answered, awaitsAnswer } from '../utils/reservation.util.js';
 import { isPast } from '../utils/time.util.js';
 import { CANCELLABLE_STATUS } from '../utils/constants/reservation.constants.js';
@@ -30,7 +30,10 @@ export function createCancellationsService({
     assertCancellable(r);
     const settings = await settingsService.get();
     const refund = refundFor(settings, r, now(), { byAdmin: viewer.role === 'admin' });
-    return { ...refund, policy: policyLines(settings) };
+    return {
+      ...refund,
+      policy: policyLines(settings, { sena: settings.depositFrom !== null || leftDeposit(r) }),
+    };
   }
 
   /** Cancelar (RF16): el inquilino según la política; la administración devuelve todo. */
@@ -86,9 +89,9 @@ export function createCancellationsService({
   async function rentalToRemove(viewer, id, which) {
     const r = await bookingsService.getFor(viewer, id);
     const machine = machinesService.findRental(r, which);
-    if (!machine) throw notFound('Esa máquina ya no está en el turno.');
+    if (!machine) throw notFound('Ese equipo ya no está en el turno.');
     if (r.status !== 'confirmada' || isPast(r.date, r.end, now()))
-      throw badRequest('En ese turno ya no se pueden quitar máquinas.');
+      throw badRequest('En ese turno ya no se pueden quitar equipos.');
     const byAdmin = viewer.role === 'admin';
     const refund = machineRefundFor(await settingsService.get(), r, machine, now(), { byAdmin });
     return { r, machine, refund, byAdmin };
@@ -106,7 +109,7 @@ export function createCancellationsService({
     const { updated, refunds } = await availabilityDao.withBoxDayLocks(locks, async (session) => {
       const saved = await reservationDao.removeMachine(r, machine, session, { waiting: awaitsAnswer(r) });
       // Si dos pedidos llegan juntos, uno solo la quita y se devuelve una sola vez.
-      if (!saved) throw conflict('El turno cambió mientras quitabas la máquina. Revisalo de nuevo.');
+      if (!saved) throw conflict('El turno cambió mientras quitabas el equipo. Revisalo de nuevo.');
       // La devolución se anota junto con el cambio: no puede quedar una cosa sin la otra.
       return {
         updated: saved,

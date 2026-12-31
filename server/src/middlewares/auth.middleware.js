@@ -1,7 +1,6 @@
 import { unauthorized, forbidden } from '../handlers/errors/custom-error.js';
 import { SESSION_COOKIE, verifySession } from '../utils/session.util.js';
 import { userDao } from '../DAO/mongo/user-mongo.dao.js';
-import { catalogDao } from '../DAO/mongo/catalog-mongo.dao.js';
 import { User } from '../DAO/mongo/models/index.js';
 
 /**
@@ -15,24 +14,20 @@ async function sessionUser(req) {
   const user = await userDao.findByIdForSession(payload.sub);
   if (!user || user.tokenVersion !== payload.v) return { user: null, expired: true };
   const view = req.get('X-Vista');
-  return { user: user.role === 'admin' && view ? await exampleTenant(view) : user, expired: false };
+  return { user: user.role === 'admin' && view ? exampleTenant() : user, expired: false };
 }
 
 /**
  * «Verla como profesional» (client: shared/preview.js): la administradora mira su página como un profesional aprobado que
- * no existe. No se guarda en ningún lado y solo puede mirar (requireAuth). `view`: la categoría con la que mira, o cualquier otra
- * cosa para la primera.
+ * no existe. No se guarda en ningún lado y solo puede mirar (requireAuth).
  */
-async function exampleTenant(view) {
-  const categories = await catalogDao.listCategories();
-  const category = categories.find((c) => String(c._id) === view) ?? categories[0];
+function exampleTenant() {
   const user = new User({
     role: 'tenant',
     status: 'aprobado',
     name: 'Profesional de ejemplo',
     email: 'profesional@ejemplo.com',
     emailVerified: true,
-    category: category?._id,
   });
   user.$locals.preview = true;
   return user;

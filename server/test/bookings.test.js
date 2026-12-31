@@ -112,7 +112,7 @@ describe('reservas', () => {
     expect([...groups][0]).toBeTruthy();
   });
 
-  it('días sueltos («Agregar días»): lunes y martes del mismo box y horario en un solo pago', async () => {
+  it('días sueltos («Agregar días»): lunes y martes del mismo consultorio y horario en un solo pago', async () => {
     const res = await laura
       .post('/api/bookings')
       .send(body({ dates: ['2026-11-30', '2026-12-01'], start: H(12), end: H(16) }));
@@ -156,20 +156,20 @@ describe('reservas', () => {
     expect(res.body.checkout.amount).toBe(12 * 40000);
   });
 
-  it('hasta 56 turnos juntos (todos los días durante 8 semanas)', async () => {
-    const dates = Array.from({ length: 57 }, (_, i) => addDays('2026-11-26', i));
+  it('hasta 28 turnos juntos (todos los días durante 4 semanas)', async () => {
+    const dates = Array.from({ length: 29 }, (_, i) => addDays('2026-11-26', i));
     const res = await laura.post('/api/bookings').send(body({ dates }));
     expect(res.status).toBe(400);
-    expect(res.body.error.message).toBe('Podés reservar hasta 56 turnos juntos.');
+    expect(res.body.error.message).toBe('Podés reservar hasta 28 turnos juntos.');
   });
 
-  it('no deja retener más de 56 turnos sin pagar', async () => {
+  it('no deja retener más de 28 turnos sin pagar', async () => {
     const dates = ['2026-11-30', '2026-12-07', '2026-12-14', '2026-12-21', '2026-12-28'];
     expect((await laura.post('/api/bookings').send(body({ dates, start: H(12), end: H(16) }))).status).toBe(
       201,
     );
-    // 5 retenidos + 52 = 57: no entra (todas dentro de las semanas que se pueden reservar).
-    const more = Array.from({ length: 52 }, (_, i) => addDays('2026-11-26', i));
+    // 5 retenidos + 24 = 29: no entra (todas dentro de las semanas que se pueden reservar).
+    const more = Array.from({ length: 24 }, (_, i) => addDays('2026-11-26', i));
     const res = await laura.post('/api/bookings').send(body({ dates: more, start: H(16), end: H(20) }));
     expect(res.status).toBe(409);
     expect(res.body.error.message).toMatch(/reservas sin pagar/);

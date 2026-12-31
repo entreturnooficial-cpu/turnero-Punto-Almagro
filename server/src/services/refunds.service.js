@@ -11,8 +11,8 @@ const WEEK_MS = 7 * 24 * 60 * MIN;
 const REASON_TEXT = {
   cancelacion: 'por la reserva cancelada',
   sobrante: 'un pago que no correspondía',
-  cambio_box: 'la diferencia por el cambio de box',
-  maquina: 'la máquina que se quitó del turno',
+  cambio_box: 'la diferencia por el cambio de consultorio',
+  maquina: 'el equipo que se quitó del turno',
 };
 const isSimulated = (paymentId) => String(paymentId ?? '').startsWith('sim-');
 

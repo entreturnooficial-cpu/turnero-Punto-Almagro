@@ -1,23 +1,7 @@
-import { Category, Machine, TermsVersion, Consent, Refund } from './models/catalog.model.js';
+import { Machine, TermsVersion, Consent, Refund } from './models/catalog.model.js';
 
-/** Categorías de profesional y máquinas que se alquilan con el turno. */
+/** Máquinas que se alquilan con el turno. */
 class CatalogMongoDao {
-  listCategories({ includeInactive = false } = {}) {
-    return Category.find(includeInactive ? {} : { active: true }).sort({ order: 1, name: 1 });
-  }
-  findCategory(id) {
-    return Category.findById(id);
-  }
-  countCategories() {
-    return Category.countDocuments({ active: true });
-  }
-  createCategory(data) {
-    return Category.create(data);
-  }
-  updateCategory(id, patch) {
-    return Category.findByIdAndUpdate(id, { $set: patch }, { returnDocument: 'after' });
-  }
-
   listMachines({ includeInactive = false } = {}) {
     return Machine.find(includeInactive ? {} : { active: true }).sort({ order: 1, name: 1 });
   }

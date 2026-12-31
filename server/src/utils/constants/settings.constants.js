@@ -11,8 +11,8 @@ export const DEFAULT_SETTINGS = {
   cancelDays: 7,
   lateRefundPct: 50, // devolución si pagó el total y cancela tarde
   terms: [
-    'El box se entrega limpio y ordenado, y debe quedar en las mismas condiciones al terminar el turno (camilla, superficies, residuos y elementos utilizados).',
-    'El turno empieza y termina en el horario reservado. Al terminar, el box tiene que quedar libre para el siguiente profesional.',
+    'El consultorio se entrega limpio y ordenado, y debe quedar en las mismas condiciones al terminar el turno (camilla, superficies, residuos y elementos utilizados).',
+    'El turno empieza y termina en el horario reservado. Al terminar, el consultorio tiene que quedar libre para el siguiente profesional.',
     'Cada profesional es responsable de sus pacientes, de sus insumos y de la atención que brinda.',
     'Cualquier daño o faltante en el equipamiento debe informarse enseguida a la administración.',
     'Los pagos se hacen únicamente por Mercado Pago.',
@@ -21,9 +21,7 @@ export const DEFAULT_SETTINGS = {
   bookingWeeksAhead: 8,
   payWindowMin: 15,
   maxBalances: null,
-  // Con seña, lo que la profesional tiene sin terminar de pagar, sumando la reserva nueva, no puede
-  // pasar de este monto: si pasa, se paga el total. null = sin tope.
-  depositCap: 280000,
+  depositFrom: 1, // desde cuántos turnos juntos se puede dejar seña: 1 = siempre; null = nunca
   depositNonRefundable: false,
   rescheduleMax: 1,
   rescheduleDaysBefore: 3,

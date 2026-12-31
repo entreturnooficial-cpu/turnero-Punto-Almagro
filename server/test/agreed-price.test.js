@@ -39,7 +39,7 @@ describe('el precio arreglado con una profesional', () => {
       ...extra,
     });
 
-  it('vale en cualquier box, también en el que tiene su propio precio, y solo para ella', async () => {
+  it('vale en cualquier consultorio, también en el que tiene su propio precio, y solo para ella', async () => {
     const martin = await pricesFor(yanina);
     expect((await arrange(100)).body.user.agreedPrice).toBe(100);
     expect(await pricesFor(laura)).toEqual({ agreed: 100, slots: [400] });

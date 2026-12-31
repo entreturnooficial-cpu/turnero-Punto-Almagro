@@ -16,7 +16,6 @@ import {
   weekday,
 } from '../utils/time.util.js';
 import { closedReason, holidaysBetween, isOpenDay } from '../utils/holidays.util.js';
-import { catalogDao } from '../DAO/mongo/catalog-mongo.dao.js';
 import { MAX_AGENDA_DAYS } from '../utils/constants/reservation.constants.js';
 import { badRequest, conflict, notFound } from '../handlers/errors/custom-error.js';
 
@@ -36,11 +35,9 @@ export function createAvailabilityService({ settingsService, clock = () => new D
   }
 
   /**
-   * Agenda de varios días con los boxes activos, filtrada según quién mira. `pricePerHour` es el
-   * precio por hora de quien mira (el de su categoría, si tiene; si no, el general). Un box con
-   * precio propio se cobra a ese precio a todas, salvo a quien tenga uno arreglado (`agreedPrice`): la
-   * página arma el de cada box con los tres (lo muestra en la portada y en la página del box), igual que
-   * en el precio de cada horario.
+   * Agenda de varios días con los boxes activos, filtrada según quién mira. Cada box tiene su precio por hora,
+   * igual para todas, salvo para quien tenga uno arreglado (`agreedPrice`): la página lo muestra en la portada y
+   * en la página del box, igual que en el precio de cada horario.
    */
   async function getAgenda(viewer, from, to) {
     const span = daysBetween(from, to);
@@ -71,12 +68,7 @@ export function createAvailabilityService({ settingsService, clock = () => new D
     // Horarios ocupados en los que este inquilino pidió "Avisame si se libera".
     const waiting = new Set(waitlist.map((e) => `${key(e.box, e.date)}|${e.start}|${e.end}`));
     const current = now();
-    // Precio de la categoría de quien mira y hasta cuándo puede reservar.
-    let pricePerHour = settings.pricePerHour;
-    if (!isAdmin && viewer.category) {
-      const category = await catalogDao.findCategory(viewer.category);
-      if (category) pricePerHour = category.pricePerHour;
-    }
+    // Su precio arreglado y hasta cuándo puede reservar.
     const agreedPrice = isAdmin ? null : (viewer.agreedPrice ?? null);
     const lastBookable = addDays(startOfWeek(current.date), (settings.bookingWeeksAhead ?? 8) * 7 + 6);
 
@@ -86,7 +78,7 @@ export function createAvailabilityService({ settingsService, clock = () => new D
       const byBox = {};
       for (const box of boxes) {
         const k = key(box._id, date);
-        const boxPrice = priceForBox(box, pricePerHour, agreedPrice);
+        const boxPrice = priceForBox(box, settings.pricePerHour, agreedPrice);
         const items = buildDayItems({
           settings,
           date,
@@ -112,7 +104,7 @@ export function createAvailabilityService({ settingsService, clock = () => new D
         boxes: byBox,
       });
     }
-    return { from, to, today: current.date, boxes, days, pricePerHour, agreedPrice };
+    return { from, to, today: current.date, boxes, days, agreedPrice };
   }
 
   /**
@@ -130,7 +122,7 @@ export function createAvailabilityService({ settingsService, clock = () => new D
 
   async function activeBox(boxId) {
     const box = await boxDao.findById(boxId);
-    if (!box || !box.active) throw notFound('No encontramos ese box.');
+    if (!box || !box.active) throw notFound('No encontramos ese consultorio.');
     return box;
   }
 

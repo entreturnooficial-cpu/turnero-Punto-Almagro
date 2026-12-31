@@ -24,10 +24,6 @@ export const registerSchema = z.object({
   password,
   phone: text('tu teléfono', 40),
   profession: text('tu profesión'),
-  category: z
-    .string()
-    .regex(/^[a-f\d]{24}$/i)
-    .optional(),
   cuit: z
     .string({ error: 'Completá tu CUIT.' })
     .trim()

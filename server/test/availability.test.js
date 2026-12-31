@@ -256,15 +256,17 @@ describe('ajustes y boxes', () => {
     expect((await laura.post('/api/boxes').send({ name: 'X' })).status).toBe(403);
   });
 
-  it('la admin le pone o le saca el precio propio a un box (y se valida)', async () => {
+  it('la admin le pone el precio a cada consultorio (y se valida)', async () => {
     const yanina = await loginAs(ctx.app, 'yanina');
     const url = `/api/boxes/${data.boxes[1]._id}`;
     expect((await yanina.get('/api/boxes')).body.boxes[1].pricePerHour).toBeNull();
     expect((await yanina.patch(url).send({ pricePerHour: 18000 })).body.box.pricePerHour).toBe(18000);
-    expect((await yanina.patch(url).send({ pricePerHour: null })).body.box.pricePerHour).toBeNull();
+    expect((await yanina.patch(url).send({ pricePerHour: null })).body.error.message).toBe(
+      'Poné el precio por hora del consultorio.',
+    );
     expect((await yanina.patch(url).send({ pricePerHour: -1 })).status).toBe(400);
     expect((await yanina.patch(url).send({ pricePerHour: 1500.5 })).body.error.message).toBe(
-      'El precio por hora del box va sin centavos.',
+      'El precio por hora del consultorio va sin centavos.',
     );
     expect((await yanina.patch(url).send({ pricePerHour: '18000' })).status).toBe(400);
     const created = await yanina.post('/api/boxes').send({ name: 'Box 4', pricePerHour: 12000 });
@@ -273,7 +275,7 @@ describe('ajustes y boxes', () => {
     expect((await laura.patch(url).send({ pricePerHour: 1 })).status).toBe(403);
   });
 
-  it('no desactiva un box con reservas por delante, ni el único que queda', async () => {
+  it('no desactiva un consultorio con reservas por delante, ni el único que queda', async () => {
     const yanina = await loginAs(ctx.app, 'yanina');
     const off = (i) => yanina.patch(`/api/boxes/${data.boxes[i]._id}`).send({ active: false });
     const booked = await off(0);
@@ -288,11 +290,11 @@ describe('ajustes y boxes', () => {
     expect((await off(1)).status).toBe(200);
     const last = await off(2);
     expect(last.status).toBe(409);
-    expect(last.body.error.message).toMatch(/único box activo/);
+    expect(last.body.error.message).toMatch(/único consultorio activo/);
     expect((await yanina.delete(`/api/boxes/${data.boxes[2]._id}`)).status).toBe(409); // tampoco se saca
   });
 
-  it('no borra un box con reservas, sí uno sin historia', async () => {
+  it('no borra un consultorio con reservas, sí uno sin historia', async () => {
     const yanina = await loginAs(ctx.app, 'yanina');
     const used = await yanina.delete(`/api/boxes/${data.boxes[0]._id}`);
     expect(used.status).toBe(409);

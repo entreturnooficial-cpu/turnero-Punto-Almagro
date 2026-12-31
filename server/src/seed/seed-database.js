@@ -10,7 +10,6 @@ import {
   Reservation,
   Checkout,
   WaitlistEntry,
-  Category,
   Machine,
   Consent,
   TermsVersion,
@@ -68,13 +67,6 @@ export const SEED_USERS = [
   },
 ];
 
-/** Categorías de ejemplo (precio por hora). Las de ejemplo cobran como el precio general, menos Esteticistas. */
-export const SEED_CATEGORIES = [
-  { name: 'Médicos', pricePerHour: 10000, order: 1 },
-  { name: 'Psicólogos y nutricionistas', pricePerHour: 10000, order: 2 },
-  { name: 'Esteticistas', pricePerHour: 8000, order: 3 },
-];
-
 export const SEED_MACHINES = [
   {
     name: 'Radiofrecuencia',
@@ -119,7 +111,6 @@ export async function seedDatabase({ password, now = new Date() }) {
       Reservation,
       Checkout,
       WaitlistEntry,
-      Category,
       Machine,
       Consent,
       TermsVersion,
@@ -127,14 +118,12 @@ export async function seedDatabase({ password, now = new Date() }) {
     ].map((M) => M.deleteMany({})),
   );
   const passwordHash = await hashPassword(password);
-  const [medicos] = await Category.insertMany(SEED_CATEGORIES);
   const users = await User.insertMany(
     SEED_USERS.map((u, i) => ({
       ...u,
       passwordHash,
       emailVerified: true,
       ...(u.role === 'tenant' && {
-        category: medicos._id,
         cuit: cuitFor(20 + (i % 2) * 7, 30111222 + i),
         ivaCondition: 'monotributo',
         address: `Calle de Prueba ${100 + i}, CABA`,

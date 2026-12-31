@@ -19,6 +19,9 @@ export const bookBody = z
     termsVersion: z.number().int().min(1),
     service: z.string().trim().max(120, 'Contá en pocas palabras qué vas a hacer.').optional(),
     machineIds: z.array(objectId).max(10).optional(),
+    // Lo que se le mostró que sale cada turno, y su seña: si ya no es eso, no se reserva.
+    total: z.number().min(0).optional(),
+    deposit: z.number().min(0).optional(),
   })
   .strict()
   .refine((b) => b.end > b.start, endAfterStart);

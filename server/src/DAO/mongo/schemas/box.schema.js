@@ -9,7 +9,7 @@ export const boxSchema = new mongoose.Schema(
     desc: { type: String, trim: true, default: '' }, // qué tiene
     ideal: { type: String, trim: true, default: '' }, // para qué es ideal: «consultas y nutrición»
     // Precio por hora propio del box. Si lo tiene, todas las profesionales pagan eso en este box;
-    // null = cada una paga el de su categoría (o el general de los ajustes).
+    // Lo pone la administradora en Ajustes. null = todavía no se lo puso: vale el general (settings.pricePerHour).
     pricePerHour: { type: Number, min: 0, default: null },
     order: { type: Number, default: 0 },
     // Un box inactivo no aparece en la agenda ni se puede reservar (las reservas hechas se mantienen).

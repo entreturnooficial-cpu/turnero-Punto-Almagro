@@ -1,6 +1,6 @@
 /*
  * Puesta en marcha de PRODUCCIÓN (una sola vez, con la base vacía): crea la cuenta de la administradora,
- * los boxes y las categorías iniciales, sin datos de ejemplo. Los ajustes se crean solos con los valores
+ * los boxes, sin datos de ejemplo. Los ajustes se crean solos con los valores
  * de fábrica y se completan desde la página (Ajustes).
  *   npm run setup -w server
  * Usa MONGODB_URI y MONGODB_DB de las variables de entorno (en el hosting, o un .env apuntando a producción).
@@ -10,7 +10,7 @@
 import { loadEnv } from '../src/configs/app.config.js';
 import { resolveDatabase } from '../src/utils/database-name.util.js';
 import { connectDb, disconnectDb } from '../src/db/index.js';
-import { User, Box, Category } from '../src/DAO/mongo/models/index.js';
+import { User, Box } from '../src/DAO/mongo/models/index.js';
 import { createSettingsService } from '../src/services/settings.service.js';
 import { ask } from './ask.js';
 import { adminDoneMessage, createOrPromoteAdmin } from './admin-account.js';
@@ -42,16 +42,15 @@ if (!admin) {
 }
 
 if (!(await Box.exists({}))) {
-  const boxes = Number((await ask('¿Cuántos boxes? [3]: ')) || 3);
+  const boxes = Number((await ask('¿Cuántos consultorios? [3]: ')) || 3);
   await Box.insertMany(
-    Array.from({ length: boxes }, (_, i) => ({ name: `Box ${i + 1}`, desc: '', order: i + 1 })),
+    Array.from({ length: boxes }, (_, i) => ({ name: `Consultorio ${i + 1}`, desc: '', order: i + 1 })),
   );
 }
-const settings = await createSettingsService().get();
-if (!(await Category.exists({}))) {
-  await Category.create({ name: 'General', pricePerHour: settings.pricePerHour, order: 1 });
-}
+await createSettingsService().get(); // los crea
 console.log(`\n${adminDoneMessage(admin)}`);
-console.log('Completá Ajustes: horarios, precios, categorías, aviso de datos personales, facturación');
+console.log(
+  'Completá Ajustes: horarios, el precio de cada consultorio, aviso de datos personales, facturación',
+);
 console.log('y conectá Mercado Pago (con la cuenta de la dueña).');
 await disconnectDb();

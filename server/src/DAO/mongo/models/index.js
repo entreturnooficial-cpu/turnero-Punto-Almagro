@@ -11,5 +11,5 @@ export { Notification } from './notification.model.js';
 export { EmailLog } from './email-log.model.js';
 export { WaitlistEntry } from './waitlist.model.js';
 export { MpAccount, MpOAuthState } from './mp-account.model.js';
-export { Category, Machine, TermsVersion, Consent, Refund } from './catalog.model.js';
+export { Machine, TermsVersion, Consent, Refund } from './catalog.model.js';
 export { Invoice, ArcaTicket, Lock } from './invoice.model.js';

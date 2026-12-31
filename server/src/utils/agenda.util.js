@@ -8,16 +8,14 @@ import { isPast, overlap } from './time.util.js';
 import { isOpenDay } from './holidays.util.js';
 
 /**
- * Precio por hora de una profesional en un box. En orden: el que la administradora arregló con ella
- * (`agreed`), que vale en cualquier box; el propio del box, si tiene; si no, `fallback` (el de la
- * categoría de la profesional, o el general de los ajustes).
+ * Precio por hora de una profesional en un box: el que la administradora arregló con ella (`agreed`), que vale en
+ * cualquier box, o el del box. `fallback`: el general de los ajustes, para un box que todavía no tenga el suyo.
  */
 export const priceForBox = (box, fallback, agreed = null) =>
   [agreed, box?.pricePerHour].find(Number.isFinite) ?? fallback;
 
 /**
- * Precio de un rango: horas × precio por hora (el del box, o el de la categoría de la profesional,
- * o el general) más las máquinas: las que van todo el turno, por las mismas horas; las alquiladas por
+ * Precio de un rango: horas × precio por hora (el del box) más las máquinas: las que van todo el turno, por las mismas horas; las alquiladas por
  * horas, lo que se pagó por ellas. La seña es el porcentaje del total.
  */
 export function quote(settings, start, end, { pricePerHour = settings.pricePerHour, machines = [] } = {}) {
