@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { mockApi, renderApp } from '../../test/renderApp.jsx';
 import { NOW, TODAY, reservation, tenantApi } from '../../test/fixtures.js';
 import { adminAgendaFor, adminApi, detail } from '../../test/admin-fixtures.js';
-import { owedSummary } from './index.js';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -71,10 +70,6 @@ describe('máquinas alquiladas en Mis reservas', () => {
     openMine({}, { ...turn, date: '2026-11-20', fulfilled: true, balance: 0 });
     expect(await screen.findByText(/Sculp de 10 a 12 h/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: QUIT })).not.toBeInTheDocument();
-  });
-
-  it('lo pagado por la máquina no cuenta para el tope de la seña', () => {
-    expect(owedSummary([turn], NOW.getTime()).amount).toBe(52000);
   });
 });
 

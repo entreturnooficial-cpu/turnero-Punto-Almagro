@@ -24,7 +24,7 @@ import {
   cambioDeBoxConfirmado,
 } from '../utils/mail-templates.util.js';
 import { money } from '../utils/money.util.js';
-import { isRented, rentedTotal } from '../utils/machine.util.js';
+import { isRented } from '../utils/machine.util.js';
 import { answered, awaitsAnswer } from '../utils/reservation.util.js';
 import {
   ABANDONED_WINDOW_HOURS,
@@ -163,25 +163,6 @@ export function createBookingsService({
     }
   }
 
-  /**
-   * Tope de la seña (depositCap): con seña, lo que la profesional tiene sin terminar de pagar (sus
-   * reservas con saldo, y las señadas que esperan el pago) más esta reserva no puede pasar de ese
-   * monto; si pasa, la paga completa. Así nadie deja solo la seña de una reserva grande, ni la parte
-   * en varias chicas. Las máquinas alquiladas por horas no cuentan: se pagan enteras. null = sin tope.
-   */
-  async function assertDepositCap(tenant, settings, payType, amount) {
-    const cap = settings.depositCap;
-    if (payType !== 'sena' || cap === null || cap === undefined) return;
-    const owing = await reservationDao.findOwing(tenant._id, clock());
-    const owed = owing.reduce((sum, r) => sum + (r.total ?? 0) - rentedTotal(r), 0);
-    if (owed + amount <= cap) return;
-    throw conflict(
-      owed
-        ? `Con seña, tus reservas sin terminar de pagar pueden sumar hasta ${money(cap)} (ya tenés ${money(owed)}). Para reservar esta, pagá el total.`
-        : `Las reservas de más de ${money(cap)} se pagan completas. Para reservar esta, pagá el total.`,
-    );
-  }
-
   /** Si dejó varias reservas sin pagar hace poco, tiene que esperar para retener otra (ver MAX_ABANDONED_HOLDS). */
   async function assertNotAbandoning(tenant) {
     const now = clock();
@@ -232,7 +213,6 @@ export function createBookingsService({
     const machines = await machinesFor(machineIds);
     const price = await priceFor(tenant, settings, box);
     const q = quote(settings, start, end, { pricePerHour: price.pricePerHour, machines });
-    await assertDepositCap(tenant, settings, payType, q.total * dates.length);
     const toPay = payType === 'total' ? q.total : q.deposit;
     const groupId = dates.length > 1 ? randomUUID() : undefined;
     const locks = dates.flatMap((date) => [

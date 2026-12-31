@@ -59,22 +59,19 @@ describe('ajustes', () => {
     expect(patchBody(fetch, '/settings')).toMatchObject({ machineMinHours: 2, machinesMove: false });
   });
 
-  it('elige desde cuántos turnos se puede dejar seña, y avisa si otro ajuste no la deja usar', async () => {
+  it('elige desde cuántos turnos se puede dejar seña, o nunca', async () => {
     const fetch = mockApi(adminApi({ 'PATCH /settings': (b) => [200, { settings: { ...settings, ...b } }] }));
     renderApp('/admin/ajustes');
     const user = userEvent.setup();
     const when = await screen.findByLabelText('¿Cuándo se puede dejar seña?');
     expect(when).toHaveDisplayValue('Siempre'); // si nunca lo eligió, como hasta ahora
     await user.selectOptions(when, 'Desde 4 turnos juntos (4 semanas)');
-    expect(screen.queryByText(/^Ojo:/)).not.toBeInTheDocument();
-    // 4 turnos de 4 horas a $10.000 (la categoría más cara) son $160.000.
-    await user.type(screen.getByLabelText('Seña solo hasta ($)'), '150000');
-    expect(await screen.findByText(/4 turnos juntos pueden llegar a \$160\.000/)).toBeInTheDocument();
-    await user.clear(screen.getByLabelText('Seña solo hasta ($)'));
-    expect(screen.queryByText(/^Ojo:/)).not.toBeInTheDocument();
+    expect(screen.getByText(/Quien reserva 4 turnos o más juntos/)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Seña solo hasta/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
     expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
-    expect(patchBody(fetch, '/settings')).toMatchObject({ depositFrom: 4, depositCap: null });
+    expect(patchBody(fetch, '/settings')).toMatchObject({ depositFrom: 4 });
+    expect(patchBody(fetch, '/settings')).not.toHaveProperty('depositCap');
 
     await user.selectOptions(when, 'Nunca: se paga el total');
     expect(screen.queryByLabelText('Seña (%)')).not.toBeInTheDocument();

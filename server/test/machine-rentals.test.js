@@ -231,22 +231,11 @@ describe('alquilar', () => {
     expect(await errorOf(rent(laura, turn, 11, 12))).toBe('Ese turno ya pasó.');
   });
 
-  it('en un turno señado no cambia la seña ni el saldo, y no cuenta para el tope de la seña', async () => {
+  it('en un turno señado no cambia la seña ni el saldo', async () => {
     const turn = await paidTurn(laura, { payType: 'sena' });
     await rentAndPay(laura, turn, 8, 12); // $ 20.000
     const { reservation } = (await laura.get(`/api/bookings/${turn}`)).body;
     expect(reservation).toMatchObject({ total: 60000, paid: 40000, deposit: 20000, balance: 20000 });
-
-    // Lo que debe sin la máquina, más un turno de $ 40.000: entra justo en el tope.
-    const owing = await Reservation.find({
-      tenant: (await saved(turn)).tenant,
-      status: 'confirmada',
-      $expr: { $lt: ['$paid', '$total'] },
-    });
-    const owed = owing.reduce((sum, r) => sum + r.total, 0) - 20000;
-    await yanina.patch('/api/settings').send({ depositCap: owed + 40000 });
-    const res = await book(laura, { dates: ['2026-12-11'], payType: 'sena' });
-    expect(res.status, JSON.stringify(res.body)).toBe(201);
   });
 
   it('si Mercado Pago no responde, lo dice y no la deja tomada', async () => {

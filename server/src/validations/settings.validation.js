@@ -45,12 +45,9 @@ export const settingsPatchBody = z
       message: 'El plazo para pagar tiene que ser de 10, 15, 30 o 60 minutos.',
     }),
     maxBalances: z.number().int().min(0).max(20).nullable(),
-    depositCap: z
-      .number({ error: 'Ingresá hasta qué monto se puede pagar con seña.' })
-      .int('El monto hasta el que se paga con seña va sin centavos.')
-      .min(0, 'El monto hasta el que se paga con seña no puede ser negativo.')
-      .max(100_000_000)
-      .nullable(),
+    // El tope de la seña ya no se usa ni se guarda: se acepta para que una pestaña abierta con la versión anterior
+    // pueda guardar los Ajustes igual.
+    depositCap: z.number().nullable(),
     depositFrom: z
       .number({ error: 'Elegí desde cuántos turnos juntos se puede dejar seña.' })
       .int('Los turnos para dejar seña van en números enteros.')

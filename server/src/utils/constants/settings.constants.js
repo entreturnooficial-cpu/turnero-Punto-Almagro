@@ -21,9 +21,6 @@ export const DEFAULT_SETTINGS = {
   bookingWeeksAhead: 8,
   payWindowMin: 15,
   maxBalances: null,
-  // Con seña, lo que la profesional tiene sin terminar de pagar, sumando la reserva nueva, no puede
-  // pasar de este monto: si pasa, se paga el total. null = sin tope.
-  depositCap: 280000,
   depositFrom: 1, // desde cuántos turnos juntos se puede dejar seña: 1 = siempre; null = nunca
   depositNonRefundable: false,
   rescheduleMax: 1,

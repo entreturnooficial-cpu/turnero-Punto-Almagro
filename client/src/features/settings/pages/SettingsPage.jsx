@@ -16,8 +16,6 @@ import { HolidaysField } from '../components/HolidaysField.jsx';
 import { MpAccountPanel } from '../components/MpAccountPanel.jsx';
 import { BoxesPanel } from '../components/BoxesPanel.jsx';
 import { CategoriesPanel, MachinesPanel } from '../components/CatalogPanels.jsx';
-import { DepositNotice } from '../components/DepositNotice.jsx';
-import { isAmount, parseAmount } from '../utils/amount.js';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
 import { invoicesApi } from '../../invoices/api/invoices.api.js';
 import './settings.css';
@@ -51,7 +49,6 @@ function toForm(s) {
     bookingWeeksAhead: String(s.bookingWeeksAhead ?? 8),
     payWindowMin: String(s.payWindowMin ?? 15),
     maxBalances: s.maxBalances === null || s.maxBalances === undefined ? '' : String(s.maxBalances),
-    depositCap: s.depositCap === null || s.depositCap === undefined ? '' : String(s.depositCap),
     depositFrom: s.depositFrom === null ? '' : String(s.depositFrom ?? 1),
     depositNonRefundable: Boolean(s.depositNonRefundable),
     machineMinHours: String(s.machineMinHours ?? 1),
@@ -83,11 +80,6 @@ function toPatch(f) {
   if (!Number.isInteger(pricePerHour) || pricePerHour < 0) return { error: 'Revisá el precio por hora.' };
   if (!(depositPct >= 0 && depositPct <= 100))
     return { error: 'La seña tiene que ser un porcentaje entre 0 y 100.' };
-  const depositCap = parseAmount(f.depositCap); // vacío = sin límite
-  if (depositCap !== null && !isAmount(depositCap))
-    return {
-      error: 'Revisá hasta qué monto se paga con seña: un número sin centavos, o vacío para no poner límite.',
-    };
   if (!Number.isInteger(cancelDays) || cancelDays < 0) return { error: 'Revisá los días de anticipación.' };
   if (!(lateRefundPct >= 0 && lateRefundPct <= 100))
     return { error: 'La devolución tardía tiene que ser un porcentaje entre 0 y 100.' };
@@ -118,7 +110,6 @@ function toPatch(f) {
       bookingWeeksAhead: weeks,
       payWindowMin: Number(f.payWindowMin),
       maxBalances: f.maxBalances === '' ? null : Number(f.maxBalances),
-      depositCap,
       depositFrom: f.depositFrom === '' ? null : Number(f.depositFrom),
       depositNonRefundable: f.depositNonRefundable,
       machineMinHours: Number(f.machineMinHours),
@@ -239,23 +230,19 @@ function SettingsForm({ settings }) {
         </label>
         {f.depositFrom !== '' &&
           field('Seña (%)', 'depositPct', { type: 'number', min: 0, max: 100, step: 5 })}
-        {f.depositFrom !== '' &&
-          field('Seña solo hasta ($)', 'depositCap', {
-            type: 'text',
-            inputMode: 'numeric',
-            placeholder: 'Sin límite',
-          })}
       </div>
-      <p className="muted small">
-        {f.depositFrom === ''
-          ? 'Todas las reservas se pagan completas. Las señas que ya te dejaron siguen valiendo.'
-          : `${
-              Number(f.depositFrom) > 1
-                ? `Quien reserva ${f.depositFrom} turnos o más juntos (por ejemplo, fijándolo 4 semanas) puede pagar solo la seña; con menos, se paga el total. Los que se reservan juntos cuentan como uno en «Turnos con saldo pendiente». `
-                : ''
-            }Si una reserva, sumada a lo que la profesional todavía debe de otras, pasa el monto de la seña, se paga completa (vacío: sin límite).`}
-      </p>
-      <DepositNotice f={f} />
+      {f.depositFrom === '' && (
+        <p className="muted small">
+          Todas las reservas se pagan completas. Las señas que ya te dejaron siguen valiendo.
+        </p>
+      )}
+      {Number(f.depositFrom) > 1 && (
+        <p className="muted small">
+          Quien reserva {f.depositFrom} turnos o más juntos (por ejemplo, fijándolo 4 semanas) puede pagar
+          solo la seña; con menos, se paga el total. Los que se reservan juntos cuentan como uno en «Turnos
+          con saldo pendiente».
+        </p>
+      )}
 
       <h2 className="card-title">Cancelaciones</h2>
       <div className="grid-3">

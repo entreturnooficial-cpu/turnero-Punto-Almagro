@@ -12,7 +12,7 @@ const r = (over) => ({
   ...over,
 });
 
-describe('owedSummary: lo que suman las reservas sin terminar de pagar (para el tope de la seña)', () => {
+describe('owedSummary: las reservas sin terminar de pagar', () => {
   it('cuenta las confirmadas con saldo y las señadas que esperan el pago', () => {
     const list = [
       r({}), // confirmada con saldo: cuenta
@@ -22,7 +22,7 @@ describe('owedSummary: lo que suman las reservas sin terminar de pagar (para el 
       r({ status: 'pendiente_pago', payType: 'total', paid: 0, holdUntil: '2026-11-25T13:10:00Z' }), // pago total: no
       r({ status: 'cancelada' }), // cancelada: no cuenta
     ];
-    expect(owedSummary(list, NOW)).toEqual({ amount: 80000, turns: 2, bookings: 2 });
+    expect(owedSummary(list, NOW)).toEqual({ turns: 2, bookings: 2 });
   });
 
   it('los que se reservaron juntos son una sola reserva', () => {
@@ -31,6 +31,6 @@ describe('owedSummary: lo que suman las reservas sin terminar de pagar (para el 
   });
 
   it('sin reservas, no debe nada', () => {
-    expect(owedSummary([], NOW)).toEqual({ amount: 0, turns: 0, bookings: 0 });
+    expect(owedSummary([], NOW)).toEqual({ turns: 0, bookings: 0 });
   });
 });

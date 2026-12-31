@@ -165,7 +165,6 @@ export function BookingDialog({ slot, settings, onClose }) {
   const noSena = whyNoDeposit(settings, {
     turns: Math.max(n, 1),
     asked: weeks > 1 ? series.length : n,
-    total: q.total,
     owed,
   });
   // Si no, pero fijándolo sí, se lo contamos (si entra al menos una semana más de las que se pueden reservar).
@@ -175,7 +174,7 @@ export function BookingDialog({ slot, settings, onClose }) {
     noSena &&
     fixed <= MAX_DATES &&
     addDays(date, 7) <= addDays(lastWeek, 6) &&
-    !whyNoDeposit(settings, { turns: fixed, total: q.total, owed });
+    !whyNoDeposit(settings, { turns: fixed, owed });
   const each = payType === 'sena' ? q.deposit : q.total;
   const amountNow = each * n;
   const balance = (q.total - each) * n;

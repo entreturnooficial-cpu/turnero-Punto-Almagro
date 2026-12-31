@@ -1,5 +1,4 @@
 import { fmtDate, isPast, minToStr, range } from '../../../shared/utils/format.js';
-import { rentedTotal } from '../../settings/index.js';
 
 /** Una reserva que todavía ocupa el turno (la que espera el pago, solo mientras dura la retención). */
 export function isActive(r, now = Date.now()) {
@@ -9,9 +8,8 @@ export function isActive(r, now = Date.now()) {
 
 /**
  * Las reservas que todavía no se terminaron de pagar: las confirmadas con saldo y las señadas que esperan el pago
- * (mientras dura la retención). Es lo que cuentan los topes de la seña, igual que el servidor.
- * amount: lo que suman (sin las máquinas alquiladas por horas: nunca se deben); turns: cuántos turnos son; bookings:
- * lo mismo, contando como uno los que se reservaron juntos.
+ * (mientras dura la retención). Es lo que cuenta el tope de turnos con saldo, igual que el servidor.
+ * turns: cuántos turnos son; bookings: lo mismo, contando como uno los que se reservaron juntos.
  */
 export function owedSummary(list, now = Date.now()) {
   const owing = list.filter(
@@ -20,7 +18,6 @@ export function owedSummary(list, now = Date.now()) {
       (r.status === 'pendiente_pago' && r.payType === 'sena' && (!r.holdUntil || isActive(r, now))),
   );
   return {
-    amount: owing.reduce((sum, r) => sum + (r.total ?? 0) - rentedTotal(r), 0),
     turns: owing.length,
     bookings: new Set(owing.map((r) => r.groupId ?? r.id)).size,
   };
