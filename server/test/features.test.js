@@ -144,6 +144,14 @@ describe('precios y máquinas', () => {
     const stale = await t.book(t.laura, { dates: ['2026-11-27'], total: 24000 });
     expect(stale.status).toBe(409);
     expect(stale.body.error).toMatchObject({ code: 'PRICE_CHANGED', details: { price: 36000 } });
+    const oldDeposit = await t.book(t.laura, {
+      dates: ['2026-11-27'],
+      payType: 'sena',
+      total: 36000,
+      deposit: 9000,
+    });
+    expect(oldDeposit.body.error).toMatchObject({ code: 'PRICE_CHANGED', details: { price: 36000 } });
+    expect(oldDeposit.body.error.message).toMatch(/La seña cambió recién: ahora es de \$ ?18\.000 por turno/);
     const again = await t.book(t.martin, { dates: ['2026-12-03'], total: 36000 });
     expect(again.status, JSON.stringify(again.body)).toBe(201);
 
@@ -465,7 +473,32 @@ describe('reglas de reserva configurables', () => {
     expect(await preview(r.id)).toMatchObject({ amount: 40000 });
     const old = await preview(before.id);
     expect(old.amount).toBe(0);
-    expect(old.policy[0]).toBe('La seña no se devuelve en ningún caso.');
+    expect(old.policy[0]).toBe(
+      'La seña (el 50% de cada turno) no se devuelve en ningún caso, aunque pagues el total.',
+    );
+  });
+
+  it('sin seña, a quien le cargaron el turno sin cobrar y lo pagó entero se le devuelve todo', async () => {
+    await t.yanina.patch('/api/settings').send({ depositFrom: null, depositNonRefundable: true });
+    const { reservation: r } = (
+      await t.yanina.post('/api/bookings/admin').send({
+        tenantId: String(t.data.users.laura._id),
+        boxId: t.b2,
+        date: '2026-12-10',
+        start: H(8),
+        end: H(12),
+        charge: 'nada',
+      })
+    ).body;
+    await t.yanina.post(`/api/bookings/${r.id}/balance`).send({});
+    const preview = async () => (await t.laura.get(`/api/bookings/${r.id}/refund-preview`)).body;
+    expect(await preview()).toMatchObject({ amount: 40000 });
+    expect((await preview()).policy.join(' ')).not.toMatch(/seña/);
+    // Y con menos días, lo mismo que a cualquiera que pagó el total.
+    await t.yanina.patch('/api/settings').send({ cancelDays: 30, lateRefundPct: 0 });
+    const late = await preview();
+    expect(late.amount).toBe(0);
+    expect(late.rule).not.toMatch(/seña/);
   });
 
   it('"la seña no se devuelve": al cancelar se devuelve solo lo pagado de más', async () => {
@@ -1345,12 +1378,14 @@ describe('copia de seguridad', () => {
   it('se cifra con la llave pública y solo se abre con la privada (sin pases de Mercado Pago)', async () => {
     await prepare();
     await MpAccount.create({ key: 'main', status: 'conectada', accessToken: 'secreto' });
+    await Settings.db.collection('categories').insertOne({ name: 'Coaches', pricePerHour: 25000 }); // ya no se usa
     const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
     const other = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
     const sealed = sealBackup(await dumpDatabase(), [publicKey]);
     expect(sealed.toString()).not.toMatch(/Laura/);
     const text = openBackup(sealed, privateKey);
     expect(text).toMatch(/Laura Gómez/);
+    expect(text).toMatch(/Coaches/);
     expect(text).not.toMatch(/secreto/);
     expect(() => openBackup(sealed, other.privateKey)).toThrow(/no se cifró para esa llave/);
   });

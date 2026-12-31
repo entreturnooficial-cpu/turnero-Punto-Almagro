@@ -52,7 +52,7 @@ export function policyLines(s) {
   }
   if (s.depositNonRefundable) {
     return [
-      'La seña no se devuelve en ningún caso.',
+      `La seña (el ${s.depositPct}% de cada turno) no se devuelve en ningún caso, aunque pagues el total.`,
       `Con ${s.cancelDays} días o más de anticipación: se devuelve todo lo demás que hayas pagado.`,
       `Con menos de ${s.cancelDays} días: de lo que pagaste además de la seña, se devuelve el ${s.lateRefundPct}%.`,
     ];

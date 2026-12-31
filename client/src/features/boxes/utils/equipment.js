@@ -2,7 +2,7 @@
  * Qué tiene un box, para mostrarlo como lista con íconos. Sale de lo que escribió la administradora en Ajustes, en una
  * oración: «Tiene camilla, mesa de arrime y luz con lupa.» Lo que no es una lista así queda como texto (notes).
  */
-const LIST = /^(?:tiene|cuenta con|incluye)\s+/i;
+const LIST = /^(?:tiene|cuenta con|incluye)\s*:?\s+/i;
 
 /** El primero que coincide: por eso la luz con lupa va antes que las otras luces. */
 const ICONS = [
@@ -41,11 +41,13 @@ function split(text) {
 export function equipment(desc = '') {
   const items = [];
   const notes = [];
-  for (const sentence of desc.split(/\.(?:\s+|$)|\n+/)) {
-    const text = sentence.trim();
-    if (!text) continue;
-    if (LIST.test(text)) items.push(...split(text.replace(LIST, '')).filter(Boolean));
-    else notes.push(`${text}.`);
+  // Un renglón que termina en coma o en dos puntos sigue en el de abajo, salvo que ahí empiece la lista.
+  const text = desc.replace(/([,:])\s*\n+\s*(?!\s|tiene|cuenta con|incluye)/gi, '$1 ');
+  for (const sentence of text.split(/\.(?:\s+|$)|\n+/)) {
+    const said = sentence.trim();
+    if (!said) continue;
+    if (LIST.test(said)) items.push(...split(said.replace(LIST, '')).filter(Boolean));
+    else notes.push(`${said}.`);
   }
   const list = items.map((text) => ({ text: capital(text), icon: iconOf(text) ?? 'check' }));
   return {

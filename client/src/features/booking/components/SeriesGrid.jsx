@@ -6,9 +6,9 @@ const col = (d) => (weekday(d) + 6) % 7;
 /**
  * La reserva fija de varios días: una fila por semana y una columna por cada día elegido. Las
  * fechas que se reservan van marcadas y las ocupadas o cerradas (un feriado), tachadas: esas se saltean.
- * dates: todas las fechas de la serie. isOk(fecha): si esa fecha se reserva.
+ * dates: todas las fechas de la serie. isOk(fecha): si esa fecha se reserva. lastDay: hasta cuándo se puede reservar hoy.
  */
-export function SeriesGrid({ dates, isOk }) {
+export function SeriesGrid({ dates, isOk, lastDay }) {
   const cols = [...new Set(dates.map(col))].sort((a, b) => a - b);
   const weeks = [...new Set(dates.map(startOfWeek))].sort();
   return (
@@ -30,7 +30,11 @@ export function SeriesGrid({ dates, isOk }) {
               const d = dates.find((x) => startOfWeek(x) === w && col(x) === c);
               if (!d) return <td key={c} />;
               const ok = isOk(d);
-              const what = ok ? 'se reserva' : 'ocupado o cerrado, se saltea';
+              const what = ok
+                ? 'se reserva'
+                : d > lastDay
+                  ? 'todavía no se puede reservar, se saltea'
+                  : 'ocupado o cerrado, se saltea';
               return (
                 <td key={c} className={ok ? 'ok' : 'no'} title={`${fmtDate(d)}: ${what}`}>
                   <span aria-hidden="true">{Number(d.slice(8))}</span>

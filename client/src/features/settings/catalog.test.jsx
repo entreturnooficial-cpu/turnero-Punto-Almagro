@@ -13,6 +13,32 @@ const sent = (fetch, method, path) => {
 };
 
 describe('ajustes: máquinas y reglas', () => {
+  it('agrega una máquina con su precio por hora; si está mal escrito, avisa', async () => {
+    const fetch = mockApi(
+      adminApi({ 'POST /catalog/machines': (b) => [201, { machine: { id: 'm9', active: true, ...b } }] }),
+    );
+    renderApp('/admin/ajustes');
+    const user = userEvent.setup();
+    const panel = within(
+      (await screen.findByRole('heading', { name: 'Equipos para alquilar' })).closest('section'),
+    );
+    await user.click(panel.getByRole('button', { name: 'Agregar equipo' }));
+    await user.type(panel.getAllByLabelText('Nombre').at(-1), 'Láser');
+    const price = panel.getAllByLabelText('Precio por hora').at(-1);
+    await user.type(price, '40.00');
+    await user.click(panel.getByRole('button', { name: 'Agregar' }));
+    expect(panel.getByRole('alert')).toHaveTextContent('tiene que ser un número sin centavos');
+    expect(sent(fetch, 'POST', '/catalog/machines')).toBeUndefined();
+    await user.type(price, '0'); // 40.000
+    await user.click(panel.getByRole('button', { name: 'Agregar' }));
+    expect(await screen.findByText('Listo: se agregó Láser.')).toBeInTheDocument();
+    expect(sent(fetch, 'POST', '/catalog/machines')).toEqual({
+      name: 'Láser',
+      pricePerHour: 40000,
+      desc: '',
+    });
+  });
+
   it('desactiva una máquina', async () => {
     const fetch = mockApi(
       adminApi({

@@ -139,6 +139,7 @@ describe('pedir acceso', () => {
     await user.click(screen.getByRole('checkbox', { name: /Leí y acepto/ }));
     await user.click(screen.getByRole('button', { name: 'Enviar solicitud' }));
     expect(screen.queryByText(/No pudimos cargar/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Enviar solicitud' })).toBeDisabled(); // se ve que está en eso
     arrive();
     expect(await screen.findByRole('heading', { name: 'Confirmá tu mail' })).toBeInTheDocument();
     const call = fetch.mock.calls.find(([url]) => url.endsWith('/auth/register'));

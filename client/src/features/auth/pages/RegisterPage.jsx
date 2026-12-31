@@ -43,6 +43,8 @@ function CheckYourMail({ email }) {
   );
 }
 
+const PATIENCE = 8000; // cuánto se espera el aviso de datos, en milisegundos
+
 /** Pedir acceso: la cuenta queda pendiente hasta que la administración de Punto Almagro la aprueba (RF01, RN01). */
 export function RegisterPage() {
   useTitle('Pedir acceso');
@@ -51,6 +53,7 @@ export function RegisterPage() {
   const [error, setError] = useState('');
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [sentTo, setSentTo] = useState(null);
+  const [waiting, setWaiting] = useState(false); // el aviso de datos, si no llegó antes que la solicitud
 
   async function onSubmit(e) {
     e.preventDefault();
@@ -78,9 +81,15 @@ export function RegisterPage() {
     }
     markInvalid(form);
     setError('');
-    // El aviso que acepta. Si todavía no llegó (mala señal), se espera.
-    const signup = info.data ?? (await info.refetch({ cancelRefetch: false })).data;
-    if (!signup) return setError('No pudimos cargar el formulario. Probá de nuevo.');
+    // El aviso que acepta. Si todavía no llegó (mala señal), se espera un rato.
+    let signup = info.data;
+    if (!signup) {
+      setWaiting(true);
+      const late = new Promise((done) => setTimeout(done, PATIENCE));
+      signup = (await Promise.race([info.refetch({ cancelRefetch: false }), late]))?.data;
+      setWaiting(false);
+    }
+    if (!signup) return setError('No pudimos cargar el formulario. Revisá tu conexión y probá de nuevo.');
     const { acceptPrivacy: _ignored, ...rest } = data;
     register.mutate(
       {
@@ -142,7 +151,7 @@ export function RegisterPage() {
           </span>
         </label>
         <FormError>{error}</FormError>
-        <SubmitButton busy={register.isPending}>Enviar solicitud</SubmitButton>
+        <SubmitButton busy={register.isPending || waiting}>Enviar solicitud</SubmitButton>
       </form>
       <div className="auth-links">
         <Link className="link-btn" to="/ingresar">

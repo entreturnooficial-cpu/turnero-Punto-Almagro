@@ -72,10 +72,10 @@ function toPatch(f) {
   if (closeMin - openMin < slotHours * 60)
     return { error: 'El horario de atención es más corto que un turno.' };
   if (!f.openDays.length) return { error: 'Elegí al menos un día de atención.' };
-  const depositPct = num(f.depositPct);
+  const depositPct = f.depositFrom === '' ? undefined : num(f.depositPct); // sin seña, el porcentaje no se ve ni se toca
   const cancelDays = num(f.cancelDays);
   const lateRefundPct = num(f.lateRefundPct);
-  if (!(depositPct >= 0 && depositPct <= 100))
+  if (depositPct !== undefined && !(depositPct >= 0 && depositPct <= 100))
     return { error: 'La seña tiene que ser un porcentaje entre 0 y 100.' };
   if (!Number.isInteger(cancelDays) || cancelDays < 0) return { error: 'Revisá los días de anticipación.' };
   if (!(lateRefundPct >= 0 && lateRefundPct <= 100))
@@ -231,6 +231,8 @@ function SettingsForm({ settings }) {
           Quien reserva {f.depositFrom} turnos o más juntos (por ejemplo, fijándolo 4 semanas) puede pagar
           solo la seña; con menos, se paga el total. Los que se reservan juntos cuentan como uno en «Turnos
           con saldo pendiente».
+          {f.maxBalances === '0' &&
+            ' Ahora está en «Ninguno»: quien los deje señados no va a poder reservar nada más hasta terminar de pagarlos. Con «Hasta 1» puede, pagando el total.'}
         </p>
       )}
 

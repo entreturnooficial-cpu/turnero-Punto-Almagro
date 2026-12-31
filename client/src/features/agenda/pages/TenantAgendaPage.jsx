@@ -74,6 +74,7 @@ export function TenantAgendaPage() {
         start: it.start,
         end: it.end,
         price: it.price,
+        extra: it.extra,
       }),
     onMine: () => navigate('/mis-reservas'),
     onWait: (it, on, date) =>

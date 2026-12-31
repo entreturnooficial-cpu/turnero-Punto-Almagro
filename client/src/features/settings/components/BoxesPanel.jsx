@@ -5,6 +5,7 @@ import { Icon } from '../../../shared/ui/Icon.jsx';
 import { useRefreshAll } from '../../../shared/hooks/useRefreshAll.js';
 import { ConfirmDialog } from '../../../shared/ui/Modal.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
+import { money } from '../../../shared/utils/format.js';
 import { adminBoxesApi } from '../../boxes/index.js';
 import { isAmount, parseAmount } from '../utils/amount.js';
 import { PhotoControl } from './CatalogPanels.jsx';
@@ -46,9 +47,10 @@ function BoxCard({ box, price, busy, onLeave }) {
   const save = useMutation({
     scope: { id: `box-${box.id}` }, // de a uno: dos cambios seguidos no se pisan
     mutationFn: (patch) => adminBoxesApi.update(box.id, patch),
-    onSuccess: () => {
+    onSuccess: (_box, patch) => {
       refresh();
-      toast('Guardado.');
+      // El precio, como quedó: si se comió un cero, que salte a la vista.
+      toast(patch.pricePerHour ? `Guardado: ${money(patch.pricePerHour)} la hora.` : 'Guardado.');
     },
     onError: (err, patch) => {
       for (const key of Object.keys(patch)) delete sent.current[key];

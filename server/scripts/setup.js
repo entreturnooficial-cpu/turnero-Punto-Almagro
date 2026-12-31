@@ -42,9 +42,9 @@ if (!admin) {
 }
 
 if (!(await Box.exists({}))) {
-  const boxes = Number((await ask('¿Cuántos boxes? [3]: ')) || 3);
+  const boxes = Number((await ask('¿Cuántos consultorios? [3]: ')) || 3);
   await Box.insertMany(
-    Array.from({ length: boxes }, (_, i) => ({ name: `Box ${i + 1}`, desc: '', order: i + 1 })),
+    Array.from({ length: boxes }, (_, i) => ({ name: `Consultorio ${i + 1}`, desc: '', order: i + 1 })),
   );
 }
 await createSettingsService().get(); // los crea

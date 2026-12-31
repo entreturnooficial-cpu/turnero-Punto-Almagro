@@ -66,13 +66,20 @@ describe('ajustes', () => {
     expect(when).toHaveDisplayValue('Siempre'); // si nunca lo eligió, como hasta ahora
     await user.selectOptions(when, 'Desde 4 turnos juntos (4 semanas)');
     expect(screen.getByText(/Quien reserva 4 turnos o más juntos/)).toBeInTheDocument();
+    expect(screen.queryByText(/Ahora está en «Ninguno»/)).not.toBeInTheDocument();
+    const balances = screen.getByLabelText('Turnos con saldo pendiente');
+    await user.selectOptions(balances, '0'); // no podría reservar nada más: se avisa
+    expect(screen.getByText(/Ahora está en «Ninguno»/)).toBeInTheDocument();
+    await user.selectOptions(balances, '1');
+    expect(screen.queryByText(/Ahora está en «Ninguno»/)).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Seña solo hasta/)).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
     expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
     expect(patchBody(fetch, '/settings')).toMatchObject({ depositFrom: 4 });
     expect(patchBody(fetch, '/settings')).not.toHaveProperty('depositCap');
 
-    await user.selectOptions(when, 'Nunca: se paga el total');
+    await user.clear(screen.getByLabelText('Seña (%)'));
+    await user.selectOptions(when, 'Nunca: se paga el total'); // el porcentaje ya no se ve: vacío, no molesta
     expect(screen.queryByLabelText('Seña (%)')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
     await waitFor(() =>
@@ -141,7 +148,7 @@ describe('ajustes', () => {
       await user.clear(price);
       await user.type(price, '$ 15.000');
       await user.tab();
-      expect(await screen.findByText('Guardado.')).toBeInTheDocument();
+      expect(await screen.findByText('Guardado: $15.000 la hora.')).toBeInTheDocument();
       expect(patchBody(fetch, '/boxes/b1')).toEqual({ pricePerHour: 15000 });
 
       expect(card('Box 2').getByLabelText('Precio por hora ($)')).toHaveValue('18000');
@@ -185,6 +192,10 @@ describe('ajustes', () => {
     it('un dato mal escrito se avisa en ese consultorio, no se guarda y no se borra', async () => {
       const { fetch, card, user } = await openBoxes();
       const price = card('Box 1').getByLabelText('Precio por hora ($)');
+      await user.clear(price);
+      await user.type(price, '25.00'); // le falta un cero: no son $25
+      await user.tab();
+      expect(card('Box 1').getByRole('alert')).toHaveTextContent('Poné cuánto sale la hora');
       await user.clear(price);
       await user.type(price, '15000,50');
       await user.tab();

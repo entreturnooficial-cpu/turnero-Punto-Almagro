@@ -93,6 +93,7 @@ describe('reservar en dos pasos (solo Mercado Pago)', () => {
       acceptTerms: true,
       termsVersion: 3,
       total: 40000,
+      deposit: 12000,
     });
 
     await user.click(screen.getByRole('button', { name: 'Aprobar el pago' }));

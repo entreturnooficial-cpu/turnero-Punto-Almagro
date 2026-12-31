@@ -123,8 +123,8 @@ export function GapsDialog({ box, date, gaps, settings, published, onPublish, on
       }
     >
       <p>
-        Te quedaron estos ratos libres en el <strong>{box.name}</strong> el {fmtDate(date)}. ¿Querés
-        publicarlos para que alguien los pueda reservar?
+        Te quedaron estos ratos libres en <strong>{box.name}</strong> el {fmtDate(date)}. ¿Querés publicarlos
+        para que alguien los pueda reservar?
       </p>
       <div className="gap-list">
         {gaps.map((g) => {

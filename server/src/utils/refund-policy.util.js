@@ -50,6 +50,10 @@ export function machineRefundFor(settings, r, machine, now, { byAdmin = false } 
   };
 }
 
+/** ¿Dejó seña? La que carga la administradora sin cobrar nada también se guarda como «sena», pero esa no la dejó. */
+export const leftDeposit = (r) =>
+  r.payType === 'sena' && (!r.byAdmin || r.payments.some((p) => p.kind === 'sena'));
+
 export function refundFor(settings, r, now, { byAdmin = false } = {}) {
   const paid = amountPaid(r);
   const s = settings;
@@ -63,7 +67,7 @@ export function refundFor(settings, r, now, { byAdmin = false } = {}) {
   const { early, since } = noticeOf(s, r, now);
 
   // «La seña no se devuelve», salvo que ya no se use: a quien pagó el total no se le puede retener una seña que no hay.
-  if (s.depositNonRefundable && (s.depositFrom !== null || r.payType === 'sena')) {
+  if (s.depositNonRefundable && (s.depositFrom !== null || leftDeposit(r))) {
     const extra = Math.max(0, paid - depositOf(s, r));
     if (early) {
       return {
@@ -83,7 +87,8 @@ export function refundFor(settings, r, now, { byAdmin = false } = {}) {
       rule: `Cancelás con ${s.cancelDays} días o más de anticipación${since}: se devuelve todo lo abonado.`,
     };
   }
-  if (r.payType === 'total') {
+  // Sin seña, también la que cargó la administradora sin cobrar y después se pagó entera.
+  if (r.payType === 'total' || (s.depositFrom === null && !leftDeposit(r))) {
     return {
       // Sobre lo que pagó: si al pasarlo a un box más caro quedó una diferencia sin pagar, esa no cuenta.
       amount: Math.round((Math.min(paid, r.total) * s.lateRefundPct) / 100),
@@ -106,7 +111,7 @@ export function policyLines(s, { sena = s.depositFrom !== null } = {}) {
   }
   if (s.depositNonRefundable) {
     return [
-      'La seña no se devuelve en ningún caso.',
+      `La seña (el ${s.depositPct}% de cada turno) no se devuelve en ningún caso, aunque pagues el total.`,
       `Con ${s.cancelDays} días o más de anticipación: se devuelve todo lo demás que hayas pagado.`,
       `Con menos de ${s.cancelDays} días: de lo que pagaste además de la seña, se devuelve el ${s.lateRefundPct}%.`,
     ];

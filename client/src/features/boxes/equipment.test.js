@@ -18,6 +18,17 @@ describe('qué tiene un consultorio', () => {
     ]);
   });
 
+  it('también con dos puntos, y con un renglón para cada cosa', () => {
+    const list = ['Camilla', 'Escritorio', 'Silla'];
+    expect(texts('Tiene: camilla, escritorio y silla.')).toEqual(list);
+    expect(texts('Tiene camilla,\nescritorio,\n silla')).toEqual(list);
+    expect(texts('Tiene:\ncamilla, escritorio y silla.')).toEqual(list);
+    expect(texts('Equipamiento:\nTiene camilla, escritorio y silla.')).toEqual(list);
+    expect(equipment('Es amplio.\nTiene camilla, escritorio y silla.')).toMatchObject({
+      notes: 'Es amplio.',
+    });
+  });
+
   it('la «y» de adentro de un paréntesis no corta', () => {
     expect(texts('Tiene camilla y música funcional (suave y regulable).')).toEqual([
       'Camilla',

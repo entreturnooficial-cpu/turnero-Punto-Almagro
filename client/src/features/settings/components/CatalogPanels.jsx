@@ -5,10 +5,9 @@ import { useToast } from '../../../shared/ui/useToast.js';
 import { useRefreshAll } from '../../../shared/hooks/useRefreshAll.js';
 import { photosOf } from '../../../shared/utils/photos.js';
 import { catalogApi } from '../api/catalog.api.js';
+import { isAmount, parseAmount } from '../utils/amount.js';
 import { savedPhotos, uploadPhotos } from '../utils/uploadPhotos.js';
 import { PhotosEditor } from './PhotosEditor.jsx';
-
-const toInt = (v) => (v === '' ? NaN : Number(v));
 
 /**
  * Una fila editable (una máquina): nombre, precio por hora, texto y si está activa.
@@ -25,14 +24,13 @@ function CatalogRow({ item, textKey, textLabel, onSave, saving, onCancel }) {
   const dirty =
     !item ||
     v.name !== item.name ||
-    v.price !== String(item.pricePerHour) ||
+    parseAmount(v.price) !== item.pricePerHour ||
     v.text !== (item[textKey] ?? '');
   const submit = (e) => {
     e.preventDefault();
-    const price = toInt(v.price);
+    const price = parseAmount(v.price);
     if (!v.name.trim()) return setProblem('Poné un nombre.');
-    if (!Number.isInteger(price) || price < 0)
-      return setProblem('El precio por hora tiene que ser un número entero.');
+    if (!isAmount(price)) return setProblem('El precio por hora tiene que ser un número sin centavos.');
     setProblem(null);
     onSave({ name: v.name.trim(), pricePerHour: price, [textKey]: v.text.trim() });
   };
@@ -44,7 +42,7 @@ function CatalogRow({ item, textKey, textLabel, onSave, saving, onCancel }) {
       </label>
       <label className="field">
         <span>Precio por hora</span>
-        <input type="number" min={0} step={500} value={v.price} onChange={set('price')} />
+        <input type="text" inputMode="numeric" value={v.price} onChange={set('price')} />
       </label>
       <label className="field catalog-text">
         <span>{textLabel}</span>

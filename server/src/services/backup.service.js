@@ -15,6 +15,8 @@ const KEEP_DAYS = 30;
  * de ARCA, los candados ni las retenciones de días.
  */
 const SKIP = new Set(['MpAccount', 'MpOAuthState', 'ArcaTicket', 'Lock', 'BoxDay']);
+/** Lo que ya no se usa pero sigue en la base: las categorías, que hasta el 31/12/2026 definían el precio por hora. */
+const RETIRED = ['categories'];
 const SECRET_USER_FIELDS = ['resetTokenHash', 'resetTokenExpires', 'emailTokenHash', 'emailTokenExpires'];
 
 /** Las llaves públicas de BACKUP_PUBLIC_KEYS (PEM, o base64 de PEM, separadas por coma). */
@@ -92,6 +94,10 @@ export async function dumpDatabase() {
         Object.fromEntries(Object.entries(u).filter(([k]) => !SECRET_USER_FIELDS.includes(k))),
       );
     collections[model.collection.collectionName] = docs;
+  }
+  for (const name of RETIRED) {
+    const docs = await mongoose.connection.db.collection(name).find({}).toArray();
+    if (docs.length) collections[name] = docs;
   }
   return EJSON.stringify({ format: BACKUP_FORMAT, collections }, { relaxed: false });
 }

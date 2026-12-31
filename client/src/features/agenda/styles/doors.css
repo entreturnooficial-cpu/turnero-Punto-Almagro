@@ -1377,7 +1377,7 @@ html[data-vt='cross'][data-vt-side='left'] {
   }
   .door-desc,
   .plate-soon,
-  .gear-list + p {
+  .plate-gear .gear-list + p {
     display: none;
   }
   .plate-offer {

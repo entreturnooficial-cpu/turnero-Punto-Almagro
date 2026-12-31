@@ -1,3 +1,8 @@
+const PAY_FIRST = 'Primero terminá de pagar lo que tenés pendiente, en Mis reservas';
+
+/** Con «hasta pagar no reserva otro» (maxBalances en 0), si debe algo no reserva nada más, ni pagándolo entero ('' si puede). */
+export const whyNoBooking = (settings, owed) => (settings.maxBalances === 0 && owed.turns ? PAY_FIRST : '');
+
 /**
  * Por qué esa reserva no se puede dejar con seña ('' si se puede). Son las reglas del servidor, para decirlo antes de
  * reservar:
@@ -9,13 +14,13 @@
 export function whyNoDeposit(settings, { turns, asked = turns, owed }) {
   const { depositFrom = 1, maxBalances: limit } = settings;
   if (depositFrom === null) return 'Las reservas se pagan completas';
-  if (depositFrom > 1 && turns === 1 && asked > 1) return 'Quedó un solo turno libre: se paga completo';
+  if (depositFrom > 1 && turns === 1 && asked > 1) return 'Queda un solo turno: se paga completo';
   if ((turns > 1 ? asked : turns) < depositFrom) return `Reservando ${depositFrom} turnos o más juntos`;
 
   const together = depositFrom > 1;
   const owing = together ? owed.bookings : owed.turns;
   const adding = together ? 1 : turns;
-  if (limit === 0 && owing) return 'Primero terminá de pagar lo que tenés pendiente, en Mis reservas';
+  if (limit === 0 && owing) return PAY_FIRST;
   if (limit === 0 && adding > 1) return 'Con seña se reserva un turno por vez: estos se pagan completos';
   if (limit && owing + adding > limit) {
     const noun = together ? ['reserva', 'reservas'] : ['turno', 'turnos'];

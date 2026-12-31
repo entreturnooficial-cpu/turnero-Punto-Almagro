@@ -17,7 +17,7 @@ Revisión completa de la demo pensando en su objetivo: **convencer a la Dra. Yan
 | Mejora | Por qué |
 |---|---|
 | **Reservas fijas semanales** | En el primer paso se elige "Solo este día" o "4 semanas". Se ve qué fechas están libres (las ocupadas se saltean) y el total se calcula solo. Ideal para profesionales estables. |
-| **Agregar días** | En el mismo paso, "Agregar días" muestra la semana con el mismo consultorio y horario: se tocan los días libres (por ejemplo miércoles y jueves) y se pagan todos juntos, sin reservar cada uno por separado. Con "4 semanas", cada día sumado también se repite esas semanas (miércoles a sábado durante 4 semanas son 16 turnos) y se ve en una grilla con una fila por semana; las fechas ocupadas se saltean. Hasta 56 turnos por reserva. Si una máquina elegida está ocupada alguno de esos días, avisa cuál y no se cobra. |
+| **Agregar días** | En el mismo paso, "Agregar días" muestra la semana con el mismo consultorio y horario: se tocan los días libres (por ejemplo miércoles y jueves) y se pagan todos juntos, sin reservar cada uno por separado. Con "4 semanas", cada día sumado también se repite esas semanas (miércoles a sábado durante 4 semanas son 16 turnos) y se ve en una grilla con una fila por semana; las fechas ocupadas se saltean. Hasta 28 turnos por reserva. Si un equipo elegido está ocupado alguno de esos días, avisa cuál y no se cobra. |
 | **Seña como beneficio** | Yanina elige desde cuántos turnos juntos se puede dejar seña: siempre, desde 2, 3 o 4, o nunca. Por ejemplo, quien fija el turno 4 semanas paga la mitad y quien reserva uno suelto paga el total. Al reservar se avisa: "Fijándolo 4 semanas podés pagar ahora solo el 50%". Las semanas que se saltean por feriado o por estar ocupadas cuentan igual. |
 | **Equipos por hora** | En «Equipos» se alquila un equipo solo por las horas que hace falta, dentro de un turno ya reservado: se ve qué horas están libres, se paga por Mercado Pago y se puede quitar sin cancelar el turno. Dos profesionales pueden usar el mismo equipo la misma mañana a distinta hora. |
 | **Fotos del lugar** | Antes de pedir acceso ya se ve el lugar por dentro: la recepción, la sala de espera y los consultorios. Adentro, cada consultorio tiene sus fotos, que se pasan con el dedo y se ven en grande. Yanina las suma, las ordena y las quita en Ajustes. |
@@ -28,7 +28,7 @@ Revisión completa de la demo pensando en su objetivo: **convencer a la Dra. Yan
 ### Para Yanina
 | Mejora | Por qué |
 |---|---|
-| **Día, semana o mes** | La profesional, en Reservar, y la administradora, en su Agenda, eligen cómo mirarla. La semana muestra los 7 días y se reserva tocando un horario; la administradora también puede ver un tablero con todos los boxes juntos. En el mes, cada día dice cuántos turnos libres quedan y qué hay anotado (la profesional ve solo lo suyo). Tocando un día se abre en detalle. |
+| **Día, semana o mes** | La profesional, en Reservar, y la administradora, en su Agenda, eligen cómo mirarla. La semana muestra los 7 días y se reserva tocando un horario; la administradora también puede ver un tablero con todos los consultorios juntos. En el mes, cada día dice cuántos turnos libres quedan y qué hay anotado (la profesional ve solo lo suyo). Tocando un día se abre en detalle. |
 | **Reservar para un inquilino** | Desde un horario libre: elige al profesional, si cobró todo, la seña o nada, y si fue en efectivo o por transferencia. Al inquilino le llega el mail. |
 | **Devoluciones** | Botón "Ya la devolví": la devolución sale de la lista y se le avisa al inquilino. |
 | **Ficha de cada inquilino** | Tocando el nombre se ve el total abonado, las horas usadas, las cancelaciones y sus próximos turnos. |
@@ -43,9 +43,9 @@ Revisión completa de la demo pensando en su objetivo: **convencer a la Dra. Yan
 ## Sugerencias para conversar con Yanina
 
 1. **Reglamento definitivo**: reemplazar los términos de ejemplo (Ajustes → Términos y condiciones).
-2. **Qué tiene cada box y para qué es ideal**: se carga en Ajustes → Boxes, junto con sus fotos.
+2. **Qué tiene cada consultorio, para qué es ideal y cuánto sale**: se carga en Ajustes → Consultorios, junto con sus fotos.
 3. **Horarios reales y sus horarios fijos**: para dejar bloqueados de entrada los momentos en que usa el consultorio.
-4. **Precio por franja**: ¿cobrar distinto la tarde o el sábado? Hoy hay un solo precio por hora.
+4. **Precio por franja**: ¿cobrar distinto la tarde o el sábado? Hoy cada consultorio tiene un solo precio por hora, igual a toda hora.
 5. **Abono mensual o packs** con descuento para inquilinos estables (complementa las reservas semanales).
 6. **Facturación**: si necesita emitir factura o recibo por cada pago.
 7. **Qué pasa si ella cancela**: hoy se devuelve todo lo abonado.

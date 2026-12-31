@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Modal } from '../../../shared/ui/Modal.jsx';
@@ -23,11 +23,12 @@ import { DaysPicker } from './DaysPicker.jsx';
 import { SeriesGrid } from './SeriesGrid.jsx';
 import { bookingApi } from '../api/booking.api.js';
 import { FIXED_WEEKS, MAX_DATES } from '../constants.js';
-import { whyNoDeposit } from '../utils/deposit.js';
+import { whyNoBooking, whyNoDeposit } from '../utils/deposit.js';
 import { PrivacyDialog, authApi } from '../../auth/index.js';
 import { owedSummary, useMyReservations } from '../../reservations/index.js';
 
 const STEPS = ['Monto', 'Confirmar y pagar'];
+const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
 const WEEKS = [
   [1, 'Solo este día'],
   [FIXED_WEEKS, `${FIXED_WEEKS} semanas`],
@@ -97,7 +98,7 @@ function Option({ selected, onClick, title, sub, amount, icon, flag, disabled })
  * Reserva en dos pasos: cuánto pagar (seña o total, si se repite todas las semanas y si se suman
  * otros días) y confirmar aceptando los términos. Todos los días van en un solo pago, siempre por
  * Mercado Pago (es el único medio de pago).
- * slot = { box, boxStyle, date, start, end }.
+ * slot = { box, boxStyle, date, start, end, price, extra } (extra: un rato publicado solo para ese día).
  */
 export function BookingDialog({ slot, settings, onClose }) {
   const navigate = useNavigate();
@@ -119,6 +120,11 @@ export function BookingDialog({ slot, settings, onClose }) {
   const [service, setService] = useState('');
   const [machineIds, setMachineIds] = useState([]);
   const [askPrivacy, setAskPrivacy] = useState(false);
+  const why = useRef(null);
+  // Si vuelve al primer paso por un error, que se vea el motivo: queda más abajo que la pantalla.
+  useEffect(() => {
+    if (error && step === 1) why.current?.scrollIntoView?.({ block: 'center' });
+  }, [error, step]);
   const mine = useMyReservations();
 
   const { box, boxStyle, date, start, end } = slot;
@@ -141,11 +147,16 @@ export function BookingDialog({ slot, settings, onClose }) {
   // El día elegido en la agenda siempre va; las demás fechas, si siguen libres.
   const isOk = (d) => d === date || states[d] === 'libre';
   const known = series.every((d) => d === date || states[d] !== undefined);
-  const dates = known ? series.filter(isOk) : undefined;
+  // Si ya se reservó y solo falta pagar, son esas: en la agenda ya figuran como suyas.
+  const dates = created ? created.map((r) => r.date).sort() : known ? series.filter(isOk) : undefined;
   const n = dates?.length ?? 0;
   const tooMany = n > MAX_DATES;
   // Último lunes que se puede mirar: la semana del último día que se puede reservar (como el servidor).
   const lastWeek = addDays(startOfWeek(today()), (settings.bookingWeeksAhead ?? 8) * 7);
+  const lastDay = addDays(lastWeek, 6);
+  // De las que se saltean, cuáles es porque todavía no se puede reservar tan adelante (las otras: ocupadas o cerradas).
+  const tooFar = series.filter((d) => d > lastDay).length;
+  const taken = series.length - n - tooFar;
   // Máquinas que se pueden sumar (y si están libres en ese horario todos los días elegidos).
   const machineDates = dates ?? [date];
   const machinesQuery = useQuery({
@@ -163,22 +174,24 @@ export function BookingDialog({ slot, settings, onClose }) {
   const machinesTotal = (q.total - quote(settings, start, end, { pricePerHour }).total) * Math.max(n, 1);
   // Si se puede dejar seña, o por qué no. En un turno fijo cuentan las semanas que pidió, aunque alguna se saltee.
   const owed = owedSummary(mine.data ?? []);
-  const noSena = whyNoDeposit(settings, {
-    turns: Math.max(n, 1),
-    asked: weeks > 1 ? series.length : n,
-    owed,
-  });
+  const noBooking = whyNoBooking(settings, owed);
+  const noSena = known
+    ? whyNoDeposit(settings, { turns: Math.max(n, 1), asked: weeks > 1 ? series.length : n, owed })
+    : 'Según las fechas que estén libres';
   // Si no, pero fijándolo sí, se lo contamos (si entra al menos una semana más de las que se pueden reservar).
   const fixed = picked.length * FIXED_WEEKS;
   const senaIfFixed =
     weeks === 1 &&
     noSena &&
+    !slot.extra &&
     fixed <= MAX_DATES &&
-    addDays(date, 7) <= addDays(lastWeek, 6) &&
+    addDays(date, 7) <= lastDay &&
     !whyNoDeposit(settings, { turns: fixed, owed });
-  const each = payType === 'sena' ? q.deposit : q.total;
+  // Lo que sale cada turno: si ya se reservó, lo que quedó guardado.
+  const { total, deposit } = created?.[0] ?? q;
+  const each = payType === 'sena' ? deposit : total;
   const amountNow = each * n;
-  const balance = (q.total - each) * n;
+  const balance = (total - each) * n;
   const many = n > 1;
   const busy = book.isPending;
 
@@ -204,7 +217,9 @@ export function BookingDialog({ slot, settings, onClose }) {
           service: service.trim() || undefined,
           // Solo las que están libres todos los días elegidos (las otras quedan sin marcar).
           machineIds: chosen.length ? chosen.map((m) => m.id) : undefined,
-          total: q.total, // si cambió mientras elegía, el servidor avisa en vez de cobrar otra cosa
+          // Lo que se le mostró: si cambió mientras elegía, el servidor avisa en vez de cobrar otra cosa.
+          total: q.total,
+          deposit: payType === 'sena' ? q.deposit : undefined,
         });
         setCreated(res.reservations);
         if (!res.checkout)
@@ -246,7 +261,7 @@ export function BookingDialog({ slot, settings, onClose }) {
       weeks={weeks}
       start={start}
       end={end}
-      total={q.total * Math.max(n, 1)}
+      total={total * Math.max(n, 1)}
     />
   );
   let body;
@@ -301,20 +316,21 @@ export function BookingDialog({ slot, settings, onClose }) {
                 <>
                   {extra.length ? (
                     // Varios días: una fila por semana y una columna por día.
-                    <SeriesGrid dates={series} isOk={isOk} />
+                    <SeriesGrid dates={series} isOk={isOk} lastDay={lastDay} />
                   ) : (
                     <div className="series">
                       {series.map((d) => {
                         const ok = isOk(d);
+                        const what = ok
+                          ? 'disponible'
+                          : d > lastDay
+                            ? 'todavía no se puede reservar'
+                            : 'ocupado o cerrado';
                         return (
-                          <span
-                            key={d}
-                            className={ok ? 'ok' : 'no'}
-                            title={ok ? 'Disponible' : 'Ocupado o cerrado'}
-                          >
+                          <span key={d} className={ok ? 'ok' : 'no'} title={capital(what)}>
                             {ok ? <Icon name="check" size={13} /> : '×'}
                             {fmtDateShort(d)}
-                            <span className="sr-only">{ok ? ' disponible' : ' ocupado o cerrado'}</span>
+                            <span className="sr-only"> {what}</span>
                           </span>
                         );
                       })}
@@ -322,7 +338,9 @@ export function BookingDialog({ slot, settings, onClose }) {
                   )}
                   {n < series.length && (
                     <p className="small muted">
-                      Las fechas ocupadas o cerradas se saltean. Se reservan {n} de {series.length}.
+                      {taken > 0 && 'Las fechas ocupadas o cerradas se saltean. '}
+                      {tooFar > 0 && `Por ahora se puede reservar hasta el ${fmtDateShort(lastDay)}. `}
+                      {n > 1 ? 'Se reservan' : 'Se reserva'} {n} de {series.length}.
                     </p>
                   )}
                 </>
@@ -414,7 +432,9 @@ export function BookingDialog({ slot, settings, onClose }) {
                 </p>
               </fieldset>
             )}
-            <h3 className="q">¿Cuánto pagás ahora?</h3>
+            <h3 className="q" ref={why}>
+              ¿Cuánto pagás ahora?
+            </h3>
             <FormError>{error}</FormError>
             <div className="opts">
               <Option
@@ -422,11 +442,11 @@ export function BookingDialog({ slot, settings, onClose }) {
                 onClick={() => {
                   pay('total');
                 }}
-                disabled={!n || tooMany}
+                disabled={!n || tooMany || Boolean(noBooking)}
                 title="Todo ahora"
-                amount={money(q.total * n)}
-                sub={many ? `${n} turnos abonados` : 'Ya queda todo abonado'}
-                flag="Recomendado"
+                amount={n > 0 && money(total * n)}
+                sub={noBooking || (many ? `${n} turnos abonados` : 'Ya queda todo abonado')}
+                flag={!noBooking && 'Recomendado'}
               />
               {settings.depositFrom !== null && (
                 <Option
@@ -436,10 +456,10 @@ export function BookingDialog({ slot, settings, onClose }) {
                   }}
                   disabled={!n || tooMany || Boolean(noSena)}
                   title={`Seña del ${settings.depositPct}%`}
-                  amount={noSena ? null : money(q.deposit * n)}
+                  amount={noSena ? null : money(deposit * n)}
                   sub={
                     noSena ||
-                    `El resto (${money((q.total - q.deposit) * n)}) ${many ? 'antes de cada turno' : 'antes del turno'}`
+                    `El resto (${money((total - deposit) * n)}) ${many ? 'antes de cada turno' : 'antes del turno'}`
                   }
                 />
               )}

@@ -1,6 +1,6 @@
 import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
 import { availabilityDao } from '../DAO/mongo/availability-mongo.dao.js';
-import { machineRefundFor, refundFor, policyLines } from '../utils/refund-policy.util.js';
+import { leftDeposit, machineRefundFor, refundFor, policyLines } from '../utils/refund-policy.util.js';
 import { answered, awaitsAnswer } from '../utils/reservation.util.js';
 import { isPast } from '../utils/time.util.js';
 import { CANCELLABLE_STATUS } from '../utils/constants/reservation.constants.js';
@@ -32,7 +32,7 @@ export function createCancellationsService({
     const refund = refundFor(settings, r, now(), { byAdmin: viewer.role === 'admin' });
     return {
       ...refund,
-      policy: policyLines(settings, { sena: settings.depositFrom !== null || r.payType === 'sena' }),
+      policy: policyLines(settings, { sena: settings.depositFrom !== null || leftDeposit(r) }),
     };
   }
 
