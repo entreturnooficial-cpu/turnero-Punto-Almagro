@@ -175,14 +175,17 @@ export function BookingDialog({ slot, settings, onClose }) {
   // Si se puede dejar seña, o por qué no. En un turno fijo cuentan las semanas que pidió, aunque alguna se saltee.
   const owed = owedSummary(mine.data ?? []);
   const noBooking = whyNoBooking(settings, owed);
-  const noSena = known
-    ? whyNoDeposit(settings, { turns: Math.max(n, 1), asked: weeks > 1 ? series.length : n, owed })
-    : 'Según las fechas que estén libres';
+  const noSena =
+    noBooking ||
+    (known
+      ? whyNoDeposit(settings, { turns: Math.max(n, 1), asked: weeks > 1 ? series.length : n, owed })
+      : 'Según las fechas que estén libres');
   // Si no, pero fijándolo sí, se lo contamos (si entra al menos una semana más de las que se pueden reservar).
   const fixed = picked.length * FIXED_WEEKS;
   const senaIfFixed =
     weeks === 1 &&
     noSena &&
+    !noBooking &&
     !slot.extra &&
     fixed <= MAX_DATES &&
     addDays(date, 7) <= lastDay &&

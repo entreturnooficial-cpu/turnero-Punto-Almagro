@@ -22,7 +22,12 @@ describe('owedSummary: las reservas sin terminar de pagar', () => {
       r({ status: 'pendiente_pago', payType: 'total', paid: 0, holdUntil: '2026-11-25T13:10:00Z' }), // pago total: no
       r({ status: 'cancelada' }), // cancelada: no cuenta
     ];
-    expect(owedSummary(list, NOW)).toEqual({ turns: 2, bookings: 2 });
+    expect(owedSummary(list, NOW)).toEqual({ turns: 2, bookings: 2, overdue: false });
+  });
+
+  it('avisa si alguno de los que debe ya pasó; uno que pasó y está pagado no cuenta', () => {
+    expect(owedSummary([r({}), r({ fulfilled: true })], NOW)).toMatchObject({ turns: 2, overdue: true });
+    expect(owedSummary([r({}), r({ fulfilled: true, paid: 40000 })], NOW)).toMatchObject({ overdue: false });
   });
 
   it('los que se reservaron juntos son una sola reserva', () => {
@@ -31,6 +36,6 @@ describe('owedSummary: las reservas sin terminar de pagar', () => {
   });
 
   it('sin reservas, no debe nada', () => {
-    expect(owedSummary([], NOW)).toEqual({ turns: 0, bookings: 0 });
+    expect(owedSummary([], NOW)).toEqual({ turns: 0, bookings: 0, overdue: false });
   });
 });

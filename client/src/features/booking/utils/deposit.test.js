@@ -42,5 +42,9 @@ describe('por qué una reserva no se puede dejar con seña', () => {
     expect(whyNoBooking({ maxBalances: 0 }, none)).toBe('');
     expect(whyNoBooking({ maxBalances: 1 }, owed)).toBe('');
     expect(whyNoBooking({ maxBalances: null }, owed)).toBe('');
+    const overdue = { turns: 1, bookings: 1, overdue: true };
+    expect(whyNoBooking({ maxBalances: 1 }, overdue)).toMatch(/del turno que ya pasó/);
+    expect(whyNoBooking({ maxBalances: 0 }, overdue)).toMatch(/del turno que ya pasó/);
+    expect(whyNoBooking({ maxBalances: null }, overdue)).toBe('');
   });
 });

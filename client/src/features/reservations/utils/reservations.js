@@ -9,7 +9,7 @@ export function isActive(r, now = Date.now()) {
 /**
  * Las reservas que todavía no se terminaron de pagar: las confirmadas con saldo y las señadas que esperan el pago
  * (mientras dura la retención). Es lo que cuenta el tope de turnos con saldo, igual que el servidor.
- * turns: cuántos turnos son; bookings: lo mismo, contando como uno los que se reservaron juntos.
+ * turns: cuántos turnos son; bookings: lo mismo, contando como uno los que se reservaron juntos; overdue: si alguno ya pasó.
  */
 export function owedSummary(list, now = Date.now()) {
   const owing = list.filter(
@@ -20,6 +20,7 @@ export function owedSummary(list, now = Date.now()) {
   return {
     turns: owing.length,
     bookings: new Set(owing.map((r) => r.groupId ?? r.id)).size,
+    overdue: owing.some((r) => r.fulfilled),
   };
 }
 

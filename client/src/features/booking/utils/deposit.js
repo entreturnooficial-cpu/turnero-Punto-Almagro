@@ -1,7 +1,14 @@
 const PAY_FIRST = 'Primero terminá de pagar lo que tenés pendiente, en Mis reservas';
 
-/** Con «hasta pagar no reserva otro» (maxBalances en 0), si debe algo no reserva nada más, ni pagándolo entero ('' si puede). */
-export const whyNoBooking = (settings, owed) => (settings.maxBalances === 0 && owed.turns ? PAY_FIRST : '');
+/**
+ * Por qué no puede reservar nada más, ni pagándolo entero ('' si puede). Son las reglas del servidor: con tope de saldos,
+ * si debe el de un turno que ya pasó; y con «hasta pagar no reserva otro» (maxBalances en 0), si debe cualquiera.
+ */
+export function whyNoBooking({ maxBalances: limit }, owed) {
+  if (limit === null || limit === undefined) return '';
+  if (owed.overdue) return 'Primero pagá el saldo del turno que ya pasó, en Mis reservas';
+  return limit === 0 && owed.turns ? PAY_FIRST : '';
+}
 
 /**
  * Por qué esa reserva no se puede dejar con seña ('' si se puede). Son las reglas del servidor, para decirlo antes de
