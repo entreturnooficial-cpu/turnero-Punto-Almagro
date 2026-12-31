@@ -42,7 +42,7 @@ function lastBookableIfBeyond({ view, day, weekStart }, settings) {
 /** Reservar en un box: sus fotos, qué tiene y sus horarios por día, semana o mes. */
 export function TenantAgendaPage() {
   const navigate = useNavigate();
-  const nav = useAgendaNav('onzari-vista-reservar', 'semana');
+  const nav = useAgendaNav('semana');
   const settings = useSettings();
   const query = useViewAgenda(nav);
   const upcoming = useUpcoming();

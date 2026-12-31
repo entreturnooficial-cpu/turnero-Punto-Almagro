@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useParams } from 'react-router';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { ErrorState } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
@@ -35,7 +35,9 @@ const HELP = 'Tocá cualquier bloque para ver o cambiar. Los profesionales solo 
  */
 export function AdminAgendaPage() {
   const navigate = useNavigate();
-  const nav = useAgendaNav('onzari-vista-agenda');
+  // Un box se abre siempre por semana; todos juntos, como los miró la última vez.
+  const together = useParams().boxId === ALL;
+  const nav = useAgendaNav(together ? 'dia' : 'semana', together ? 'onzari-vista-agenda' : null);
   const settings = useSettings();
   const agenda = useViewAgenda(nav);
   const toast = useToast();

@@ -12,6 +12,7 @@ export const VIEWS = [
 const isView = (value) => VIEWS.some(([key]) => key === value);
 
 function savedView(storageKey, first) {
+  if (!storageKey) return first;
   try {
     const value = localStorage.getItem(storageKey);
     return isView(value) ? value : first;
@@ -22,11 +23,11 @@ function savedView(storageKey, first) {
 
 /**
  * Qué se está mirando en la agenda: el día y la vista (por día, semana o mes). Viven en la URL (?dia=AAAA-MM-DD y
- * ?vista=) para que al recargar o volver atrás quede igual. La última vista elegida se guarda en este navegador
- * (storageKey) y es la que se abre la próxima vez (first: la primera vez); un link a un día abre ese día.
+ * ?vista=) para que al recargar o volver atrás quede igual; un link a un día abre ese día. first: la vista con la que se
+ * abre. Con storageKey, la última que se eligió se guarda en este navegador y es la que se abre la próxima vez.
  * dir indica hacia dónde se movió (para la animación).
  */
-export function useAgendaNav(storageKey, first = 'dia') {
+export function useAgendaNav(first, storageKey) {
   const [params, setParams] = useSearchParams();
   const { state } = useLocation();
   const [dir, setDir] = useState(0);
@@ -66,6 +67,7 @@ export function useAgendaNav(storageKey, first = 'dia') {
   const openDay = useCallback((date) => go(date, 'dia', saved), [go, saved]);
 
   const setView = (next) => {
+    if (!storageKey) return go(day, next, first);
     try {
       localStorage.setItem(storageKey, next);
     } catch {

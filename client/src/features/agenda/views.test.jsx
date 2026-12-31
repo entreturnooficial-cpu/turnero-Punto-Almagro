@@ -154,19 +154,15 @@ describe('lo que vale en las tres vistas', () => {
     ).toBeInTheDocument();
   });
 
-  it('se acuerda de la vista elegida; un link a un día abre ese día', async () => {
+  it('un box se abre siempre por semana; un link a un día abre ese día', async () => {
     mockApi(tenantApi());
     const first = renderApp('/agenda/b1');
     const user = userEvent.setup();
     await choose(user, 'Mes');
+    expect(await screen.findByText('Noviembre de 2026')).toBeInTheDocument();
     first.unmount();
 
-    const month = renderApp('/agenda/b2'); // también en el otro box
-    expect(await screen.findByText('Noviembre de 2026')).toBeInTheDocument();
-    await choose(user, 'Semana');
-    month.unmount();
-
-    const second = renderApp('/agenda/b1');
+    const second = renderApp('/agenda/b1'); // aunque la última vez haya mirado el mes
     await user.click(await screen.findByRole('button', { name: 'Ver Jueves 26 de noviembre' }));
     expect(await day('Jueves 26 de noviembre')).toBeInTheDocument();
     // «Hoy» muestra el día de hoy: no vuelve a la semana guardada.

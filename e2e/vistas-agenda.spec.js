@@ -18,9 +18,11 @@ test('Yanina mira el mes, ve quién reservó y desde ahí abre la reserva', asyn
   await page.getByRole('button', { name: /reserva de Martín/ }).click();
   await expect(page.getByRole('dialog')).toContainText('Martín');
 
-  // La próxima vez se abre como la dejó, también en un box solo.
+  // Un box se abre siempre por semana; todos juntos, como los dejó.
   await page.goto('/admin/agenda');
   await page.getByRole('link', { name: 'Box 2: ver agenda' }).click();
+  await expect(viewButton(page, 'Semana')).toHaveAttribute('aria-pressed', 'true');
+  await page.goto('/admin/agenda/todos');
   await expect(viewButton(page, 'Mes')).toHaveAttribute('aria-pressed', 'true');
 });
 

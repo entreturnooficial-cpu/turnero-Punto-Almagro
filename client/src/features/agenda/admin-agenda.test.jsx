@@ -33,7 +33,7 @@ describe('elegir qué box mirar', () => {
 
   it('adentro ve solo ese box, con las mismas herramientas', async () => {
     mockApi(adminApi());
-    renderApp('/admin/agenda/b1');
+    renderApp('/admin/agenda/b1?vista=dia');
     expect(await screen.findByRole('heading', { level: 1, name: 'Box 1' })).toBeInTheDocument();
     expect(await screen.findByRole('button', { name: /reserva de Laura Gómez/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Publicar Box 1 de 14:00 a 16:00' })).toBeInTheDocument();
@@ -41,6 +41,14 @@ describe('elegir qué box mirar', () => {
     await userEvent.setup().click(screen.getByRole('button', { name: 'Lo uso yo' }));
     expect(screen.getByRole('checkbox', { name: 'Box 1' })).toBeChecked();
     expect(screen.getByRole('checkbox', { name: 'Box 2' })).not.toBeChecked();
+  });
+
+  it('desde la portada, el box se abre por semana', async () => {
+    mockApi(adminApi());
+    renderApp('/admin/agenda');
+    await userEvent.setup().click(await screen.findByRole('link', { name: 'Box 1: ver agenda' }));
+    expect(await screen.findByRole('button', { name: 'Semana' })).toHaveAttribute('aria-pressed', 'true');
+    expect(await screen.findByRole('button', { name: 'Ver Jueves 26 de noviembre' })).toBeInTheDocument();
   });
 
   it('lo que hace en otro box lo dice, y va a mostrarlo', async () => {
@@ -58,7 +66,7 @@ describe('elegir qué box mirar', () => {
     await user.click(form.getByRole('button', { name: 'Publicar' }));
     expect(await screen.findByText('Horario publicado en Box 2: 14:00 a 16:00.')).toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 1, name: 'Box 2' })).toBeInTheDocument();
-    expect(router.state.location.search).toBe('?dia=2026-11-25&vista=dia');
+    expect(router.state.location.search).toBe('?dia=2026-11-25&vista=semana');
     // Se puede deshacer aunque la página se haya abierto de nuevo.
     await user.click(screen.getByRole('button', { name: 'Deshacer' }));
     expect(await screen.findByText('Publicación quitada.')).toBeInTheDocument();
