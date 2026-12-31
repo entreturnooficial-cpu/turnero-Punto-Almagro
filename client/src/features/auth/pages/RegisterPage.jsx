@@ -52,7 +52,7 @@ export function RegisterPage() {
   const [showPrivacy, setShowPrivacy] = useState(false);
   const [sentTo, setSentTo] = useState(null);
 
-  function onSubmit(e) {
+  async function onSubmit(e) {
     e.preventDefault();
     const form = e.currentTarget;
     const data = formValues(form);
@@ -76,15 +76,17 @@ export function RegisterPage() {
     if (!form.elements.namedItem('acceptPrivacy').checked) {
       return fail('acceptPrivacy', 'Para pedir acceso, leé y aceptá el aviso de datos personales.');
     }
-    if (!info.data) return setError('No pudimos cargar el formulario. Recargá la página.');
     markInvalid(form);
     setError('');
+    // El aviso que acepta. Si todavía no llegó (mala señal), se espera.
+    const signup = info.data ?? (await info.refetch({ cancelRefetch: false })).data;
+    if (!signup) return setError('No pudimos cargar el formulario. Probá de nuevo.');
     const { acceptPrivacy: _ignored, ...rest } = data;
     register.mutate(
       {
         ...rest,
         acceptPrivacy: true,
-        privacyVersion: info.data.privacy.version,
+        privacyVersion: signup.privacy.version,
       },
       { onSuccess: (r) => setSentTo(r.email), onError: (err) => setError(err.message) },
     );

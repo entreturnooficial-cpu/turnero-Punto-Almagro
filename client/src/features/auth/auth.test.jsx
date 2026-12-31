@@ -122,6 +122,29 @@ describe('pedir acceso', () => {
     expect(fetch.mock.calls.some(([url]) => url.endsWith('/auth/resend-confirmation'))).toBe(true);
   });
 
+  it('si el aviso de datos todavía no llegó, lo espera y manda la solicitud', async () => {
+    let arrive;
+    const late = new Promise((done) => (arrive = done));
+    const fetch = mockApi({
+      ...nadie,
+      'GET /public/signup': async () => {
+        await late;
+        return signup['GET /public/signup']();
+      },
+      'POST /auth/register': () => [201, { pending: true, email: 'paula@demo.com' }],
+    });
+    renderApp('/registro');
+    const user = userEvent.setup();
+    await fillRegister(user);
+    await user.click(screen.getByRole('checkbox', { name: /Leí y acepto/ }));
+    await user.click(screen.getByRole('button', { name: 'Enviar solicitud' }));
+    expect(screen.queryByText(/No pudimos cargar/)).not.toBeInTheDocument();
+    arrive();
+    expect(await screen.findByRole('heading', { name: 'Confirmá tu mail' })).toBeInTheDocument();
+    const call = fetch.mock.calls.find(([url]) => url.endsWith('/auth/register'));
+    expect(JSON.parse(call[1].body)).toMatchObject({ privacyVersion: 2 });
+  });
+
   it('pide todos los datos, una CUIT válida, 8 caracteres y aceptar el aviso', async () => {
     const fetch = mockApi({ ...nadie, ...signup });
     renderApp('/registro');
