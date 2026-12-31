@@ -1,6 +1,6 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { agendaApi } from '../api/agenda.api.js';
-import { addDays, daysBetween, monthRange } from '../../../shared/utils/format.js';
+import { addDays, daysBetween, monthRange, today } from '../../../shared/utils/format.js';
 
 export const AGENDA_KEY = ['agenda'];
 
@@ -12,6 +12,19 @@ export function useViewAgenda({ view, day, weekStart }) {
     queryFn: () => agendaApi.range(from, to),
     placeholderData: keepPreviousData,
     refetchInterval: 60_000,
+  });
+}
+
+/** Las próximas dos semanas desde hoy, para la portada (utils/one-box.js). */
+export function useUpcoming({ enabled = true } = {}) {
+  const from = today();
+  const to = addDays(from, 13);
+  return useQuery({
+    queryKey: [...AGENDA_KEY, 'range', from, to],
+    queryFn: () => agendaApi.range(from, to),
+    placeholderData: keepPreviousData,
+    refetchInterval: 60_000,
+    enabled,
   });
 }
 

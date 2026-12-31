@@ -19,7 +19,7 @@ afterEach(() => {
 describe('tope de turnos por reserva', () => {
   it('avisa cuando se pasa del tope y, al llegar, no deja sumar más días', async () => {
     mockApi(tenantApi());
-    renderApp('/agenda');
+    renderApp('/agenda/b1?vista=dia');
     const user = userEvent.setup();
     await user.click(
       await screen.findByRole('button', { name: /Reservar Box 1 de 08:00 a 12:00/ }, { timeout: 4000 }),

@@ -1,15 +1,19 @@
 import { expect } from '@playwright/test';
 import { cardHeading, fmtDate, fmtDateShort } from './data.js';
 
-/** Agenda de la inquilina en un día (?dia= es lo que usa la app para recordar el día). */
-export async function openTenantAgenda(page, date) {
+/**
+ * Los horarios de un box para la inquilina, en un día (?dia= es lo que usa la app para recordarlo): elige el box en la
+ * portada, como cualquiera.
+ */
+export async function openTenantAgenda(page, date, box = 'Box 1') {
   await page.goto(`/agenda?dia=${date}`);
-  await expect(page.getByRole('heading', { level: 1, name: 'Reservá tu box' })).toBeVisible();
+  await page.getByRole('link', { name: `${box}: ver turnos` }).click();
+  await expect(page.getByRole('heading', { level: 1, name: box })).toBeVisible();
   await expect(page.getByRole('heading', { level: 2, name: fmtDate(date) })).toBeVisible();
-  await expect(page.getByRole('list', { name: 'Box 1' })).toBeVisible();
+  await expect(page.getByRole('list', { name: box })).toBeVisible();
 }
 
-/** Agenda de la administradora en un día. */
+/** Agenda de la administradora en un día, con todos los boxes juntos. */
 export async function openAdminAgenda(page, date) {
   await page.goto(`/admin/agenda?dia=${date}`);
   await expect(page.getByRole('heading', { level: 1, name: 'Agenda de boxes' })).toBeVisible();

@@ -30,7 +30,7 @@ const cappedApi = (mine) =>
 describe('tope de la seña', () => {
   it('una reserva de más del tope se paga completa: la seña queda apagada y dice por qué', async () => {
     mockApi(cappedApi([]));
-    renderApp('/agenda');
+    renderApp('/agenda/b1?vista=dia');
     const user = userEvent.setup();
     const dialog = await openBooking(user);
     const sena = () => within(dialog).getByRole('button', { name: /Seña del 30%/ });
@@ -51,7 +51,7 @@ describe('tope de la seña', () => {
   it('suma lo que ya debe de otras reservas', async () => {
     // Una reserva de $200.000 con saldo pendiente.
     mockApi(cappedApi([reservation({ total: 200000, paid: 60000, balance: 140000 })]));
-    renderApp('/agenda');
+    renderApp('/agenda/b1?vista=dia');
     const user = userEvent.setup();
     const dialog = await openBooking(user);
     const sena = () => within(dialog).getByRole('button', { name: /Seña del 30%/ });

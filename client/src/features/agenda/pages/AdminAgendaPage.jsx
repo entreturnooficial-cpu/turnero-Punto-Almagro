@@ -1,39 +1,43 @@
 import { useState } from 'react';
-import { Link } from 'react-router';
+import { useNavigate } from 'react-router';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { ErrorState } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { isPast, range } from '../../../shared/utils/format.js';
-import { useSession } from '../../auth/index.js';
 import { useSettings } from '../../settings/index.js';
 import { BoxInfoDialog, boxStyle } from '../../boxes/index.js';
 import { ReservationDetailDialog } from '../../reservations/index.js';
-import { useStats } from '../../stats/index.js';
 import { agendaApi } from '../api/agenda.api.js';
 import { useAgendaNav } from '../hooks/useAgendaNav.js';
-import { useViewAgenda } from '../hooks/useAgenda.js';
+import { useUpcoming, useViewAgenda } from '../hooks/useAgenda.js';
+import { ALL, useBoxHere } from '../hooks/useBoxHere.js';
 import { useAddBlock, useAddWindow, useRemoveBlock, useRemoveWindow } from '../hooks/useAdminAgenda.js';
+import { BoxGone, BoxShow, BoxSwitch } from '../components/BoxShow.jsx';
 import { DayCalendar, Legend } from '../components/DayCalendar.jsx';
 import { MonthLegend, MonthView } from '../components/MonthView.jsx';
 import { ViewSwitch } from '../components/ViewSwitch.jsx';
 import { WeekView } from '../components/WeekView.jsx';
+import { AdminAlerts } from '../components/admin/AdminAlerts.jsx';
 import { AdminSlot, WeekChip } from '../components/admin/AdminSlot.jsx';
 import { RangeDialog } from '../components/admin/RangeDialog.jsx';
 import { AdminBookDialog } from '../components/admin/AdminBookDialog.jsx';
 import { BlockDetailDialog, FreeSlotDialog, GapsDialog } from '../components/admin/SlotDialogs.jsx';
 import { adminEvent } from '../utils/month-events.js';
+import { outlook, whenText } from '../utils/one-box.js';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
 
-const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const BASE = '/admin/agenda';
+const HELP = 'Tocá cualquier bloque para ver o cambiar. Los profesionales solo ven «Ocupado».';
 
-/** Agenda de la administradora: ve todo, bloquea, publica ratos libres y reserva para profesionales. */
+/**
+ * Agenda de la administradora, de un box o de todos juntos: ve quién reservó, bloquea, publica ratos libres y reserva
+ * para profesionales.
+ */
 export function AdminAgendaPage() {
-  useTitle('Agenda');
-  const { user } = useSession();
+  const navigate = useNavigate();
   const nav = useAgendaNav('onzari-vista-agenda');
   const settings = useSettings();
   const agenda = useViewAgenda(nav);
-  const stats = useStats();
   const toast = useToast();
   const addBlock = useAddBlock();
   const removeBlock = useRemoveBlock();
@@ -43,9 +47,40 @@ export function AdminAgendaPage() {
   const [boxInfo, setBoxInfo] = useState(null);
   const close = () => setDialog(null);
   const s = settings.data;
-  const boxes = agenda.data?.boxes ?? [];
+  const {
+    all,
+    box: here,
+    boxes = [],
+    agenda: shown,
+    missing,
+    failed,
+  } = useBoxHere(agenda, { together: true });
+  const upcoming = useUpcoming({ enabled: !all });
+  useTitle(here?.name ?? 'Agenda');
 
   const fail = (err) => toast(err.message, { kind: 'error' });
+
+  const namesOf = (ids) =>
+    new Intl.ListFormat('es').format(boxes.filter((b) => ids.includes(b.id)).map((b) => b.name));
+
+  /**
+   * Va a donde quedó lo que se hizo: ese día y, si no es del box que está mirando, a ese box (o a todos juntos). Cambiar
+   * de box abre la página de nuevo: por eso es lo último, y los «Deshacer» no dependen de que siga abierta.
+   */
+  const isHere = (ids) => all || ids.includes(here.id);
+  const show = (date, ids) =>
+    isHere(ids)
+      ? nav.goTo(date)
+      : navigate(`${BASE}/${ids.length === 1 ? ids[0] : ALL}?dia=${date}&vista=${nav.view}`);
+
+  const unpublish = async (win) => {
+    try {
+      await removeWindow.mutateAsync(win.id);
+      toast('Publicación quitada.');
+    } catch (err) {
+      fail(err);
+    }
+  };
 
   /** Publica un rato libre; con deshacer. onPublished avisa al diálogo de huecos. */
   const publish = (values, onPublished) =>
@@ -53,8 +88,7 @@ export function AdminAgendaPage() {
       onSuccess: (win) => {
         onPublished?.();
         toast(`Publicado: ${range(values.start, values.end)}. Ya se puede reservar.`, {
-          undo: () =>
-            removeWindow.mutate(win.id, { onSuccess: () => toast('Publicación quitada.'), onError: fail }),
+          undo: () => unpublish(win),
         });
       },
       onError: fail,
@@ -79,7 +113,7 @@ export function AdminAgendaPage() {
       initial: slot
         ? { boxId: slot.box.id, date: slot.date, start: slot.start, end: slot.end }
         : {
-            boxId: boxes[0]?.id,
+            boxId: (here ?? boxes[0])?.id,
             date: nav.day,
             start: kind === 'block' ? 480 : 840,
             end: kind === 'block' ? 720 : 960,
@@ -87,12 +121,14 @@ export function AdminAgendaPage() {
     });
 
   async function onBlocked({ block, blocks }, values) {
-    nav.goTo(values.date);
-    const all = blocks?.length ? blocks : [block];
-    toast(values.weekly ? 'Horario bloqueado todas las semanas.' : 'Horario bloqueado.', {
+    const ids = values.boxIds;
+    const goShow = () => show(values.date, ids);
+    if (isHere(ids)) goShow();
+    const done = blocks?.length ? blocks : [block];
+    toast(`Horario bloqueado en ${namesOf(ids)}${values.weekly ? ', todas las semanas' : ''}.`, {
       undo: async () => {
         try {
-          for (const b of all) await removeBlock.mutateAsync({ id: b.id, undo: true });
+          for (const b of done) await removeBlock.mutateAsync({ id: b.id, undo: true });
           toast('Listo, se deshizo el bloqueo.');
         } catch (err) {
           fail(err);
@@ -106,20 +142,24 @@ export function AdminAgendaPage() {
         (it) => it.kind === 'hueco' && !isPast(values.date, it.start),
       );
       const box = day.boxes.find((b) => b.id === values.boxId);
-      if (gaps.length && box) setDialog({ type: 'gaps', box, date: values.date, gaps, published: [] });
-      else close();
+      if (gaps.length && box) {
+        const onLeave = isHere(ids) ? undefined : goShow;
+        setDialog({ type: 'gaps', box, date: values.date, gaps, published: [], onLeave });
+        return;
+      }
     } catch {
-      close();
+      // Sin saber qué quedó libre, no se ofrece nada.
     }
+    close();
+    if (!isHere(ids)) goShow();
   }
 
   const onPublishedWindow = (win, values) => {
     close();
-    nav.goTo(values.date);
-    toast(`Horario publicado: ${range(values.start, values.end)}.`, {
-      undo: () =>
-        removeWindow.mutate(win.id, { onSuccess: () => toast('Publicación quitada.'), onError: fail }),
+    toast(`Horario publicado en ${namesOf([values.boxId])}: ${range(values.start, values.end)}.`, {
+      undo: () => unpublish(win),
     });
+    show(values.date, [values.boxId]);
   };
 
   const release = ({ blockId, box, date, start, end, note, recurring }, scope = 'all') =>
@@ -144,58 +184,36 @@ export function AdminAgendaPage() {
       },
     );
 
-  const pendingUsers = stats.data?.pendingUsers.length ?? 0;
-  const boxChanges = stats.data?.boxChanges?.length ?? 0;
+  const soon = here && outlook(upcoming.data, here.id);
+  if (missing) return <BoxGone to={BASE} />;
 
-  return (
+  const tools = (
+    <div className="head-actions">
+      <button
+        type="button"
+        className="btn btn-ghost"
+        onClick={() => openRange('block')}
+        disabled={!boxes.length}
+      >
+        <Icon name="lock" size={18} />
+        Lo uso yo
+      </button>
+      <button
+        type="button"
+        className="btn btn-primary"
+        onClick={() => openRange('window')}
+        disabled={!boxes.length}
+      >
+        <Icon name="plus" size={18} />
+        Publicar horario
+      </button>
+    </div>
+  );
+
+  const calendar = (
     <>
-      <section className="page-head">
-        <div>
-          <p className="eyebrow">Hola, {user.name.split(' ')[0]}</p>
-          <h1>Agenda de boxes</h1>
-          <p className="muted">
-            Tocá cualquier bloque para ver o cambiar. Los profesionales solo ven &quot;Ocupado&quot;.
-          </p>
-        </div>
-        <div className="head-actions">
-          <button
-            type="button"
-            className="btn btn-ghost"
-            onClick={() => openRange('block')}
-            disabled={!boxes.length}
-          >
-            <Icon name="lock" size={18} />
-            Lo uso yo
-          </button>
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => openRange('window')}
-            disabled={!boxes.length}
-          >
-            <Icon name="plus" size={18} />
-            Publicar horario
-          </button>
-        </div>
-      </section>
-
       <div className="agenda-bar">
-        <div className="alerts">
-          {pendingUsers > 0 && (
-            <Link className="alert-chip" to="/admin/profesionales">
-              <Icon name="users" size={18} />
-              {plural(pendingUsers, 'solicitud nueva', 'solicitudes nuevas')}
-              <Icon name="right" size={16} />
-            </Link>
-          )}
-          {boxChanges > 0 && (
-            <Link className="alert-chip" to="/admin/resumen">
-              <Icon name="calendar" size={18} />
-              {plural(boxChanges, 'cambio de box sin confirmar', 'cambios de box sin confirmar')}
-              <Icon name="right" size={16} />
-            </Link>
-          )}
-        </div>
+        <AdminAlerts />
         <ViewSwitch nav={nav} />
       </div>
 
@@ -208,19 +226,21 @@ export function AdminAgendaPage() {
           }}
         />
       ) : nav.view === 'mes' ? (
-        <MonthView agenda={agenda.data} nav={nav} isFetching={agenda.isFetching} eventOf={adminEvent} />
+        <MonthView agenda={shown} nav={nav} isFetching={agenda.isFetching} eventOf={adminEvent} />
       ) : nav.view === 'semana' ? (
         <WeekView
-          agenda={agenda.data}
+          agenda={shown}
           nav={nav}
+          solo={!all}
           isFetching={agenda.isFetching}
           renderChip={(item, box, date) => <WeekChip item={item} box={box} date={date} onAction={onAction} />}
         />
       ) : (
         <DayCalendar
-          agenda={agenda.data}
+          agenda={shown}
           settings={s}
           nav={nav}
+          solo={!all}
           isFetching={agenda.isFetching}
           onBoxInfo={setBoxInfo}
           renderItem={(item, box, date, pos) => (
@@ -230,7 +250,7 @@ export function AdminAgendaPage() {
       )}
 
       {nav.view === 'mes' ? (
-        <MonthLegend boxes={boxes} own />
+        <MonthLegend boxes={shown?.boxes ?? []} own />
       ) : (
         <Legend
           items={[
@@ -299,7 +319,10 @@ export function AdminAgendaPage() {
           settings={s}
           published={dialog.published}
           busy={addWindow.isPending}
-          onClose={close}
+          onClose={() => {
+            close();
+            dialog.onLeave?.();
+          }}
           onPublish={(g) =>
             publish({ boxId: dialog.box.id, date: dialog.date, start: g.start, end: g.end }, () =>
               setDialog((d) => d && { ...d, published: [...d.published, `${g.start}-${g.end}`] }),
@@ -313,6 +336,46 @@ export function AdminAgendaPage() {
         settings={s}
         onClose={() => setBoxInfo(null)}
       />
+    </>
+  );
+
+  if (!all)
+    return (
+      <BoxShow
+        box={here}
+        boxes={boxes}
+        base={BASE}
+        facts={[
+          {
+            label: 'Próxima reserva',
+            value: soon && (soon.booked ? whenText(soon.booked) : 'Ninguna en 14 días'),
+          },
+          ...(soon?.booked ? [{ label: 'Reservó', value: soon.booked.reservation.tenant?.name }] : []),
+          { label: 'Libres en 7 días', value: soon && String(soon.free) },
+        ]}
+        title="Agenda"
+        note={HELP}
+        tools={tools}
+        straight={nav.asked}
+        same={nav.same}
+        failed={failed}
+        slim
+        all
+      >
+        {calendar}
+      </BoxShow>
+    );
+  return (
+    <>
+      <section className="page-head">
+        <div>
+          <BoxSwitch boxes={boxes} base={BASE} all same={nav.same} />
+          <h1>Agenda de boxes</h1>
+          <p className="muted">{HELP}</p>
+        </div>
+        {tools}
+      </section>
+      {calendar}
     </>
   );
 }

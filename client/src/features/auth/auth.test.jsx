@@ -23,7 +23,7 @@ describe('ingresar', () => {
     await user.type(await screen.findByLabelText('Mail'), 'yanina@demo.com');
     await user.type(screen.getByLabelText('Contraseña'), 'demo1234');
     await user.click(screen.getByRole('button', { name: 'Ingresar' }));
-    expect(await screen.findByRole('heading', { name: 'Agenda de boxes' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '¿Cuál querés ver, Yanina?' })).toBeInTheDocument();
     const login = fetch.mock.calls.find(([url]) => url.endsWith('/auth/login'));
     expect(JSON.parse(login[1].body)).toEqual({ email: 'yanina@demo.com', password: 'demo1234' });
   });
@@ -217,7 +217,7 @@ describe('recuperar y restablecer la contraseña', () => {
     await user.type(await screen.findByLabelText('Contraseña nueva'), 'otraClave123');
     await user.type(screen.getByLabelText('Repetila'), 'otraClave123');
     await user.click(screen.getByRole('button', { name: 'Guardar contraseña' }));
-    expect(await screen.findByRole('heading', { name: 'Reservá tu box' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '¿Dónde vas a atender, Laura?' })).toBeInTheDocument();
     const call = fetch.mock.calls.find(([url]) => url.endsWith('/auth/reset'));
     expect(JSON.parse(call[1].body)).toEqual({
       token: 'abcdefghijklmnopqrstuvwxyz',
@@ -255,6 +255,6 @@ describe('estado de la cuenta', () => {
     expect(await screen.findByRole('heading', { name: 'Tu solicitud está en revisión' })).toBeInTheDocument();
     status = 'aprobado';
     await userEvent.setup().click(screen.getByRole('button', { name: 'Revisar si ya me aprobaron' }));
-    expect(await screen.findByRole('heading', { name: 'Reservá tu box' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '¿Dónde vas a atender, Laura?' })).toBeInTheDocument();
   });
 });

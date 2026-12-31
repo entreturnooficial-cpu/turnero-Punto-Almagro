@@ -1,10 +1,15 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from './Icon.jsx';
 import { Modal } from './Modal.jsx';
 import './photo-gallery.css';
 
-/** Las fotos en fila, de a una: se pasan con el dedo o con las flechas. onOpen(i): tocaron la foto i. */
-function Slides({ photos, start = 0, onOpen }) {
+const STEP = { ArrowRight: 1, ArrowLeft: -1 };
+
+/**
+ * Las fotos en fila, de a una: se pasan con el dedo o con las flechas (en grande, también las del teclado).
+ * onOpen(i): tocaron la foto i. onSee(i): se está mirando esa.
+ */
+function Slides({ photos, start = 0, onOpen, onSee }) {
   const row = useRef(null);
   const [at, setAt] = useState(start);
   // En grande, arranca en la foto que tocaron.
@@ -12,11 +17,25 @@ function Slides({ photos, start = 0, onOpen }) {
     row.current.scrollLeft = row.current.clientWidth * start;
   }, [start]);
   const go = (i) => {
+    if (!photos[i]) return;
     setAt(i);
     row.current.scrollTo?.({ left: row.current.clientWidth * i, behavior: 'smooth' });
   };
   const onScroll = ({ currentTarget: el }) =>
     el.clientWidth && setAt(Math.round(el.scrollLeft / el.clientWidth));
+
+  useEffect(() => onSee?.(at), [at, onSee]);
+  const big = !onOpen;
+  useEffect(() => {
+    if (!big) return undefined;
+    const onKey = (e) => {
+      if (!STEP[e.key]) return;
+      e.preventDefault();
+      go(at + STEP[e.key]);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  });
 
   return (
     <div className="photos">
@@ -37,7 +56,7 @@ function Slides({ photos, start = 0, onOpen }) {
             type="button"
             className="photos-arrow prev"
             aria-label="Foto anterior"
-            disabled={at === 0}
+            aria-disabled={at === 0}
             onClick={() => go(at - 1)}
           >
             <Icon name="left" />
@@ -46,7 +65,7 @@ function Slides({ photos, start = 0, onOpen }) {
             type="button"
             className="photos-arrow next"
             aria-label="Foto siguiente"
-            disabled={at === photos.length - 1}
+            aria-disabled={at === photos.length - 1}
             onClick={() => go(at + 1)}
           >
             <Icon name="right" />
@@ -60,6 +79,23 @@ function Slides({ photos, start = 0, onOpen }) {
   );
 }
 
+/** Todas las fotos enteras y en grande, desde la que se pida (start; null: cerrado). onSee(i): cuál se está mirando. */
+export function BigPhotos({ photos, name, start, onSee, onClose }) {
+  return (
+    <Modal
+      open={start !== null}
+      title={name}
+      onClose={onClose}
+      className="photos-big"
+      autoFocus={false}
+      wide
+      stacked
+    >
+      <Slides photos={photos} start={start} onSee={onSee} />
+    </Modal>
+  );
+}
+
 /** Las fotos de un box o una máquina (utils/photos.js). Tocando una se ven enteras y en grande. */
 export function PhotoGallery({ photos, name }) {
   const [big, setBig] = useState(null); // en grande, desde esa foto
@@ -67,17 +103,7 @@ export function PhotoGallery({ photos, name }) {
   return (
     <>
       <Slides photos={photos} onOpen={setBig} />
-      <Modal
-        open={big !== null}
-        title={name}
-        onClose={() => setBig(null)}
-        className="photos-big"
-        autoFocus={false}
-        wide
-        stacked
-      >
-        <Slides photos={photos} start={big} />
-      </Modal>
+      <BigPhotos photos={photos} name={name} start={big} onClose={() => setBig(null)} />
     </>
   );
 }

@@ -62,7 +62,7 @@ test('registro → confirma el mail → solicitud en revisión → Yanina aprueb
   // 4. La persona (que sigue en la pantalla de espera) toca "Revisar si ya me aprobaron" y pasa a la agenda.
   await page.getByRole('button', { name: 'Revisar si ya me aprobaron' }).click();
   await expect(page).toHaveURL(/\/agenda/);
-  await expect(page.getByRole('heading', { name: 'Reservá tu box' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^¿Dónde vas a atender/ })).toBeVisible();
 
   // 5. Sale y vuelve a entrar con su mail y contraseña.
   await page.getByRole('button', { name: 'Tu cuenta' }).click();
@@ -70,5 +70,5 @@ test('registro → confirma el mail → solicitud en revisión → Yanina aprueb
   await expect(page).toHaveURL(/\/ingresar/);
   await loginByForm(page, person.email, person.password);
   await expect(page).toHaveURL(/\/agenda/);
-  await expect(page.getByRole('heading', { name: 'Reservá tu box' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^¿Dónde vas a atender/ })).toBeVisible();
 });

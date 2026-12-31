@@ -14,7 +14,12 @@ import {
   ConfirmEmailPage,
   PrivacyPage,
 } from '../features/auth/index.js';
-import { TenantAgendaPage, AdminAgendaPage } from '../features/agenda/index.js';
+import {
+  TenantBoxesPage,
+  TenantAgendaPage,
+  AdminBoxesPage,
+  AdminAgendaPage,
+} from '../features/agenda/index.js';
 import { MyReservationsPage } from '../features/reservations/index.js';
 import { MachinesPage } from '../features/machines/index.js';
 import { RulesPage } from '../features/rules/index.js';
@@ -63,7 +68,8 @@ export const routes = [
                   {
                     element: <RequireApproved />,
                     children: [
-                      { path: '/agenda', element: <TenantAgendaPage /> },
+                      { path: '/agenda', element: <TenantBoxesPage /> },
+                      { path: '/agenda/:boxId', element: <TenantAgendaPage /> },
                       { path: '/mis-reservas', element: <MyReservationsPage /> },
                       { path: '/maquinas', element: <MachinesPage /> },
                       { path: '/reglamento', element: <RulesPage /> },
@@ -77,7 +83,8 @@ export const routes = [
                 path: '/admin',
                 element: <RequireRole role="admin" />,
                 children: [
-                  { path: 'agenda', element: <AdminAgendaPage /> },
+                  { path: 'agenda', element: <AdminBoxesPage /> },
+                  { path: 'agenda/:boxId', element: <AdminAgendaPage /> },
                   { path: 'pagos', element: <AdminPaymentsPage /> },
                   { path: 'profesionales', element: <TenantsPage /> },
                   // Antes se llamaba Inquilinos: los enlaces viejos siguen andando.

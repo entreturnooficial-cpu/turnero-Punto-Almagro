@@ -59,7 +59,7 @@
 .photos-arrow.next {
   right: 10px;
 }
-.photos-arrow:disabled {
+.photos-arrow[aria-disabled='true'] {
   opacity: 0;
   pointer-events: none;
 }

@@ -68,6 +68,7 @@ export function RulesPage() {
                   <i className="box-dot" />
                   {b.name}
                 </h3>
+                {b.ideal && <p>Ideal para {b.ideal}.</p>}
                 {b.desc && <p>{b.desc}</p>}
                 {s && <p className="small muted">{money(priceForBox(b, hourPrice, agreed))} la hora</p>}
               </article>

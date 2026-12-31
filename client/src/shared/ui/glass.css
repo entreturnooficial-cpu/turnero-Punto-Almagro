@@ -1,0 +1,189 @@
+/* Vidrio sobre una foto (Glass.jsx). Lo que cambia de noche está abajo, dos veces: igual que en tokens.css. */
+:root {
+  --glass-ink: #101d1b;
+  --glass-ink-2: #22312e;
+  --glass-tint: linear-gradient(180deg, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0.55));
+  --glass-solid: rgba(250, 252, 251, 0.9);
+  --glass-tune: saturate(1.4) contrast(0.6) brightness(1.25); /* levanta los negros: así el texto se lee parejo */
+  --glass-rim: rgba(255, 255, 255, 0.24);
+  --glass-line: rgba(16, 29, 27, 0.2);
+  --glass-rule: rgba(16, 29, 27, 0.16);
+  --glass-track: rgba(16, 29, 27, 0.13);
+  --glass-light: 255, 255, 255;
+  --glass-shadow:
+    0 1px 1px rgba(16, 29, 27, 0.1), 0 10px 24px -8px rgba(16, 29, 27, 0.28),
+    0 34px 70px -24px rgba(16, 29, 27, 0.42);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --glass-ink: #f3f8f6;
+    --glass-ink-2: #cfdcd9;
+    --glass-tint: linear-gradient(180deg, rgba(18, 31, 29, 0.52), rgba(12, 22, 20, 0.62));
+    --glass-solid: rgba(18, 31, 29, 0.94);
+    --glass-tune: saturate(1.5) brightness(0.95);
+    --glass-rim: rgba(13, 24, 22, 0.3);
+    --glass-line: rgba(0, 0, 0, 0.55);
+    --glass-rule: rgba(230, 245, 240, 0.17);
+    --glass-track: rgba(230, 245, 240, 0.16);
+    --glass-light: 214, 236, 230;
+    --glass-shadow:
+      0 1px 1px rgba(0, 0, 0, 0.4), 0 14px 34px -8px rgba(0, 0, 0, 0.6), 0 40px 80px -24px rgba(0, 0, 0, 0.7);
+  }
+}
+:root[data-theme='dark'] {
+  --glass-ink: #f3f8f6;
+  --glass-ink-2: #cfdcd9;
+  --glass-tint: linear-gradient(180deg, rgba(18, 31, 29, 0.52), rgba(12, 22, 20, 0.62));
+  --glass-solid: rgba(18, 31, 29, 0.94);
+  --glass-tune: saturate(1.5) brightness(0.95);
+  --glass-rim: rgba(13, 24, 22, 0.3);
+  --glass-line: rgba(0, 0, 0, 0.55);
+  --glass-rule: rgba(230, 245, 240, 0.17);
+  --glass-track: rgba(230, 245, 240, 0.16);
+  --glass-light: 214, 236, 230;
+  --glass-shadow:
+    0 1px 1px rgba(0, 0, 0, 0.4), 0 14px 34px -8px rgba(0, 0, 0, 0.6), 0 40px 80px -24px rgba(0, 0, 0, 0.7);
+}
+
+.glass {
+  position: relative;
+  isolation: isolate;
+  border-radius: var(--glass-r, 26px);
+  color: var(--glass-ink);
+  box-shadow:
+    0 0 0 0.75px var(--glass-line),
+    inset 0 1px 1px rgba(var(--glass-light), 0.7),
+    inset 0 0 22px rgba(var(--glass-light), 0.16),
+    inset 0 -14px 24px -18px var(--glass-line),
+    var(--glass-shadow);
+}
+.glass-rim,
+.glass-body,
+.glass-shine {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.glass-body {
+  z-index: -2;
+  background: var(--glass-tint);
+  -webkit-backdrop-filter: blur(16px) var(--glass-tune);
+  backdrop-filter: blur(16px) var(--glass-tune);
+}
+.glass-rim {
+  z-index: -3;
+  display: none;
+  background: var(--glass-rim);
+}
+/* El filo de luz de todo el contorno. */
+.glass::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1.6px;
+  border-radius: inherit;
+  pointer-events: none;
+  background: conic-gradient(
+    from 300deg at 50% 50%,
+    rgba(var(--glass-light), 0.95),
+    rgba(var(--glass-light), 0.25) 16%,
+    rgba(var(--glass-light), 0.08) 34%,
+    rgba(var(--glass-light), 0.8) 50%,
+    rgba(var(--glass-light), 0.3) 62%,
+    rgba(var(--glass-light), 0.1) 84%,
+    rgba(var(--glass-light), 0.95)
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+
+/* Con la lente, el esmerilado se abre hacia el borde. --cover va de 1 (cubre todo) a 0: se enfoca, no aparece de golpe. */
+@property --cover {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 1;
+}
+.glass[data-lens] {
+  --cover: 0;
+}
+.glass[data-lens] > .glass-body {
+  --full: linear-gradient(rgb(0 0 0 / var(--cover)) 0 0);
+  transition: --cover 0.45s ease;
+  -webkit-mask:
+    var(--full),
+    var(--body-mask) 0 0 / 100% 100%;
+  mask:
+    var(--full),
+    var(--body-mask) 0 0 / 100% 100%;
+}
+.glass[data-lens] > .glass-rim {
+  display: block;
+  backdrop-filter: blur(1.1px) var(--lens) saturate(1.35);
+  -webkit-mask: var(--rim-mask) 0 0 / 100% 100%;
+  mask: var(--rim-mask) 0 0 / 100% 100%;
+}
+/* Sin lente: en equipos lentos, y mientras se pasa de una pantalla a la otra. */
+html:is([data-lenses='off'], [data-vt]) .glass-rim {
+  display: none;
+}
+html:is([data-lenses='off'], [data-vt]) .glass[data-lens] {
+  --cover: 1;
+}
+html:is([data-lenses='off'], [data-vt]) .glass-body {
+  transition: none;
+}
+
+/* El reflejo va en su propia capa y se mueve con transform: así la lente no se rehace en cada movimiento. */
+.glass-shine {
+  z-index: -1;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.35s ease;
+}
+.glass-shine i {
+  position: absolute;
+  left: -260px;
+  top: -260px;
+  width: 520px;
+  height: 520px;
+  background: radial-gradient(circle, rgba(var(--glass-light), 0.34), rgba(var(--glass-light), 0) 66%);
+}
+@media (hover: hover) and (pointer: fine) {
+  .shines .glass-shine {
+    opacity: 1;
+  }
+}
+
+/* Tres veces .glass: tienen que ganarle también a la lente puesta (.glass[data-lens]). */
+@media (prefers-reduced-transparency: reduce) {
+  .glass.glass.glass > .glass-body {
+    background: var(--glass-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    -webkit-mask: none;
+    mask: none;
+  }
+  .glass.glass.glass > .glass-rim {
+    display: none;
+  }
+}
+@media (prefers-contrast: more) {
+  .glass {
+    box-shadow: 0 0 0 1.5px var(--glass-ink);
+  }
+  .glass.glass.glass > .glass-body {
+    background: var(--glass-solid);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    -webkit-mask: none;
+    mask: none;
+  }
+  .glass.glass.glass > .glass-rim {
+    display: none;
+  }
+}

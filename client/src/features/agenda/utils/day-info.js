@@ -3,11 +3,11 @@ import { isPast, today } from '../../../shared/utils/format.js';
 export const isHoliday = (data) => Boolean(data?.closedReason?.startsWith('Feriado'));
 
 /**
- * Cómo viene un día, para la tira de días y el mes: cuántos turnos libres quedan (free), qué parte del día es (pct) y
- * cómo decirlo (text). Los que todavía no se pueden reservar (locked) no cuentan como libres.
+ * Cómo viene un día, para la tira de días y el mes: cuántos turnos libres quedan (free) de cuántos (total), qué parte
+ * del día es (pct) y cómo decirlo (text). Los que todavía no se pueden reservar (locked) no cuentan como libres.
  */
 export function dayInfo(data) {
-  if (!data) return { free: 0, pct: 0, text: '', closed: false, dim: false };
+  if (!data) return { free: 0, total: 0, pct: 0, text: '', closed: false, dim: false };
   const items = Object.values(data.boxes).flat();
   const open = items.filter((it) => it.kind === 'libre' && !it.past);
   const free = open.filter((it) => !it.locked).length;
@@ -24,6 +24,7 @@ export function dayInfo(data) {
 
   return {
     free,
+    total,
     pct: closed || past ? 0 : Math.round((free / total) * 100),
     text,
     closed,

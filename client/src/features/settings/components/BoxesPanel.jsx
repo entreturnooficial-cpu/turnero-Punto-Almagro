@@ -17,6 +17,15 @@ const priceOf = (b) => (Number.isFinite(b.pricePerHour) ? b.pricePerHour : null)
 const READ = {
   name: (text) => [text.trim(), !text.trim() && 'El box tiene que tener un nombre.'],
   desc: (text) => [text.trim()],
+  // Va en medio de una frase que arma la página, «Ideal para … .»: sin eso, sin el punto y sin mayúscula («PRP» queda).
+  ideal: (text) => [
+    text
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/^ideal para:?\s*/i, '')
+      .replace(/[\s.…]+$/, '')
+      .replace(/^[A-ZÁÉÍÓÚÑ](?=[a-záéíóúñ])/, (letter) => letter.toLowerCase()),
+  ],
   pricePerHour: (text) => {
     const n = parseAmount(text);
     const bad = n !== null && !isAmount(n);
@@ -32,6 +41,7 @@ function BoxCard({ box, busy, onLeave }) {
     name: box.name,
     pricePerHour: String(priceOf(box) ?? ''),
     desc: box.desc ?? '',
+    ideal: box.ideal ?? '',
   });
   const [wrong, setWrong] = useState({}); // qué está mal en cada campo: se avisa hasta que se corrija
   const [refused, setRefused] = useState(''); // lo que no aceptó el servidor
@@ -45,18 +55,29 @@ function BoxCard({ box, busy, onLeave }) {
     },
     onError: (err) => setRefused(err.message),
   });
-  const saved = { name: box.name, pricePerHour: priceOf(box), desc: box.desc ?? '' };
+  const saved = {
+    name: box.name,
+    pricePerHour: priceOf(box),
+    desc: box.desc ?? '',
+    ideal: box.ideal ?? '',
+  };
   const field = (key) => ({
     value: text[key],
     onChange: (e) => setText((x) => ({ ...x, [key]: e.target.value })),
     onBlur: () => {
       const [value, bad] = READ[key](text[key]);
       setWrong((x) => ({ ...x, [key]: bad }));
+      if (key === 'ideal') setText((x) => ({ ...x, ideal: value })); // que vea cómo queda
       if (bad || value === saved[key]) return;
       setRefused('');
       save.mutate({ [key]: value });
     },
-    onKeyDown: (e) => e.key === 'Enter' && e.currentTarget.tagName === 'INPUT' && e.currentTarget.blur(),
+    // Enter guarda, menos en la descripción, que puede tener renglones.
+    onKeyDown: (e) => {
+      if (e.key !== 'Enter' || key === 'desc') return;
+      e.preventDefault();
+      e.currentTarget.blur();
+    },
   });
   const active = box.active !== false;
 
@@ -72,8 +93,17 @@ function BoxCard({ box, busy, onLeave }) {
         <input type="text" inputMode="numeric" placeholder="Según la categoría" {...field('pricePerHour')} />
       </label>
       <label className="field">
+        <span>Ideal para</span>
+        <textarea rows={2} maxLength={200} placeholder="consultas, nutrición, masajes…" {...field('ideal')} />
+      </label>
+      <label className="field">
         <span>Qué tiene</span>
-        <textarea rows={3} maxLength={1000} {...field('desc')} />
+        <textarea
+          rows={3}
+          maxLength={1000}
+          placeholder="Tiene camilla, escritorio y dos sillas."
+          {...field('desc')}
+        />
       </label>
       <div className="box-card-foot">
         <button

@@ -1,12 +1,14 @@
 /*
- * Qué se anota en cada día del mes, según quién mira. Reciben un bloque de la agenda y su box, y devuelven
- * { text, tone } o null si ese bloque no se anota.
+ * Qué se anota en cada día del mes, según quién mira. Reciben un bloque de la agenda y devuelven { text, tone, brief } o
+ * null si ese bloque no se anota. brief: en el cuadro del día alcanza con la hora (lo demás lo dicen los lectores).
  */
 const reservationTone = (item, tone) => (item.reservation?.status === 'pendiente_pago' ? 'pending' : tone);
 
-/** La profesional ve solo sus turnos. */
-export const tenantEvent = (item, box) =>
-  item.kind === 'reserva' && item.mine ? { text: box.name, tone: reservationTone(item, 'mine') } : null;
+/** La profesional ve solo sus turnos, y de un box por vez. */
+export const tenantEvent = (item) =>
+  item.kind === 'reserva' && item.mine
+    ? { text: 'Tu turno', brief: true, tone: reservationTone(item, 'mine') }
+    : null;
 
 /** La administradora ve quién reservó y lo que usa ella. */
 export function adminEvent(item) {

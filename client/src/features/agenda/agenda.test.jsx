@@ -2,7 +2,7 @@ import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockApi, renderApp } from '../../test/renderApp.jsx';
-import { NOW, agendaFor, tenantApi } from '../../test/fixtures.js';
+import { NOW, agendaFor, boxes, tenantApi } from '../../test/fixtures.js';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -13,79 +13,41 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('agenda de la inquilina', () => {
-  it('muestra el día con libres, su turno y ocupados, y su próximo turno', async () => {
-    mockApi(tenantApi());
-    renderApp('/agenda');
-    expect(await screen.findByRole('heading', { name: 'Reservá tu box' })).toBeInTheDocument();
-    expect(screen.getByText('Hola, Laura')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Miércoles 25 de noviembre' })).toBeInTheDocument();
-    expect(
-      await screen.findByRole('button', { name: /Reservar Box 1 de 08:00 a 12:00 por \$40\.000/ }),
-    ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Tu turno en Box 2/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Box 1 de 12:00 a 16:00: ocupado/ })).toBeInTheDocument();
-    expect(screen.getByText(/Tu próximo turno · Hoy/)).toBeInTheDocument();
-    expect(screen.getByText('Turnos de 4 h · $10.000 la hora')).toBeInTheDocument();
-  });
+/** Las placas de la portada, una por box. */
+const door = async (name) =>
+  (await screen.findByRole('link', { name: `${name}: ver turnos` })).closest('article');
 
-  it('cambia de día con las flechas y la tira de días', async () => {
-    mockApi(tenantApi());
-    renderApp('/agenda');
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Día siguiente' }));
-    expect(screen.getByRole('heading', { name: 'Jueves 26 de noviembre' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /Domingo 29 de noviembre/ }));
-    expect(await screen.findByText('Este día el consultorio está cerrado.')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Hoy' }));
-    expect(screen.getByRole('heading', { name: 'Miércoles 25 de noviembre' })).toBeInTheDocument();
-  });
-
-  it('en un horario ocupado se anota en la lista de espera', async () => {
-    const fetch = mockApi(tenantApi({ 'POST /waitlist/toggle': () => [200, { waiting: true }] }));
-    renderApp('/agenda');
-    const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: /Box 1 de 12:00 a 16:00: ocupado/ }));
-    const dialog = screen.getByRole('dialog', { name: 'Horario ocupado' });
-    await user.click(within(dialog).getByRole('button', { name: 'Avisame si se libera' }));
-    expect(await screen.findByText('Listo: te avisamos si se libera.')).toBeInTheDocument();
-    const call = fetch.mock.calls.find(([url]) => url.endsWith('/waitlist/toggle'));
-    expect(JSON.parse(call[1].body)).toEqual({ boxId: 'b1', date: '2026-11-25', start: 720, end: 960 });
-  });
-
-  it('si ya está en la lista, puede salir', async () => {
-    mockApi(tenantApi({ 'POST /waitlist/toggle': () => [200, { waiting: false }] }));
-    renderApp('/agenda');
-    const user = userEvent.setup();
-    await user.click(
-      await screen.findByRole('button', { name: /Box 2 de 12:00 a 16:00: ocupado. Ya te avisamos/ }),
+describe('elegir en qué box', () => {
+  it('muestra cada box con para qué es ideal, qué tiene, el próximo libre y cuántos quedan', async () => {
+    const ideal = [{ ...boxes[0], ideal: 'masajes y depilación' }, boxes[1]];
+    mockApi(
+      tenantApi({
+        'GET /boxes': () => [200, { boxes: ideal }],
+        'GET /agenda': (_b, q) => [200, { ...agendaFor(q), boxes: ideal }],
+      }),
     );
-    await user.click(screen.getByRole('button', { name: 'Salir de la lista' }));
-    expect(await screen.findByText('Saliste de la lista de espera.')).toBeInTheDocument();
+    const { router } = renderApp('/agenda');
+    const one = within(await door('Box 1'));
+    expect(screen.getByRole('heading', { name: '¿Dónde vas a atender, Laura?' })).toBeInTheDocument();
+    expect(one.getByText('Ideal para masajes y depilación.')).toBeInTheDocument();
+    expect(one.getByText('Camilla y lavamanos.')).toBeInTheDocument();
+    expect(await one.findByText('Hoy, 8 a 12 h')).toBeInTheDocument();
+    expect(one.getByText('12')).toBeInTheDocument();
+    expect(
+      one.getByRole('img', { name: /Miércoles 25 de noviembre: 2 libres.*Domingo 29 de noviembre: cerrado/ }),
+    ).toBeInTheDocument();
+    const two = within(await door('Box 2'));
+    expect(two.queryByText(/^Ideal para/)).not.toBeInTheDocument(); // si no lo escribió, no se nombra
+    expect(two.getByText('Hoy, 16 a 20 h')).toBeInTheDocument();
+    expect(screen.getByText('$40.000')).toBeInTheDocument();
+    expect(await screen.findByText(/Tu próximo turno · Hoy/)).toBeInTheDocument();
+
+    await userEvent.setup().click(screen.getByRole('link', { name: 'Box 2: ver turnos' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Box 2' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/agenda/b2');
   });
 
-  it('el encabezado de cada box muestra qué tiene', async () => {
-    mockApi(tenantApi());
-    renderApp('/agenda');
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Qué tiene Box 1' }));
-    const dialog = screen.getByRole('dialog', { name: 'Box 1' });
-    expect(within(dialog).getByText('Camilla y lavamanos.')).toBeInTheDocument();
-    expect(within(dialog).getByText('4 horas · $40.000')).toBeInTheDocument();
-  });
-
-  it('arriba y en el cartel de cada box muestra el precio de su categoría, no el general', async () => {
-    mockApi(tenantApi({ 'GET /agenda': (_b, q) => [200, { ...agendaFor(q), pricePerHour: 8000 }] }));
-    renderApp('/agenda');
-    expect(await screen.findByText('Turnos de 4 h · $8.000 la hora')).toBeInTheDocument();
-    expect(screen.queryByText(/\$10\.000 la hora/)).not.toBeInTheDocument();
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Qué tiene Box 1' }));
-    const dialog = screen.getByRole('dialog', { name: 'Box 1' });
-    expect(within(dialog).getByText('4 horas · $32.000')).toBeInTheDocument();
-    expect(within(dialog).getByText('$8.000')).toBeInTheDocument();
-    expect(within(dialog).queryByText('$10.000')).not.toBeInTheDocument();
-  });
-
-  it('un box con precio propio: arriba muestra de cuánto a cuánto y el cartel, el del box', async () => {
+  it('si un box sale distinto, cada uno dice su precio', async () => {
     mockApi(
       tenantApi({
         'GET /agenda': (_b, q) => {
@@ -98,11 +60,193 @@ describe('agenda de la inquilina', () => {
       }),
     );
     renderApp('/agenda');
-    expect(await screen.findByText('Turnos de 4 h · $8.000 a $12.000 la hora')).toBeInTheDocument();
+    expect(await screen.findByText('$32.000 a $48.000')).toBeInTheDocument();
+    expect(within(await door('Box 1')).getByText('$32.000')).toBeInTheDocument();
+    expect(within(await door('Box 2')).getByText('$48.000')).toBeInTheDocument();
+  });
+
+  it('un link a un día entra a ese día en el box que se elija', async () => {
+    mockApi(tenantApi());
+    renderApp('/agenda?dia=2026-11-27');
+    await userEvent.setup().click(await screen.findByRole('link', { name: 'Box 1: ver turnos' }));
+    expect(await screen.findByRole('heading', { name: 'Viernes 27 de noviembre' })).toBeInTheDocument();
+  });
+
+  it('con un solo box va derecho a sus horarios; sin ninguno, lo dice', async () => {
+    const only = (list) => ({
+      'GET /boxes': () => [200, { boxes: list }],
+      'GET /agenda': (_b, q) => [200, { ...agendaFor(q), boxes: list }],
+    });
+    mockApi(tenantApi(only([boxes[1]])));
+    const { router, unmount } = renderApp('/agenda');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Box 2' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/agenda/b2');
+    unmount();
+    mockApi(tenantApi(only([])));
+    renderApp('/agenda');
+    expect(await screen.findByText(/Todavía no hay consultorios/)).toBeInTheDocument();
+  });
+
+  it('un box que ya no está lo dice y ofrece los que hay', async () => {
+    mockApi(tenantApi());
+    renderApp('/agenda/b9');
+    expect(await screen.findByText('Ese consultorio ya no está disponible.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ver los que hay' })).toHaveAttribute('href', '/agenda');
+  });
+
+  it('«todos juntos» es solo para la administradora', async () => {
+    mockApi(tenantApi());
+    renderApp('/agenda/todos');
+    expect(await screen.findByText('Ese consultorio ya no está disponible.')).toBeInTheDocument();
+  });
+});
+
+describe('agenda de la inquilina', () => {
+  it('al pasar al otro box sigue en el día que estaba mirando', async () => {
+    mockApi(tenantApi());
+    const { router } = renderApp('/agenda/b1?dia=2026-11-27');
     const user = userEvent.setup();
-    await user.click(screen.getByRole('button', { name: 'Qué tiene Box 2' }));
-    const dialog = screen.getByRole('dialog', { name: 'Box 2' });
-    expect(within(dialog).getByText('4 horas · $48.000')).toBeInTheDocument();
-    expect(within(dialog).getByText('$12.000')).toBeInTheDocument();
+    const menu = within(await screen.findByRole('navigation', { name: 'Consultorios' }));
+    await user.click(menu.getByRole('link', { name: 'Box 2' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Box 2' })).toBeInTheDocument();
+    expect(router.state.location.search).toBe('?dia=2026-11-27');
+  });
+
+  it('muestra solo los horarios de ese box: libres, su turno y ocupados', async () => {
+    mockApi(tenantApi());
+    renderApp('/agenda/b1?vista=dia');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Box 1' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Miércoles 25 de noviembre' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('button', { name: /Reservar Box 1 de 08:00 a 12:00 por \$40\.000/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Box 1 de 12:00 a 16:00: ocupado/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Box 2 de/ })).not.toBeInTheDocument();
+    expect(await screen.findByText('De 8 a 20 h, en turnos de 4 h · $10.000 la hora')).toBeInTheDocument();
+
+    await userEvent.setup().click(screen.getByRole('link', { name: 'Box 2' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Box 2' })).toBeInTheDocument();
+    // En la misma vista que estaba mirando.
+    expect(await screen.findByRole('heading', { name: 'Miércoles 25 de noviembre' })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /^Tu turno en Box 2 de/ })).toBeInTheDocument();
+  });
+
+  it('cambia de día con las flechas y la tira de días', async () => {
+    mockApi(tenantApi());
+    renderApp('/agenda/b1?vista=dia');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Día siguiente' }));
+    expect(screen.getByRole('heading', { name: 'Jueves 26 de noviembre' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Domingo 29 de noviembre/ }));
+    expect(await screen.findByText('Este día el consultorio está cerrado.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Hoy' }));
+    expect(screen.getByRole('heading', { name: 'Miércoles 25 de noviembre' })).toBeInTheDocument();
+  });
+
+  it('en un horario ocupado se anota en la lista de espera', async () => {
+    const fetch = mockApi(tenantApi({ 'POST /waitlist/toggle': () => [200, { waiting: true }] }));
+    renderApp('/agenda/b1?vista=dia');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: /Box 1 de 12:00 a 16:00: ocupado/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Horario ocupado' });
+    await user.click(within(dialog).getByRole('button', { name: 'Avisame si se libera' }));
+    expect(await screen.findByText('Listo: te avisamos si se libera.')).toBeInTheDocument();
+    const call = fetch.mock.calls.find(([url]) => url.endsWith('/waitlist/toggle'));
+    expect(JSON.parse(call[1].body)).toEqual({ boxId: 'b1', date: '2026-11-25', start: 720, end: 960 });
+  });
+
+  it('si ya está en la lista, puede salir', async () => {
+    mockApi(tenantApi({ 'POST /waitlist/toggle': () => [200, { waiting: false }] }));
+    renderApp('/agenda/b2?vista=dia');
+    const user = userEvent.setup();
+    await user.click(
+      await screen.findByRole('button', { name: /Box 2 de 12:00 a 16:00: ocupado. Ya te avisamos/ }),
+    );
+    await user.click(screen.getByRole('button', { name: 'Salir de la lista' }));
+    expect(await screen.findByText('Saliste de la lista de espera.')).toBeInTheDocument();
+  });
+
+  it('cuenta qué tiene, para qué es ideal y cuánto sale para su categoría', async () => {
+    const one = {
+      ...boxes[0],
+      ideal: 'masajes',
+      desc: 'Tiene camilla, luz con lupa y ventilador. Da a la calle.',
+    };
+    mockApi(
+      tenantApi({
+        'GET /agenda': (_b, q) => [200, { ...agendaFor(q), pricePerHour: 8000, boxes: [one, boxes[1]] }],
+      }),
+    );
+    renderApp('/agenda/b1');
+    const has = within(await screen.findByRole('region', { name: 'Qué tiene: Box 1' }));
+    expect((await has.findAllByRole('listitem')).map((li) => li.textContent)).toEqual([
+      'Camilla',
+      'Luz con lupa',
+      'Ventilador',
+    ]);
+    expect(has.getByText('Da a la calle.')).toBeInTheDocument();
+    expect(screen.getAllByText('Ideal para masajes.').length).toBeGreaterThan(0);
+    expect(await screen.findByText('$32.000')).toBeInTheDocument();
+    expect(screen.getByText(/\$8\.000 la hora/)).toBeInTheDocument();
+    expect(screen.queryByText(/\$10\.000 la hora/)).not.toBeInTheDocument();
+  });
+
+  it('en un box con precio propio, el del box', async () => {
+    mockApi(
+      tenantApi({
+        'GET /agenda': (_b, q) => [
+          200,
+          { ...agendaFor(q), pricePerHour: 8000, boxes: [boxes[0], { ...boxes[1], pricePerHour: 12000 }] },
+        ],
+      }),
+    );
+    renderApp('/agenda/b2');
+    expect(await screen.findByText('$48.000')).toBeInTheDocument();
+    expect(screen.getByText(/\$12\.000 la hora/)).toBeInTheDocument();
+  });
+
+  it('las fotos se pasan y se ven enteras', async () => {
+    const one = { ...boxes[0], photos: ['aaaaaaaa', 'bbbbbbbb'] };
+    mockApi(
+      tenantApi({
+        'GET /boxes': () => [200, { boxes: [one, boxes[1]] }],
+        'GET /agenda': (_b, q) => [200, { ...agendaFor(q), boxes: [one, boxes[1]] }],
+      }),
+    );
+    renderApp('/agenda/b1');
+    const user = userEvent.setup();
+    expect(await screen.findByRole('img', { name: 'Box 1, foto 1 de 2' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Foto 2 de 2' }));
+    expect(screen.getByRole('button', { name: 'Foto 2 de 2' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('img', { name: 'Box 1, foto 2 de 2' })).toBeInTheDocument();
+    await user.keyboard('{ArrowRight}');
+    expect(screen.getByRole('button', { name: 'Foto 1 de 2' })).toHaveFocus();
+    await user.click(screen.getByRole('button', { name: 'Ver completas' }));
+    expect(within(screen.getByRole('dialog', { name: 'Box 1' })).getAllByRole('img')).toHaveLength(2);
+  });
+});
+
+describe('si la API no contesta', () => {
+  const down = () => [500, { error: { message: 'No pudimos conectarnos.' } }];
+
+  it('la portada y la página de un box lo dicen y dejan reintentar', async () => {
+    mockApi(tenantApi({ 'GET /boxes': down, 'GET /agenda': down }));
+    const { unmount } = renderApp('/agenda');
+    expect(await screen.findByText('No pudimos conectarnos.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+    unmount();
+    renderApp('/agenda/b1');
+    expect(await screen.findByText('No pudimos conectarnos.')).toBeInTheDocument();
+  });
+
+  it('si fallan solo los horarios, se ven igual las fotos y qué tiene', async () => {
+    mockApi(tenantApi({ 'GET /agenda': down }));
+    const { unmount } = renderApp('/agenda');
+    expect(await screen.findByText(/No pudimos cargar los horarios/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Box 1: ver turnos' })).toBeInTheDocument();
+    unmount();
+    renderApp('/agenda/b1');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Box 1' })).toBeInTheDocument();
+    expect(await screen.findByText('No pudimos conectarnos.')).toBeInTheDocument();
   });
 });

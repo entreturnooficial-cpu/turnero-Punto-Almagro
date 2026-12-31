@@ -1,26 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { Icon } from '../../../shared/ui/Icon.jsx';
 import { ErrorState } from '../../../shared/ui/feedback.jsx';
-import { useNow } from '../../../shared/hooks/useNow.js';
 import {
   addDays,
   fmtDate,
-  fmtDateShort,
-  isPast,
+  hoursLabel,
+  money,
   monthRange,
-  relDays,
   shortRange,
   startOfWeek,
   today,
 } from '../../../shared/utils/format.js';
-import { useSession } from '../../auth/index.js';
-import { priceRangeText, useSettings } from '../../settings/index.js';
-import { BoxInfoDialog, boxStyle } from '../../boxes/index.js';
+import { priceForBox, useSettings } from '../../settings/index.js';
+import { boxStyle } from '../../boxes/index.js';
 import { BookingDialog } from '../../booking/index.js';
-import { isActive, useMyReservations } from '../../reservations/index.js';
 import { useAgendaNav } from '../hooks/useAgendaNav.js';
-import { useViewAgenda } from '../hooks/useAgenda.js';
+import { useUpcoming, useViewAgenda } from '../hooks/useAgenda.js';
+import { useBoxHere } from '../hooks/useBoxHere.js';
+import { BoxGone, BoxShow } from '../components/BoxShow.jsx';
 import { DayCalendar, Legend } from '../components/DayCalendar.jsx';
 import { MonthLegend, MonthView } from '../components/MonthView.jsx';
 import { TenantChip, TenantSlot } from '../components/TenantSlot.jsx';
@@ -28,18 +25,9 @@ import { ViewSwitch } from '../components/ViewSwitch.jsx';
 import { WeekView } from '../components/WeekView.jsx';
 import { WaitlistDialog } from '../components/WaitlistDialog.jsx';
 import { BookingHint } from '../components/BookingHint.jsx';
-import { dayInfo } from '../utils/day-info.js';
+import { outlook, whenText } from '../utils/one-box.js';
 import { tenantEvent } from '../utils/month-events.js';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
-
-/** Próximo turno activo de la inquilina, para el acceso rápido del encabezado. */
-function useNextReservation() {
-  const { data } = useMyReservations();
-  const now = useNow();
-  return (data ?? [])
-    .filter((r) => isActive(r, now) && !isPast(r.date, r.end))
-    .sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start)[0];
-}
 
 /**
  * El último día que se puede reservar (la misma cuenta que hace el servidor), si lo que se está mirando se pasa de ahí.
@@ -51,111 +39,107 @@ function lastBookableIfBeyond({ view, day, weekStart }, settings) {
   return shownTo > last ? last : null;
 }
 
-/** Reservar: la agenda por día, semana o mes con los horarios libres, los propios y los ocupados. */
+/** Reservar en un box: sus fotos, qué tiene y sus horarios por día, semana o mes. */
 export function TenantAgendaPage() {
-  useTitle('Reservar');
-  const { user } = useSession();
   const navigate = useNavigate();
-  const nav = useAgendaNav('onzari-vista-reservar');
+  const nav = useAgendaNav('onzari-vista-reservar', 'semana');
   const settings = useSettings();
-  const agenda = useViewAgenda(nav);
-  const next = useNextReservation();
+  const query = useViewAgenda(nav);
+  const upcoming = useUpcoming();
+  const { boxId, boxes, box, agenda, missing, failed } = useBoxHere(query);
   const [booking, setBooking] = useState(null);
   const [waiting, setWaiting] = useState(null);
-  const [boxInfo, setBoxInfo] = useState(null);
   const s = settings.data;
-  const boxes = agenda.data?.boxes;
   const lastBookable = lastBookableIfBeyond(nav, s);
+  useTitle(box?.name ?? 'Reservar');
 
-  // Al entrar, si hoy ya no quedan horarios libres, abrir en el primer día que tenga (como la demo). En el mes no hace
-  // falta, y si ya eligió un día o vuelve a «Hoy» se queda donde pidió.
+  // Al entrar, si hoy ya no quedan horarios libres, abrir en el primer día que tenga. En el mes no hace falta, y si ya
+  // eligió un día o vuelve a «Hoy» se queda donde pidió.
   const picked = useRef(false);
   useEffect(() => {
-    const data = agenda.data;
     if (nav.explicit) picked.current = true;
-    if (picked.current || nav.view === 'mes' || data?.days[0]?.date !== nav.weekStart) return;
+    if (picked.current || nav.view === 'mes' || !upcoming.data) return;
     picked.current = true;
-    const t = today();
-    const first = data.days.find((d) => d.date >= t && dayInfo(d).free > 0);
-    if (!first) nav.goTo(addDays(nav.weekStart, 7));
-    else if (first.date !== t) nav.goTo(first.date);
-  }, [agenda.data, nav]);
+    const first = outlook(upcoming.data, boxId).next?.date;
+    if (first && first !== today()) nav.goTo(first, true);
+  }, [upcoming.data, boxId, nav]);
 
-  const agreed = agenda.data?.agreedPrice;
   // Lo que hace cada bloque al tocarlo, igual en el día y en la semana.
   const actions = {
-    onBook: (it, box, date) =>
+    onBook: (it, on, date) =>
       setBooking({
-        box,
-        boxStyle: boxStyle(boxes, box.id),
+        box: on,
+        boxStyle: boxStyle(boxes, on.id),
         date,
         start: it.start,
         end: it.end,
         price: it.price,
       }),
     onMine: () => navigate('/mis-reservas'),
-    onWait: (it, box, date) => setWaiting({ box, date, start: it.start, end: it.end, waiting: it.waiting }),
+    onWait: (it, on, date) =>
+      setWaiting({ box: on, date, start: it.start, end: it.end, waiting: it.waiting }),
   };
-  return (
-    <>
-      <section className="page-head">
-        <div>
-          <p className="eyebrow">Hola, {user.name.split(' ')[0]}</p>
-          <h1>Reservá tu box</h1>
-          {s && (
-            <p className="muted">
-              Turnos de {s.slotHours} h ·{' '}
-              {priceRangeText(boxes, agenda.data?.pricePerHour ?? s.pricePerHour, { agreed })} la hora
-            </p>
-          )}
-        </div>
-        {next && (
-          <button type="button" className="next-chip" onClick={() => navigate('/mis-reservas')}>
-            <Icon name="calendar" size={18} />
-            <span>
-              <small>Tu próximo turno{relDays(next.date) ? ` · ${relDays(next.date)}` : ''}</small>
-              <strong>
-                {next.box?.name} · {fmtDateShort(next.date)} · {shortRange(next.start, next.end)}
-              </strong>
-            </span>
-          </button>
-        )}
-      </section>
 
+  if (missing) return <BoxGone to="/agenda" />;
+  const prices = upcoming.data ?? query.data;
+  const hour = s && prices && priceForBox(box, prices.pricePerHour ?? s.pricePerHour, prices.agreedPrice);
+  const known = Number.isFinite(hour);
+  const soon = outlook(upcoming.data, boxId);
+  return (
+    <BoxShow
+      box={box}
+      boxes={boxes}
+      base="/agenda"
+      facts={[
+        {
+          label: 'Próximo turno libre',
+          value: soon && (soon.next ? whenText(soon.next) : 'Sin lugar en 14 días'),
+        },
+        {
+          label: s ? `Turno de ${hoursLabel(s.slotHours * 60)}` : 'Turno',
+          value: known && money(hour * s.slotHours),
+        },
+      ]}
+      cta="Elegir turno"
+      title="Elegí tu turno"
+      note={
+        known &&
+        `De ${shortRange(s.openMin, s.closeMin)}, en turnos de ${s.slotHours} h · ${money(hour)} la hora`
+      }
+      tools={<ViewSwitch nav={nav} />}
+      straight={nav.asked}
+      same={nav.same}
+      failed={failed}
+    >
       <BookingHint />
 
-      <div className="agenda-bar">
-        <ViewSwitch nav={nav} />
-      </div>
-
-      {(agenda.error && !agenda.data) || (settings.error && !s) ? (
+      {(query.error && !query.data) || (settings.error && !s) ? (
         <ErrorState
-          error={agenda.error ?? settings.error}
+          error={query.error ?? settings.error}
           onRetry={() => {
-            agenda.refetch();
+            query.refetch();
             settings.refetch();
           }}
         />
       ) : nav.view === 'mes' ? (
-        <MonthView agenda={agenda.data} nav={nav} isFetching={agenda.isFetching} eventOf={tenantEvent} />
+        <MonthView agenda={agenda} nav={nav} isFetching={query.isFetching} eventOf={tenantEvent} />
       ) : nav.view === 'semana' ? (
         <WeekView
-          agenda={agenda.data}
+          agenda={agenda}
           nav={nav}
-          isFetching={agenda.isFetching}
-          renderChip={(item, box, date) => <TenantChip item={item} box={box} date={date} {...actions} />}
+          solo
+          ahead
+          isFetching={query.isFetching}
+          renderChip={(item, on, date) => <TenantChip item={item} box={on} date={date} {...actions} />}
         />
       ) : (
         <DayCalendar
-          agenda={agenda.data}
+          agenda={agenda}
           settings={s}
-          pricePerHour={agenda.data?.pricePerHour}
           nav={nav}
-          isFetching={agenda.isFetching}
-          onBoxInfo={setBoxInfo}
-          renderItem={(item, box, date, pos) => (
-            <TenantSlot item={item} box={box} date={date} pos={pos} {...actions} />
-          )}
+          solo
+          isFetching={query.isFetching}
+          renderItem={(item, on, date) => <TenantSlot item={item} box={on} date={date} {...actions} />}
         />
       )}
 
@@ -165,7 +149,7 @@ export function TenantAgendaPage() {
         </p>
       )}
       {nav.view === 'mes' ? (
-        <MonthLegend boxes={boxes ?? []} />
+        <MonthLegend boxes={agenda?.boxes ?? []} />
       ) : (
         <Legend
           items={[
@@ -185,14 +169,6 @@ export function TenantAgendaPage() {
         />
       )}
       <WaitlistDialog slot={waiting} onClose={() => setWaiting(null)} />
-      <BoxInfoDialog
-        box={boxInfo}
-        style={boxInfo ? boxStyle(boxes, boxInfo.id) : undefined}
-        settings={s}
-        pricePerHour={agenda.data?.pricePerHour}
-        agreedPrice={agreed}
-        onClose={() => setBoxInfo(null)}
-      />
-    </>
+    </BoxShow>
   );
 }

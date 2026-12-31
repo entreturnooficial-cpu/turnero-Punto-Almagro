@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
 import { addDays, addMonths, startOfWeek, today } from '../../../shared/utils/format.js';
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -11,35 +11,39 @@ export const VIEWS = [
 ];
 const isView = (value) => VIEWS.some(([key]) => key === value);
 
-function savedView(storageKey) {
+function savedView(storageKey, first) {
   try {
     const value = localStorage.getItem(storageKey);
-    return isView(value) ? value : 'dia';
+    return isView(value) ? value : first;
   } catch {
-    return 'dia';
+    return first;
   }
 }
 
 /**
  * Qué se está mirando en la agenda: el día y la vista (por día, semana o mes). Viven en la URL (?dia=AAAA-MM-DD y
  * ?vista=) para que al recargar o volver atrás quede igual. La última vista elegida se guarda en este navegador
- * (storageKey) y es la que se abre la próxima vez; un link a un día abre ese día.
+ * (storageKey) y es la que se abre la próxima vez (first: la primera vez); un link a un día abre ese día.
  * dir indica hacia dónde se movió (para la animación).
  */
-export function useAgendaNav(storageKey) {
+export function useAgendaNav(storageKey, first = 'dia') {
   const [params, setParams] = useSearchParams();
+  const { state } = useLocation();
   const [dir, setDir] = useState(0);
-  const [saved, setSaved] = useState(() => savedView(storageKey));
-  const asked = params.get('dia');
-  const explicit = ISO.test(asked ?? '');
-  const day = explicit ? asked : today();
+  const [saved, setSaved] = useState(() => savedView(storageKey, first));
+  const askedDay = params.get('dia');
+  const explicit = ISO.test(askedDay ?? '');
+  const day = explicit ? askedDay : today();
   const askedView = params.get('vista');
   const view = isView(askedView) ? askedView : explicit ? 'dia' : saved;
   const weekStart = startOfWeek(day);
 
-  /** home: la vista que se abre cuando la URL no dice nada. Solo se anota lo que haga falta para no caer en esa. */
+  /**
+   * home: la vista que se abre cuando la URL no dice nada. Solo se anota lo que haga falta para no caer en esa.
+   * auto: el día lo eligió la página, no la persona.
+   */
   const go = useCallback(
-    (nextDay, nextView, home) => {
+    (nextDay, nextView, home, auto = false) => {
       setDir(nextDay > day ? 1 : nextDay < day ? -1 : 0);
       setParams(
         (p) => {
@@ -51,13 +55,13 @@ export function useAgendaNav(storageKey) {
           else next.set('vista', nextView);
           return next;
         },
-        { replace: true },
+        { replace: true, state: auto ? { auto } : null },
       );
     },
     [day, setParams],
   );
 
-  const goTo = useCallback((date) => go(date, view, saved), [go, view, saved]);
+  const goTo = useCallback((date, auto) => go(date, view, saved, auto), [go, view, saved]);
   /** Desde la semana o el mes: abrir ese día. No cambia la vista guardada. */
   const openDay = useCallback((date) => go(date, 'dia', saved), [go, saved]);
 
@@ -95,5 +99,24 @@ export function useAgendaNav(storageKey) {
   );
 
   // explicit: el día vino en la URL (si no, la página puede elegir uno mejor que hoy).
-  return { day, weekStart, view, dir, explicit, goTo, openDay, setView, shiftDay, shiftWeek, shiftMonth };
+  // asked: el día o la vista. chosen: el día lo eligió la persona.
+  const asked = explicit || isView(askedView);
+  const chosen = explicit && !state?.auto;
+  // Lo que hay que agregarle al link a otro box para que se abra igual: el mismo día y la misma vista.
+  const same = [chosen && `dia=${day}`, isView(askedView) && `vista=${askedView}`].filter(Boolean).join('&');
+  return {
+    day,
+    weekStart,
+    view,
+    dir,
+    explicit,
+    asked,
+    same: same && `?${same}`,
+    goTo,
+    openDay,
+    setView,
+    shiftDay,
+    shiftWeek,
+    shiftMonth,
+  };
 }

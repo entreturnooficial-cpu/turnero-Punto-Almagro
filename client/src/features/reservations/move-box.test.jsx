@@ -33,7 +33,7 @@ async function pickBox2({ reservation = manana(), prices = { b1: 40000, b2: 6000
       ...over,
     }),
   );
-  renderApp('/admin/agenda');
+  renderApp('/admin/agenda/todos');
   const user = userEvent.setup();
   await openReservation(user);
   await user.click(await screen.findByRole('button', { name: 'Cambiar de día' }));
@@ -143,7 +143,7 @@ describe('la administradora pasa un turno a otro box', () => {
         ],
       }),
     );
-    renderApp('/admin/agenda');
+    renderApp('/admin/agenda/todos');
     const user = userEvent.setup();
     await openReservation(user);
     expect(
@@ -160,7 +160,7 @@ describe('la administradora pasa un turno a otro box', () => {
         'GET /bookings/r5': () => [200, { reservation: waiting }],
       }),
     );
-    renderApp('/admin/agenda');
+    renderApp('/admin/agenda/todos');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('link', { name: /1 cambio de box sin confirmar/ }));
     const panel = (await screen.findByRole('heading', { name: 'Cambios de box sin confirmar' })).closest(

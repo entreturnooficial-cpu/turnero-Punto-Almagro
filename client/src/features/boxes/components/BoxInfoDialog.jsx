@@ -8,8 +8,8 @@ import { priceForBox } from '../../settings/utils/pricing.js';
  * Qué tiene un box y cuánto sale el turno: `agreedPrice`, si quien mira tiene un precio arreglado; si no,
  * el propio del box; si no, `pricePerHour` (el de la categoría de quien mira, o el general).
  */
-export function BoxInfoDialog({ box, style, settings, pricePerHour, agreedPrice, onClose }) {
-  const price = priceForBox(box, pricePerHour ?? settings?.pricePerHour, agreedPrice);
+export function BoxInfoDialog({ box, style, settings, onClose }) {
+  const price = priceForBox(box, settings?.pricePerHour);
   return (
     <Modal
       open={Boolean(box)}
@@ -29,6 +29,7 @@ export function BoxInfoDialog({ box, style, settings, pricePerHour, agreedPrice,
       {box && (
         <>
           <PhotoGallery photos={photosOf('boxes', box)} name={box.name} />
+          {box.ideal && <p className="lead">Ideal para {box.ideal}.</p>}
           {box.desc && <p className="lead">{box.desc}</p>}
           {settings && (
             <dl className="details">

@@ -20,7 +20,7 @@ const eventsOf = (data, boxes, eventOf) =>
   boxes
     .flatMap((box) =>
       (data?.boxes[box.id] ?? []).flatMap((item) => {
-        const event = eventOf(item, box);
+        const event = eventOf(item);
         return event ? [{ ...event, box, start: item.start, end: item.end }] : [];
       }),
     )
@@ -59,7 +59,7 @@ function MonthDay({ date, month, data, boxes, eventOf, onOpen }) {
             >
               <i />
               <span>
-                {shortRange(e.start, e.end)} {e.text}
+                {shortRange(e.start, e.end)} {!e.brief && e.text}
               </span>
             </span>
           ))}
@@ -80,7 +80,7 @@ function MonthDay({ date, month, data, boxes, eventOf, onOpen }) {
 
 /**
  * El mes entero: cada día dice cuántos turnos libres quedan y qué hay anotado; al tocarlo se abre. En el celular lo
- * anotado son puntos con el color de su box. eventOf(item, box) elige qué se anota (ver utils/month-events.js).
+ * anotado son puntos con el color de su box. eventOf(item) elige qué se anota (ver utils/month-events.js).
  */
 export function MonthView({ agenda, nav, eventOf, isFetching = false }) {
   const month = nav.day.slice(0, 7);
@@ -119,7 +119,7 @@ export function MonthView({ agenda, nav, eventOf, isFetching = false }) {
   );
 }
 
-/** Referencias del mes. own: también lo que usa la administradora. */
+/** Referencias del mes. own: también lo que usa la administradora; sin él, es la profesional y ve sus turnos. */
 export function MonthLegend({ boxes, own = false }) {
   return (
     <div className="legend">
@@ -130,7 +130,7 @@ export function MonthLegend({ boxes, own = false }) {
       {boxes.map((b) => (
         <span key={b.id}>
           <i className="box-dot" style={boxStyle(boxes, b.id)} />
-          {b.name}
+          {own ? b.name : 'Tus turnos'}
         </span>
       ))}
       {own && (

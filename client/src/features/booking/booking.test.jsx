@@ -63,7 +63,7 @@ describe('reservar en dos pasos (solo Mercado Pago)', () => {
         },
       }),
     );
-    renderApp('/agenda');
+    renderApp('/agenda/b1?vista=dia');
     const user = userEvent.setup();
     const dialog = await openBooking(user);
 
@@ -113,7 +113,7 @@ describe('reservar en dos pasos (solo Mercado Pago)', () => {
         ],
       }),
     );
-    renderApp('/agenda');
+    renderApp('/agenda/b1?vista=dia');
     const user = userEvent.setup();
     const dialog = await openBooking(user);
     await user.click(within(dialog).getByRole('button', { name: '4 semanas' }));
@@ -149,7 +149,7 @@ describe('reservar en dos pasos (solo Mercado Pago)', () => {
         ],
       }),
     );
-    renderApp('/agenda');
+    renderApp('/agenda/b1?vista=dia');
     const user = userEvent.setup();
     const dialog = await openBooking(user);
     await user.click(within(dialog).getByRole('button', { name: /Agregar días/ }));
@@ -198,7 +198,7 @@ describe('reservar en dos pasos (solo Mercado Pago)', () => {
         'POST /bookings': () => [409, { error: { code: 'CONFLICT', message: 'Probando.' } }],
       }),
     );
-    renderApp('/agenda');
+    renderApp('/agenda/b1?vista=dia');
     const user = userEvent.setup();
     const dialog = await openBooking(user);
     await user.click(within(dialog).getByRole('button', { name: '4 semanas' }));
@@ -261,7 +261,7 @@ describe('reservar en dos pasos (solo Mercado Pago)', () => {
         'POST /bookings': () => [409, { error: { code: 'CONFLICT', message: 'Probando.' } }],
       }),
     );
-    renderApp('/agenda');
+    renderApp('/agenda/b1?vista=dia');
     const user = userEvent.setup();
     const dialog = await openBooking(user);
     const machine = await within(dialog).findByRole('checkbox', { name: /Radiofrecuencia/ });
@@ -294,7 +294,7 @@ describe('reservar en dos pasos (solo Mercado Pago)', () => {
 
   it('dice cuánto suma la máquina en todos los turnos y que también se alquila por hora', async () => {
     mockApi(tenantApi());
-    renderApp('/agenda');
+    renderApp('/agenda/b1?vista=dia');
     const user = userEvent.setup();
     const dialog = within(await openBooking(user));
     const machine = await dialog.findByRole('checkbox', { name: /Radiofrecuencia/ });
@@ -329,7 +329,7 @@ describe('reservar en dos pasos (solo Mercado Pago)', () => {
         .map(([url]) => String(url))
         .filter((url) => url.includes('/catalog/machines/availability'))
         .map((url) => new URL(url, 'http://localhost').searchParams.get('date'));
-    renderApp('/agenda');
+    renderApp('/agenda/b1?vista=dia');
     const user = userEvent.setup();
     const dialog = await openBooking(user);
     await user.click(await within(dialog).findByRole('checkbox', { name: /Radiofrecuencia/ }));
@@ -359,7 +359,7 @@ describe('reservar en dos pasos (solo Mercado Pago)', () => {
 
   it('muestra los términos encima de la reserva sin cerrarla', async () => {
     mockApi(tenantApi());
-    renderApp('/agenda');
+    renderApp('/agenda/b1?vista=dia');
     const user = userEvent.setup();
     const dialog = await openBooking(user);
     await user.click(within(dialog).getByRole('button', { name: /Todo ahora/ }));

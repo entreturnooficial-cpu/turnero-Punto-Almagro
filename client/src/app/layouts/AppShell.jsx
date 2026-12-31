@@ -1,3 +1,4 @@
+import { useLayoutEffect } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
 import { Brand } from '../../shared/ui/Brand.jsx';
 import { Icon } from '../../shared/ui/Icon.jsx';
@@ -7,6 +8,18 @@ import { useStats } from '../../features/stats/index.js';
 import { NotificationBell } from '../../features/notifications/index.js';
 import { NAV } from '../navigation.js';
 import { PreviewBar } from './PreviewBar.jsx';
+
+/**
+ * Cada sección se abre arriba de todo: el que se desplaza es #app, y se acuerda de dónde estaba en la anterior. Va
+ * antes que la sección, así una que va derecho a su parte (un link a un día de la agenda) baja después.
+ */
+function ToTop() {
+  useLayoutEffect(() => {
+    const app = document.getElementById('app');
+    if (app) app.scrollTop = 0;
+  }, []);
+  return null;
+}
 
 /**
  * Marco de la app logueada: barra superior con las secciones (en la compu), barra de pestañas
@@ -56,6 +69,7 @@ export function AppShell() {
       </header>
 
       <main className="container enter" key={pathname}>
+        <ToTop />
         <Outlet />
       </main>
 

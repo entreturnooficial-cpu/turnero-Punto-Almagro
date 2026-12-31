@@ -98,7 +98,7 @@ it('la administradora la ve en la agenda y en el detalle, y la puede quitar', as
       'POST /bookings/r5/machines/m1/remove': () => [200, { reservation: r, refund: removal }],
     }),
   );
-  renderApp('/admin/agenda');
+  renderApp('/admin/agenda/todos');
   const user = userEvent.setup();
   const slot = await screen.findByRole(
     'button',

@@ -52,9 +52,18 @@ function DayStrip({ weekStart, day, days, onPick }) {
 /**
  * Agenda de un día con una columna por box y los bloques en proporción a su duración.
  * renderItem(item, box, date, pos) dibuja cada bloque; pos.style lo ubica en la grilla.
+ * solo: es la de un box; sus turnos van uno al lado del otro, sin la grilla de horas.
  * La usan la inquilina y la administradora.
  */
-export function DayCalendar({ agenda, settings, nav, renderItem, onBoxInfo, isFetching = false }) {
+export function DayCalendar({
+  agenda,
+  settings,
+  nav,
+  renderItem,
+  onBoxInfo,
+  solo = false,
+  isFetching = false,
+}) {
   const { day, weekStart, dir, goTo, shiftDay, shiftWeek } = nav;
   const boxes = agenda?.boxes ?? [];
   const dayData = agenda?.days.find((d) => d.date === day);
@@ -91,6 +100,21 @@ export function DayCalendar({ agenda, settings, nav, renderItem, onBoxInfo, isFe
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => shiftDay(1)}>
             Ver el día siguiente <Icon name="right" size={16} />
           </button>
+        </div>
+      );
+    } else if (solo && boxes.length === 1) {
+      const [box] = boxes;
+      grid = (
+        <div className={`solo-cards${anim}`} key={day} role="list" aria-label={box.name}>
+          {lists[0].map((it, n) => (
+            <div
+              role="listitem"
+              key={`${it.kind}-${it.start}-${it.end}`}
+              style={{ '--i': n, '--len': (it.end - it.start) / 60 }}
+            >
+              {renderItem(it, box, day, {})}
+            </div>
+          ))}
         </div>
       );
     } else {

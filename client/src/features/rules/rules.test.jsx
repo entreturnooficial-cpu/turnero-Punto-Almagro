@@ -43,16 +43,18 @@ describe('reglamento', () => {
 
     const box1 = card('Box 1');
     expect(box1.getByText('1 de 2')).toBeInTheDocument();
-    expect(box1.getByRole('button', { name: 'Foto anterior' })).toBeDisabled();
+    expect(box1.getByRole('button', { name: 'Foto anterior' })).toHaveAttribute('aria-disabled', 'true');
     await user.click(box1.getByRole('button', { name: 'Foto siguiente' }));
     expect(box1.getByText('2 de 2')).toBeInTheDocument();
-    expect(box1.getByRole('button', { name: 'Foto siguiente' })).toBeDisabled();
+    expect(box1.getByRole('button', { name: 'Foto siguiente' })).toHaveAttribute('aria-disabled', 'true');
 
     const photo = box1.getByRole('img', { name: 'Box 1, foto 2 de 2' });
     expect(photo).toHaveAttribute('src', '/api/catalog/boxes/b1/photos/bb');
     await user.click(photo);
     const big = within(screen.getByRole('dialog', { name: 'Box 1' }));
     expect(big.getByText('2 de 2')).toBeInTheDocument(); // arranca en la que tocó
+    await user.keyboard('{ArrowLeft}');
+    expect(big.getByText('1 de 2')).toBeInTheDocument();
     await user.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).toBeNull();
   });

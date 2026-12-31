@@ -52,7 +52,7 @@ test('si el horario se libera, Laura recibe el aviso y lo puede reservar', async
   });
 
   await loginByApi(page, USERS.laura);
-  await openTenantAgenda(page, freeDay);
+  await openTenantAgenda(page, freeDay, 'Box 3');
   await page.getByRole('button', { name: 'Box 3 de 12:00 a 16:00: ocupado. Avisame si se libera' }).click();
   await dialog(page, 'Horario ocupado').getByRole('button', { name: 'Avisame si se libera' }).click();
   await expect(toasts(page)).toContainText('Listo: te avisamos si se libera.');

@@ -31,7 +31,7 @@ test.describe('Agenda de Yanina', () => {
     await expect(blocked).toContainText('Pacientes propios e2e');
 
     // El aviso trae "Deshacer" (dura 6 segundos).
-    const notice = toasts(page).locator('.toast').filter({ hasText: 'Horario bloqueado.' });
+    const notice = toasts(page).locator('.toast').filter({ hasText: 'Horario bloqueado en Box 2.' });
     await notice.getByRole('button', { name: 'Deshacer' }).click();
     await expect(toasts(page)).toContainText('Listo, se deshizo el bloqueo.');
     await expect(blocked).toBeHidden();

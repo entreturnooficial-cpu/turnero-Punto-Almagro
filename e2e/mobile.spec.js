@@ -51,6 +51,22 @@ async function expectWholeText(locator, name) {
   expect(extra, `«${name}» se sale ${extra} px`).toBeLessThanOrEqual(1);
 }
 
+/** Ninguna palabra quedó partida en dos renglones (los nombres de la portada se achican para que no pase). */
+async function expectWholeWords(locator, name) {
+  const cut = await locator.evaluate((el) => {
+    const text = el.firstChild;
+    return [...text.data.matchAll(/\S+/g)]
+      .filter(({ 0: word, index }) => {
+        const range = document.createRange();
+        range.setStart(text, index);
+        range.setEnd(text, index + word.length);
+        return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size > 1;
+      })
+      .map(([word]) => word);
+  });
+  expect(cut, `«${name}»: palabras partidas`).toEqual([]);
+}
+
 test.use({ reducedMotion: 'reduce' }); // la hoja aparece sin la animación de entrada
 
 test('celular: con fotos del lugar, al ingresar se ven y el formulario entra sin bajar', async ({ page }) => {
@@ -83,9 +99,11 @@ test('celular: ingresar, agenda sin scroll horizontal y la reserva se abre como 
   await expectNoHorizontalScroll(page);
 
   await loginByForm(page, USERS.laura);
-  await expect(page.getByRole('heading', { name: 'Reservá tu box' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^¿Dónde vas a atender/ })).toBeVisible();
+  await expectNoHorizontalScroll(page);
+  await expectNoOuterScroll(page);
 
-  await openTenantAgenda(page, freeDay);
+  await openTenantAgenda(page, freeDay, 'Box 2');
   await expectNoHorizontalScroll(page);
   // En el celular la navegación es la barra de pestañas de abajo.
   const tabs = page.getByRole('navigation', { name: 'Secciones' });
@@ -114,7 +132,8 @@ test('celular: ingresar, agenda sin scroll horizontal y la reserva se abre como 
 test('celular: las pantallas de la administradora no tienen scroll horizontal', async ({ page }) => {
   await loginByApi(page, USERS.yanina);
   for (const [path, title] of [
-    ['/admin/agenda', 'Agenda de boxes'],
+    ['/admin/agenda', /^¿Cuál querés ver/],
+    ['/admin/agenda/todos', 'Agenda de boxes'],
     ['/admin/agenda?vista=semana', 'Agenda de boxes'],
     ['/admin/pagos', 'Pagos'],
     ['/admin/resumen', null],
@@ -144,10 +163,15 @@ test('celular: la semana y el mes entran a lo ancho, en Reservar y en la Agenda 
       ['mes', /: \d+ libres?/],
     ]) {
       await who.goto(`${path}?vista=${view}`);
-      await expect(who.getByRole('button', { name: day }).last()).toBeVisible();
-      await expectNoHorizontalScroll(who);
-      const extra = await who.locator('.cal').evaluate((el) => el.scrollWidth - el.clientWidth);
-      expect(extra, `${path} por ${view} sobra ${extra} px`).toBe(0);
+      // La de Yanina, además de un box solo, con todos juntos.
+      const agendas = path === '/agenda' ? ['Box 1: ver turnos'] : ['Todos', 'Box 1'];
+      for (const name of agendas) {
+        await who.getByRole('link', { name, exact: true }).tap();
+        await expect(who.getByRole('button', { name: day }).last()).toBeVisible();
+        await expectNoHorizontalScroll(who);
+        const extra = await who.locator('.cal').evaluate((el) => el.scrollWidth - el.clientWidth);
+        expect(extra, `${who.url()} por ${view} sobra ${extra} px`).toBe(0);
+      }
     }
   }
 });
@@ -199,8 +223,9 @@ test('celular: alquilar una máquina por horas entra en la pantalla y se toca bi
   await expectNoOuterScroll(page);
 });
 
-test('el nombre de cada consultorio se lee entero en la agenda, en celular y en tablet', async ({
+test('el nombre de cada consultorio se lee entero en la portada y en la agenda, en celular y en tablet', async ({
   page,
+  openAs,
   freeDay,
 }) => {
   const names = {
@@ -208,15 +233,50 @@ test('el nombre de cada consultorio se lee entero en la agenda, en celular y en 
     'Box 2': 'Consultorio de kinesiología',
     'Box 3': 'Consultorio 3',
   };
+  const yanina = await openAs(USERS.yanina);
   await renameBoxes(page, names);
+  await renameBoxes(yanina, names);
   await loginByApi(page, USERS.laura);
   for (const width of [360, 768]) {
     await page.setViewportSize({ width, height: 740 });
-    await page.goto(`/agenda?dia=${freeDay}`);
+    await page.goto('/agenda');
     for (const name of Object.values(names)) {
-      await expectWholeText(page.getByRole('button', { name: `Qué tiene ${name}` }).getByText(name), name);
+      const door = page
+        .getByRole('article')
+        .filter({ has: page.getByRole('link', { name: `${name}: ver` }) });
+      await expectWholeText(door.getByRole('heading', { name }), name);
+      await expectWholeWords(door.getByRole('heading', { name }), name);
+    }
+    await expectNoHorizontalScroll(page);
+    await yanina.setViewportSize({ width, height: 740 });
+    await yanina.goto(`/admin/agenda?dia=${freeDay}`);
+    for (const name of Object.values(names)) {
+      await expectWholeText(yanina.getByRole('button', { name: `Qué tiene ${name}` }).getByText(name), name);
     }
   }
+});
+
+test('celular: con dos consultorios, las puertas van lado a lado y los nombres se leen enteros', async ({
+  page,
+}) => {
+  const names = { 'Box 1': 'Consultorio de kinesiología', 'Box 2': 'Otorrinolaringología' };
+  await page.route(/\/api\/(agenda|boxes)(\?|$)/, async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    json.boxes = json.boxes.slice(0, 2).map((b) => ({ ...b, name: names[b.name] ?? b.name }));
+    await route.fulfill({ response, json });
+  });
+  await loginByApi(page, USERS.laura);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/agenda');
+  await expect(page.locator('.doors')).toHaveAttribute('data-count', '2');
+  for (const name of Object.values(names)) {
+    const title = page.getByRole('heading', { level: 2, name }).first();
+    await expectWholeText(title, name);
+    await expectWholeWords(title, name);
+  }
+  await expectNoHorizontalScroll(page);
+  await expectNoOuterScroll(page);
 });
 
 test('celular: en «Ingresos por box» un nombre largo no pisa la barra de al lado', async ({ page }) => {
@@ -227,10 +287,12 @@ test('celular: en «Ingresos por box» un nombre largo no pisa la barra de al la
   await expectWholeText(row.getByText('Otorrinolaringología'), 'Otorrinolaringología');
 });
 
-test('celular: ninguna pantalla se desplaza por fuera del marco', async ({ page, openAs }) => {
+test('celular: ninguna pantalla se desplaza por fuera del marco', async ({ page, openAs, freeDay }) => {
   await loginByApi(page, USERS.laura);
   await page.goto('/mis-reservas');
   await expect(page.getByRole('article').first()).toBeVisible();
+  await expectNoOuterScroll(page);
+  await openTenantAgenda(page, freeDay);
   await expectNoOuterScroll(page);
 
   const yanina = await openAs(USERS.yanina);

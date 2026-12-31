@@ -1,0 +1,987 @@
+/*
+ * La página de un box (components/BoxShow.jsx): sus fotos de lado a lado, qué tiene y sus horarios. Comparte curvas,
+ * fotos y colores con la portada (doors.css): es la puerta, abierta del todo.
+ */
+.room {
+  --side: clamp(20px, 2.8vw, 56px);
+  --edge: max(
+    var(--side),
+    calc((100% - 1500px) / 2 + var(--side))
+  ); /* donde empieza lo de abajo (.room-gear) */
+  --words-at: var(--edge);
+  padding-bottom: calc(var(--tabs) + 5rem);
+  overflow-anchor: none; /* a dónde va la página al abrirse lo decide components/BoxShow.jsx */
+}
+.room.is-right {
+  --words-at: calc(50% + var(--side));
+}
+/* El nombre arriba y la placa abajo; con un nombre largo, crece. */
+.room-head {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 22px;
+  min-height: clamp(420px, calc(var(--free, 800px) - 300px), 760px);
+  overflow: clip;
+  color: var(--photo-ink);
+}
+.room:is(.is-slim, .no-photo) .room-head {
+  min-height: clamp(320px, calc(var(--free, 800px) * 0.44), 420px);
+}
+/* Volviendo para atrás con el teclado, lo elegido no queda atrás de la barra de arriba. */
+.room :is(a, button) {
+  scroll-margin-top: 84px;
+}
+.room-view {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: var(--busy);
+  touch-action: pan-y;
+  container: view / size;
+}
+.room-sink,
+.room-drift {
+  position: absolute;
+  inset: 0;
+}
+.room-view .whole {
+  --w: max(calc(100cqw + 24px), calc((100cqh + 20px) * var(--ar)));
+  left: calc((100cqw - var(--w)) / 2);
+  top: calc((100cqh - var(--h)) * 0.4);
+  opacity: 0;
+  transform: scale(1.035);
+  transition:
+    opacity 0.45s ease,
+    transform 1s var(--ease-pass);
+}
+/* La primera es la de la puerta; en las demás se mira más abajo, donde están los muebles. */
+.room-view .whole + .whole {
+  top: calc((100cqh - var(--h)) * 0.65);
+}
+.room-view .whole.is-on.is-ready {
+  opacity: 1;
+  transform: none;
+}
+.room.no-photo .room-view {
+  background: linear-gradient(160deg, var(--surface-2), var(--busy));
+}
+.room-view::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 46% 70% at calc(var(--veil-at, 0%) + 14%) 28%,
+    rgba(var(--photo-veil), 0.42),
+    rgba(var(--photo-veil), 0.2) 55%,
+    rgba(var(--photo-veil), 0) 100%
+  );
+  box-shadow:
+    inset 0 26px 40px -28px rgba(10, 20, 18, 0.45),
+    inset 0 -60px 80px -60px rgba(10, 20, 18, 0.35);
+  transition: opacity 0.4s ease;
+}
+.room.is-right .room-view {
+  --veil-at: 50%;
+}
+.room[data-looking] .room-view::after {
+  opacity: 0.35;
+}
+/* Al bajar, la foto se hunde más despacio que la página. */
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    #app {
+      scroll-timeline: --page block;
+    }
+    .room-sink {
+      animation: sink linear both;
+      animation-timeline: --page;
+      animation-range: 0 780px;
+    }
+    @keyframes sink {
+      to {
+        transform: translateY(150px);
+      }
+    }
+  }
+}
+
+.room-wall {
+  display: none;
+  left: 100%;
+  transition: none;
+}
+.room.is-right .room-wall {
+  left: 0;
+}
+html[data-vt='cross'] .room-wall {
+  display: block;
+  view-transition-name: wall;
+}
+
+.room-top {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  z-index: 5;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  transform: translateX(-50%);
+}
+.room-top > .glass {
+  --glass-r: 25px;
+}
+.room-switch {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 50px;
+  padding: 5px;
+  font-size: 0.98rem;
+  font-weight: 700;
+}
+.room-switch a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 17px;
+  border-radius: 20px;
+  color: inherit;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.2s ease;
+}
+/* Un nombre largo no corre a los demás afuera de la pantalla. */
+.room-switch a > span {
+  overflow: hidden;
+  max-width: 46vw;
+  text-overflow: ellipsis;
+}
+.room-switch .room-back {
+  padding-left: 11px;
+}
+.room-switch a.active {
+  background: var(--glass-ink);
+  color: var(--surface);
+}
+.room-switch-line {
+  width: 1px;
+  height: 22px;
+  margin: 0 6px;
+  background: var(--glass-rule);
+}
+@media (hover: hover) {
+  .room-switch a:not(.active):hover {
+    background: var(--glass-track);
+  }
+}
+/* Fuera de la foto (la agenda con todos juntos). */
+.page-head > div:has(.room-switch) {
+  min-width: 0;
+}
+.page-head .room-switch {
+  overflow-x: auto;
+  scrollbar-width: none;
+  width: max-content;
+  max-width: 100%;
+  margin: 0 0 14px;
+  min-height: 0;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--busy);
+  --glass-ink: var(--ink);
+  --glass-rule: var(--line-strong);
+  --glass-track: color-mix(in srgb, var(--ink) 8%, transparent);
+}
+.page-head .room-switch a {
+  min-height: 36px;
+}
+
+.room-words {
+  position: relative;
+  z-index: 2;
+  max-width: calc(50% - var(--side));
+  margin: 88px 0 0 var(--words-at);
+  text-shadow: var(--photo-halo);
+  transition:
+    opacity 0.3s ease,
+    transform 0.5s var(--ease-out);
+}
+.room.is-slim .room-words {
+  margin-top: 78px;
+}
+.room-words h1 {
+  --fits: calc((50cqw - 2 * var(--side)) / (var(--letters) * 0.56));
+  position: relative;
+  left: -0.04em;
+  width: fit-content;
+  font-size: clamp(1.2rem, min(7.4cqw, var(--fits)), 8.5rem);
+  line-height: 0.96;
+  letter-spacing: -0.034em;
+  overflow-wrap: anywhere;
+}
+.room.is-slim .room-words h1 {
+  font-size: clamp(1.2rem, min(5cqw, var(--fits)), 5rem);
+}
+.room-words h1:focus {
+  outline: none;
+}
+.room-words p {
+  max-width: 20em;
+  margin-top: 0.8em;
+  font-size: clamp(1.08rem, 1.6cqw, 1.7rem);
+  font-weight: 600;
+  line-height: 1.36;
+  text-wrap: balance;
+}
+.room.is-slim .room-words p {
+  max-width: 30em;
+  margin-top: 0.6em;
+  font-size: 1.12rem;
+}
+.room-ideal {
+  display: none;
+}
+/* Mirando otra foto, el nombre se corre para no taparla. */
+.room[data-looking] .room-words {
+  opacity: 0;
+  transform: translateY(-14px);
+  pointer-events: none;
+}
+
+.room-card {
+  --glass-r: 28px;
+  --gap: clamp(14px, 1.8cqw, 26px);
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  align-self: flex-start;
+  gap: 14px var(--gap);
+  max-width: calc(50% - 2 * var(--side)); /* la otra mitad es de las miniaturas */
+  margin: 0 0 26px var(--words-at);
+  padding: 18px 20px 18px 26px;
+}
+.room-card:not(:has(.btn)) {
+  padding-right: 26px;
+}
+.room-card p {
+  min-width: 0;
+}
+.room-card p + p {
+  padding-left: var(--gap);
+  border-left: 1px solid var(--glass-rule);
+}
+.room-card .glass-label {
+  white-space: nowrap;
+}
+.room-card strong {
+  display: block;
+  overflow: hidden;
+  margin-top: 2px;
+  font-family: var(--font-display);
+  font-size: clamp(1.3rem, 1.75cqw, 1.9rem);
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.room-card .btn {
+  flex: 1 0 auto;
+  min-height: 48px;
+  padding-inline: 22px;
+  font-size: 1rem;
+  box-shadow: none;
+}
+
+.room-thumbs {
+  --air: 12px; /* lugar para la elegida, que sube, y las sombras */
+  position: absolute;
+  right: var(--edge);
+  bottom: calc(26px - var(--air));
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  gap: calc(15px - var(--air));
+  max-width: calc(50% - 2 * var(--side));
+}
+.room.is-right .room-thumbs {
+  right: auto;
+  left: calc(var(--edge) - var(--air));
+}
+.thumb-row {
+  position: relative;
+  display: flex;
+  gap: 9px;
+  min-width: 0;
+  padding: var(--air);
+  overflow-x: auto;
+  scroll-behavior: smooth;
+  scrollbar-width: none;
+}
+.thumb {
+  position: relative;
+  flex: none;
+  width: 58px;
+  height: 74px;
+  padding: 0;
+  overflow: hidden;
+  border: 2px solid #fff;
+  border-radius: 14px;
+  background: var(--busy);
+  box-shadow: 0 6px 18px rgba(10, 20, 18, 0.35);
+  cursor: pointer;
+  transition: transform 0.3s var(--ease-out);
+}
+.thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.thumb::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 20, 18, 0.34);
+  transition: opacity 0.25s ease;
+}
+.thumb[aria-pressed='true'] {
+  transform: translateY(-6px);
+  box-shadow:
+    0 0 0 3px var(--accent),
+    0 12px 24px rgba(10, 20, 18, 0.4);
+}
+.thumb[aria-pressed='true']::after {
+  opacity: 0;
+}
+@media (hover: hover) {
+  .thumb:hover::after {
+    opacity: 0;
+  }
+}
+.thumb-all {
+  flex: none;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #101d1b;
+  font-size: 0.94rem;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 6px 18px rgba(10, 20, 18, 0.3);
+  cursor: pointer;
+  transition: transform 0.16s ease-out;
+}
+:is(.thumb-all, .thumb):active {
+  transform: scale(0.97);
+}
+
+.room-gear,
+.room-turns {
+  max-width: 1500px;
+  margin-inline: auto;
+  padding-inline: var(--side);
+}
+.room-gear {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 10px 26px;
+  padding-top: 24px;
+}
+.room-gear h2 {
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  letter-spacing: -0.025em;
+}
+.room-gear ul {
+  display: flex;
+  flex: 1 1 520px;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.room-gear li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.room-gear li .ico {
+  align-self: center;
+  color: var(--accent);
+}
+.room-gear p {
+  flex-basis: 100%;
+  max-width: 70ch;
+  color: var(--muted);
+}
+
+/* Llena la pantalla aunque haya poco: así un link a un día llega hasta acá, y al cambiar de semana no salta. */
+.room-turns {
+  min-height: calc(var(--free, 0px) - 46px);
+  padding-top: 40px;
+  scroll-margin-top: 46px;
+}
+.room-turns-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;
+  margin-bottom: 18px;
+}
+.room-turns-head h2 {
+  font-family: var(--font-display);
+  font-size: clamp(1.8rem, 3cqw, 2.9rem);
+  line-height: 1;
+  letter-spacing: -0.034em;
+}
+.room-turns-head p {
+  margin-top: 9px;
+}
+.room-turns-head .head-actions {
+  margin: 0;
+}
+
+/* ---------- La entrada, cuando no se viene de la portada ---------- */
+.room.is-fresh .room-drift .whole img {
+  animation: come-near 1100ms var(--ease-out) both;
+}
+/* La placa y la barra de arriba, que son de vidrio, entran como las de la portada (doors.css). */
+.room.is-fresh .room-words > *,
+.room.is-fresh .room-thumbs {
+  animation: rise-in 640ms var(--ease-out) 160ms backwards;
+}
+.room-gear h2,
+.room-gear li,
+.room-gear p {
+  animation: rise-in 520ms var(--ease-out) both;
+  animation-delay: calc(260ms + var(--i, 0) * 34ms);
+}
+.room-turns-head {
+  animation: rise-in 600ms var(--ease-out) 320ms both;
+}
+/* Una sola vez, al abrir: al cambiar de día o de vista, lo de adentro trae su propia entrada. */
+.room-cal {
+  animation: rise-in 600ms var(--ease-out) 380ms both;
+}
+
+/* ---------- La semana y el día de un solo box ---------- */
+.solo-week {
+  display: grid;
+  grid-template-columns: 48px repeat(7, minmax(0, 1fr));
+  gap: 8px;
+}
+.solo-times {
+  position: relative;
+  margin-top: 44px;
+}
+.solo-times span {
+  position: absolute;
+  top: calc(var(--from) * var(--hour) + 11px);
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.solo-date {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  width: 100%;
+  height: 40px;
+  margin-bottom: 4px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--muted);
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.solo-date:hover {
+  background: var(--surface-2);
+}
+.solo-date strong {
+  color: var(--ink);
+  font-family: var(--font-display);
+  font-size: 1.7rem;
+  line-height: 40px;
+  letter-spacing: -0.03em;
+}
+.solo-day.past .solo-date strong {
+  color: var(--muted);
+}
+.solo-day.is-today :is(.solo-date, .solo-date strong) {
+  color: var(--accent);
+}
+.solo-turns {
+  position: relative;
+  height: calc(var(--hours) * var(--hour));
+}
+.solo-turn {
+  position: absolute;
+  inset-inline: 0;
+  top: calc(var(--from) * var(--hour) + 3px);
+  height: calc(var(--len) * var(--hour) - 6px);
+}
+.solo-turn,
+.solo-shut {
+  animation: rise-in 0.45s var(--ease-out) both;
+  animation-delay: calc(var(--i) * 34ms);
+}
+.solo-turn .chip {
+  position: relative;
+  height: 100%;
+  padding: 9px 12px;
+  border-radius: 14px;
+  font-size: 0.92rem;
+  line-height: 1.3;
+  transition:
+    transform 0.16s ease-out,
+    background 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.solo-turn button.chip:hover {
+  filter: none;
+}
+.solo-turn button.chip:active {
+  transform: scale(0.975);
+}
+.solo-turn .chip-free {
+  border-color: var(--accent);
+  background: var(--surface);
+  color: var(--accent-strong);
+  box-shadow: var(--shadow);
+}
+.solo-turn button.chip-free:hover {
+  background: var(--accent-soft);
+}
+/* El «+» dice que se toca. */
+.solo-turn button.chip-free::after {
+  content: '';
+  position: absolute;
+  right: 11px;
+  bottom: 11px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background:
+    linear-gradient(currentColor 0 0) center / 9px 2px no-repeat,
+    linear-gradient(currentColor 0 0) center / 2px 9px no-repeat;
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 35%, transparent);
+  transition: transform 0.35s var(--ease-out);
+}
+.solo-turn button.chip-free:hover::after {
+  transform: scale(1.12);
+}
+/* Los cortos (components/WeekView.jsx): menos margen; los muy cortos, además, en un renglón. */
+@container app (min-width: 861px) {
+  .solo-turn:is(.is-short, .is-tiny) .chip {
+    padding: 3px 11px;
+    line-height: 1.25;
+  }
+  .solo-turn.is-short button.chip-free::after {
+    top: 0;
+    bottom: 0;
+    margin-block: auto;
+  }
+  .solo-turn.is-tiny .chip {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 6px;
+    overflow: hidden;
+    padding-inline: 9px;
+    border-radius: 9px;
+    white-space: nowrap;
+  }
+  .solo-turn.is-tiny button.chip-free::after {
+    display: none;
+  }
+}
+@container app (min-width: 861px) and (max-width: 1240px) {
+  .solo-turn.is-short button.chip-free::after {
+    display: none;
+  }
+  .solo-turn.is-tiny .chip {
+    padding-inline: 5px;
+    font-size: 0.76rem;
+    letter-spacing: -0.02em;
+    gap: 4px;
+  }
+}
+.solo-turn .chip-busy {
+  background: var(--busy);
+}
+.solo-turn .chip-past {
+  border-color: transparent;
+  background: var(--surface-2);
+}
+.solo-shut {
+  position: absolute;
+  inset: 3px 0;
+  display: flex;
+  align-items: flex-end;
+  padding: 12px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 14px;
+  color: var(--busy-text);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+.solo-shut.is-holiday {
+  border-style: solid;
+  background: repeating-linear-gradient(-45deg, var(--busy) 0 7px, transparent 7px 14px);
+}
+.solo-shut span {
+  margin: -2px -6px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.solo-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.solo-cards.from-right {
+  animation: slide-l 0.25s ease-out;
+}
+.solo-cards.from-left {
+  animation: slide-r 0.25s ease-out;
+}
+.solo-cards > * {
+  display: flex;
+  flex: var(--len) 1 150px;
+  min-width: 0;
+  animation: rise-in 0.45s var(--ease-out) both;
+  animation-delay: calc(var(--i) * 60ms);
+}
+.solo-cards .slot {
+  position: static;
+  width: 100%;
+  min-height: 148px;
+  padding: 18px 20px;
+  gap: 4px;
+  border-radius: 18px;
+  font-size: 1rem;
+}
+.solo-cards .slot-time {
+  font-family: var(--font-display);
+  font-size: 1.6rem;
+  line-height: 1.1;
+  letter-spacing: -0.025em;
+}
+.solo-cards .slot-free {
+  border-color: var(--accent);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.solo-cards button.slot-free:hover {
+  background: var(--accent-soft);
+}
+.solo-cards .slot-busy {
+  background: var(--busy);
+}
+.solo-cards :is(.slot-cta, .slot-sub, .slot-machine) {
+  font-size: 0.92rem;
+}
+.solo-cards .slot-busy .slot-cta {
+  opacity: 1;
+}
+
+/* ---------- Celular ---------- */
+@container app (max-width: 860px) {
+  .room {
+    --side: 16px;
+    --words-at: 16px;
+  }
+  .room.is-right {
+    --words-at: 16px;
+  }
+  .room.is-right .room-view {
+    --veil-at: 0%;
+  }
+  .room .room-head.room-head {
+    display: block;
+    min-height: 0;
+    overflow: clip visible;
+  }
+  .room {
+    --view: clamp(300px, 50svh, 520px);
+  }
+  .room:is(.is-slim, .no-photo) {
+    --view: clamp(230px, 32svh, 320px);
+  }
+  .room-view {
+    position: relative;
+    height: var(--view);
+  }
+  .room-wall {
+    bottom: auto;
+    height: var(--view);
+  }
+  .room-view::after {
+    background: radial-gradient(
+      ellipse 90% 52% at 20% 26%,
+      rgba(var(--photo-veil), 0.42),
+      rgba(var(--photo-veil), 0.2) 55%,
+      rgba(var(--photo-veil), 0) 100%
+    );
+  }
+  .room-top {
+    top: 12px;
+  }
+  .room-switch {
+    position: relative;
+    overflow-x: auto;
+    padding: 3px;
+    border-radius: inherit;
+    font-size: 0.92rem;
+    scrollbar-width: none;
+  }
+  .room-switch a {
+    min-height: 44px;
+    padding: 0 13px;
+    border-radius: 22px;
+  }
+  .room-switch .room-back {
+    justify-content: center;
+    min-width: 40px;
+    padding: 0 9px;
+  }
+  .room-switch .room-back span {
+    display: none;
+  }
+  .room-switch-line {
+    margin: 0 3px;
+  }
+  .room-words,
+  .room.is-slim .room-words {
+    position: absolute;
+    top: 76px;
+    left: var(--words-at);
+    max-width: calc(100% - 32px);
+    margin: 0;
+  }
+  .room-words h1,
+  .room.is-slim .room-words h1 {
+    --fits: calc((100cqw - 32px) / (var(--letters) * 0.56));
+    font-size: clamp(1.2rem, min(12.5cqw, var(--fits)), 5rem);
+  }
+  .room .room-words p {
+    display: none;
+  }
+  .room-ideal {
+    display: block;
+    margin: 18px 16px 0;
+    color: var(--ink);
+    font-size: 1.12rem;
+    font-weight: 600;
+    line-height: 1.36;
+    text-wrap: pretty;
+  }
+  .room-thumbs,
+  .room.is-right .room-thumbs {
+    position: relative;
+    inset: auto;
+    gap: 0;
+    max-width: none;
+    margin-top: calc(-52px - var(--air));
+    padding: 0 16px 0 calc(16px - var(--air));
+  }
+  .thumb-row {
+    gap: 7px;
+    padding-right: 26px;
+    mask: linear-gradient(90deg, #000 calc(100% - 26px), transparent); /* sigue para el costado */
+  }
+  .thumb {
+    width: 50px;
+    height: 64px;
+    border-radius: 12px;
+  }
+  .thumb-all {
+    margin-left: auto;
+    padding: 0 12px;
+    font-size: 0.88rem;
+  }
+  /* Afuera de la foto, la placa es una tarjeta común. */
+  .room-card.room-card {
+    align-items: flex-start;
+    gap: 14px 24px;
+    max-width: none;
+    margin: 16px 16px 0;
+    padding: 16px 18px 18px;
+    background: var(--surface);
+    box-shadow:
+      inset 0 0 0 1px var(--line),
+      var(--shadow);
+    --glass-ink: var(--ink);
+    --glass-ink-2: var(--muted);
+    --glass-rule: var(--line);
+    color: var(--ink);
+  }
+  .room-card::before,
+  .room-card > :is(.glass-rim, .glass-body, .glass-shine) {
+    display: none;
+  }
+  .room-card p {
+    flex: 0 1 auto;
+  }
+  .room-card p + p {
+    padding-left: 0;
+    border: 0;
+  }
+  .room-card strong {
+    font-size: 1.22rem;
+  }
+  .room-card .btn {
+    flex: 1 1 100%;
+  }
+  .room-gear {
+    display: block;
+    padding-top: 26px;
+  }
+  .room-gear ul {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 18px;
+    margin-top: 10px;
+  }
+  .room-gear li {
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+    font-size: 0.97rem;
+  }
+  .room-gear p {
+    margin-top: 10px;
+  }
+  .room-turns {
+    padding-top: 36px;
+  }
+  .room-turns-head > *,
+  .room-turns-head .seg {
+    width: 100%;
+  }
+  .room-turns-head .seg > button,
+  .room-cal .agenda-bar .seg > button {
+    flex: 1;
+    min-height: 44px;
+  }
+
+  /* La semana se da vuelta: cada día es un renglón y se lee sin correr de costado. */
+  .solo-week {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .solo-times,
+  .solo-week.ahead .solo-day.past {
+    display: none;
+  }
+  .solo-day {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 7px;
+  }
+  .solo-date {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    gap: 1px;
+    height: auto;
+    min-height: 58px;
+    margin: 0;
+    padding: 0 0 0 4px;
+    font-size: 0.86rem;
+    line-height: 1.1;
+  }
+  .solo-date strong {
+    font-size: 1.45rem;
+    line-height: 1;
+  }
+  .solo-turns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    height: auto;
+  }
+  .solo-turn {
+    position: static;
+    flex: var(--len) 1 76px;
+    min-width: 0;
+    height: auto;
+    min-height: 58px;
+  }
+  .solo-turn .chip {
+    justify-content: center;
+    padding: 6px 9px;
+    font-size: 0.82rem;
+  }
+  .solo-turn button.chip-free::after {
+    display: none;
+  }
+  .solo-shut {
+    position: static;
+    flex: 1;
+    align-items: center;
+  }
+  .solo-cards {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .solo-cards > * {
+    flex: none;
+  }
+  .solo-cards .slot {
+    min-height: 88px;
+    padding: 14px 16px;
+  }
+  .solo-cards .slot-time {
+    font-size: 1.35rem;
+  }
+}
+
+@container app (max-width: 400px) {
+  .room-switch a {
+    padding: 0 9px;
+  }
+}
+@container app (max-width: 350px) {
+  .solo-turn {
+    flex-basis: 60px;
+  }
+  .solo-turn .chip {
+    padding: 6px 5px;
+    font-size: 0.75rem;
+  }
+  .solo-turn .chip :first-child {
+    white-space: nowrap;
+  }
+}
+
+/* La placa se funde con la tarjeta al pasar, sin vidrio, en el celular; la tarjeta, cuando ya hay lugar para ella. */
+@media (max-width: 860px) {
+  ::view-transition-group(plate) {
+    backdrop-filter: none !important;
+  }
+  html[data-vt='in']::view-transition-new(plate) {
+    animation-delay: 260ms;
+  }
+}

@@ -1,0 +1,1404 @@
+/*
+ * La portada de la agenda (components/BoxDoors.jsx): cada box es una puerta. Un solo gesto en toda la página: un tabique
+ * que corre de costado. Se corre un poco al apoyar el mouse, y del todo al entrar.
+ * Las curvas: --ease-out entra rápido y se apoya suave; --ease-rail es algo pesado sobre un riel; --ease-pass va de un
+ * lugar a otro de la pantalla.
+ */
+:root {
+  --ease-out: cubic-bezier(0.19, 1, 0.22, 1);
+  --ease-rail: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-pass: cubic-bezier(0.5, 0, 0.1, 1);
+  --t-door: 620ms;
+  --photo-ink: #101d1b; /* texto sobre la foto */
+  --photo-veil: 238, 243, 242; /* lo que aclara la foto atrás del texto: con una foto oscura también se lee */
+  --photo-tone: none;
+  /* Con una foto clara no se ve; con una oscura, despega las letras. */
+  --photo-halo: 0 0 2px rgba(var(--photo-veil), 0.5), 0 0 22px rgba(var(--photo-veil), 0.7);
+  --door-dim: 0.17;
+  --door-leaf: #eef2f1;
+  --door-leaf-light: rgba(255, 255, 255, 0.95);
+  --door-leaf-line: rgba(16, 29, 27, 0.16);
+  --door-wall: linear-gradient(90deg, #cfd6d3, #fbfcfc 30%, #f1f4f3 70%, #c6cecb);
+  --tabs: 0px; /* la barra de pestañas del celular */
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --photo-ink: #f3f8f6;
+    --photo-veil: 10, 20, 18;
+    --photo-tone: brightness(0.66) contrast(1.65) brightness(0.66) saturate(1.2); /* de noche quedan prendidas las luces */
+    --door-dim: 0.34;
+    --door-leaf: #182522;
+    --door-leaf-light: rgba(255, 255, 255, 0.07);
+    --door-leaf-line: rgba(255, 255, 255, 0.12);
+    --door-wall: linear-gradient(90deg, #060b0a, #24332f 35%, #1b2825 70%, #050908);
+  }
+}
+:root[data-theme='dark'] {
+  --photo-ink: #f3f8f6;
+  --photo-veil: 10, 20, 18;
+  --photo-tone: brightness(0.66) contrast(1.65) brightness(0.66) saturate(1.2); /* de noche quedan prendidas las luces */
+  --door-dim: 0.34;
+  --door-leaf: #182522;
+  --door-leaf-light: rgba(255, 255, 255, 0.07);
+  --door-leaf-line: rgba(255, 255, 255, 0.12);
+  --door-wall: linear-gradient(90deg, #060b0a, #24332f 35%, #1b2825 70%, #050908);
+}
+
+/* La portada y la página de un box van de lado a lado; las dos traen su propia entrada. */
+.container:has(> .doors-page, > .room) {
+  max-width: none;
+  padding: 0;
+}
+.container.enter:has(> .doors-page, > .room) {
+  animation: none;
+}
+/* Con una foto oscura, la letra va clara (components/WholePhoto.jsx). El halo se arma de nuevo con esos colores. */
+:is(.door:has(.whole.is-dark), .room:has(.whole.is-on.is-dark)) {
+  --photo-ink: #f3f8f6;
+  --photo-veil: 10, 20, 18;
+  --photo-halo: 0 0 2px rgba(var(--photo-veil), 0.5), 0 0 22px rgba(var(--photo-veil), 0.7);
+}
+/* La portada entra justa: sin el lugar que se guarda para la barra de desplazamiento, llega hasta el borde. */
+#app:has(.doors-page) {
+  scrollbar-gutter: auto;
+}
+
+.doors-page {
+  --side: clamp(20px, 2.8vw, 56px);
+  --foot: 4.75rem;
+}
+/*
+ * Llena lo que queda; si no alcanza para lo que dice (--need: hooks/useDoorsFit.js), crece. La altura va escrita: si la
+ * estira un flex, el navegador mide la foto (cqh) con la de antes de estirar.
+ */
+.doors {
+  position: relative;
+  height: max(var(--need, 26rem), calc(var(--free, 100dvh - 61px) - var(--foot)));
+  overflow: hidden;
+  container: doors / size;
+  isolation: isolate;
+  background: var(--bg);
+}
+.door {
+  position: absolute;
+  inset: 0;
+  color: var(--photo-ink);
+  text-shadow: var(--photo-halo);
+  transition: clip-path var(--t-door) var(--ease-rail);
+}
+/* Mide lo que se ve de su puerta, no todo el ancho. */
+.door-link {
+  position: absolute;
+  inset-block: 0;
+  left: calc(var(--from) * 1cqw);
+  width: calc((var(--to) - var(--from)) * 1cqw);
+  z-index: 2;
+  outline: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* La foto es siempre un poco más grande que lo que se ve: por eso se puede mover sin mostrar el borde. */
+.door-room,
+.door-drift {
+  position: absolute;
+  inset: 0;
+}
+.door-room {
+  transform-origin: calc((var(--at) + var(--span) / 2) * 1%) 50%;
+  transition: transform 900ms var(--ease-rail);
+}
+.door.is-open .door-room {
+  transform: scale(1.035);
+}
+.door.is-back .door-room {
+  transform: scale(0.985);
+}
+.whole {
+  --h: calc(var(--w) / var(--ar));
+  position: absolute;
+  width: var(--w);
+  height: var(--h);
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+.whole.is-ready {
+  opacity: 1;
+}
+.whole img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: var(--photo-tone);
+}
+.door .whole {
+  --hole: calc((var(--span) + 9) * 1cqw + 36px);
+  --w: max(var(--hole), calc(108cqh * var(--ar)));
+  /* --look: a qué parte de la foto se mira, de izquierda (0) a derecha (1); sin mostrar nunca el borde. */
+  left: clamp(
+    (var(--at) + var(--span) / 2) * 1cqw + var(--hole) / 2 - var(--w),
+    (var(--at) + var(--span) / 2) * 1cqw - var(--w) * var(--look, 0.5),
+    (var(--at) + var(--span) / 2) * 1cqw - var(--hole) / 2
+  );
+  top: calc((100cqh - var(--h)) * 0.32);
+}
+.door.no-photo,
+.door.no-photo > .door-room {
+  background: linear-gradient(160deg, var(--surface-2), var(--busy));
+}
+.door-shade,
+.door-shade::before,
+.door-shade::after {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/* El velo atrás del texto: sobre una pared blanca no se nota. */
+.door-shade {
+  background: radial-gradient(
+    ellipse calc(var(--span) * 0.95%) 62% at calc(var(--at) * 1% + 12%) 18%,
+    rgba(var(--photo-veil), 0.42),
+    rgba(var(--photo-veil), 0.2) 55%,
+    rgba(var(--photo-veil), 0) 100%
+  );
+}
+.door-shade::before {
+  content: '';
+  box-shadow: inset 0 26px 40px -28px rgba(10, 20, 18, 0.45);
+}
+.door-shade::after {
+  content: '';
+  background: #0a1412;
+  opacity: 0;
+  transition: opacity 500ms ease;
+}
+.door.is-back .door-shade::after {
+  opacity: var(--door-dim);
+}
+
+.door-wall {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--at) * 1%);
+  z-index: 3;
+  width: 12px;
+  margin-left: -6px;
+  background: var(--door-wall);
+  pointer-events: none;
+  transform: translateX(calc(var(--shift, 0) * 1cqw));
+  transition: transform var(--t-door) var(--ease-rail);
+}
+.door-wall::before,
+.door-wall::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 64px;
+}
+.door-wall::before {
+  right: 100%;
+  background: linear-gradient(270deg, rgba(10, 20, 18, 0.34), rgba(10, 20, 18, 0.1) 30%, transparent);
+}
+.door-wall::after {
+  left: 100%;
+  background: linear-gradient(90deg, rgba(10, 20, 18, 0.34), rgba(10, 20, 18, 0.1) 30%, transparent);
+}
+
+/* Lo que vale para todos va arriba, sobre el tabique que comparten. */
+.doors-title {
+  position: absolute;
+  top: 18px;
+  left: 50%;
+  z-index: 4;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  transform: translateX(-50%);
+}
+.doors-title > .glass {
+  --glass-r: 25px;
+  display: flex;
+  align-items: center;
+  min-height: 50px;
+  padding: 0 22px;
+  transform: translateX(calc(var(--shift) * 1cqw));
+  transition: transform var(--t-door) var(--ease-rail);
+}
+.doors-title h1 {
+  font-size: 1.12rem;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+/* Si lo que va al lado llega después (el precio), el cartel se abre de a poco. */
+.doors-aside {
+  display: grid;
+  grid-template-columns: 0fr;
+  color: var(--glass-ink-2);
+  font-weight: 600;
+  line-height: 1.5;
+  opacity: 0;
+  transition:
+    grid-template-columns 0.5s var(--ease-rail),
+    opacity 0.4s ease 0.1s;
+}
+.doors-aside.is-ready {
+  grid-template-columns: 1fr;
+  opacity: 1;
+}
+.doors-aside > div {
+  min-width: 0;
+  overflow: hidden;
+}
+.doors-aside p {
+  width: max-content;
+  max-width: 60cqw;
+  margin-left: 14px;
+  padding-left: 14px;
+  border-left: 1px solid var(--glass-rule);
+}
+.doors-aside b {
+  color: var(--glass-ink);
+}
+.doors-aside a {
+  color: inherit;
+  text-underline-offset: 4px;
+}
+
+.door-content {
+  position: absolute;
+  inset-block: 0;
+  left: calc(var(--at) * 1cqw);
+  width: calc(var(--span) * 1cqw);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 24px;
+  padding: calc(var(--title, 50px) + 46px) var(--side) var(--side);
+  transform: translateX(calc(var(--shift) * 1cqw));
+  transition: transform var(--t-door) var(--ease-rail);
+}
+.door-words,
+.door-plate {
+  transition: transform var(--t-door) var(--ease-rail);
+}
+.door-words {
+  transform-origin: 0 0;
+}
+.door-plate {
+  transform-origin: 0 100%;
+}
+.door.is-back :is(.door-words, .door-plate) {
+  transform: scale(0.915);
+}
+.door-words h2 {
+  /* Lo que puede medir la letra para que la palabra más larga entre en su puerta; y un nombre largo, más chico. */
+  --room: calc(var(--span) * 1cqw - 2 * var(--side));
+  --fits: min(var(--room) / (var(--letters) * 0.56), max(2.3rem, var(--room) / (var(--chars) * 0.56)));
+  position: relative;
+  left: -0.04em; /* alinea la letra, no su caja */
+  width: fit-content; /* justo: en el pase viaja la caja */
+  font-family: var(--font-display);
+  font-size: clamp(1.1rem, min(5.4cqw, var(--fits)), 7rem);
+  font-weight: 700;
+  line-height: 0.96;
+  letter-spacing: -0.032em;
+  overflow-wrap: anywhere;
+}
+.door-words p {
+  max-width: 20em;
+  margin-top: 0.85em;
+  font-size: clamp(1.05rem, 1.36cqw, 1.55rem);
+  font-weight: 600;
+  line-height: 1.36;
+  text-wrap: balance;
+}
+
+.door-plate {
+  --glass-r: 28px;
+  overflow-wrap: anywhere;
+  text-shadow: none;
+  display: grid;
+  gap: 16px;
+  padding: 22px 24px 20px;
+}
+.glass-label {
+  display: block;
+  color: var(--glass-ink-2);
+  font-size: 0.93rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.door-next {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.door-next strong {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 2cqw, 2.25rem);
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+}
+.door-note {
+  display: block;
+  margin-top: 3px;
+  font-weight: 700;
+}
+.door-next .btn {
+  min-height: 48px;
+  padding-inline: 22px;
+  font-size: 1rem;
+  box-shadow: none;
+  transition: background 0.2s ease;
+}
+.door-next .btn .ico {
+  transition: transform 0.35s var(--ease-out);
+}
+.door.is-open .door-next .btn {
+  background: var(--accent-strong);
+}
+.door.is-open .door-next .btn .ico {
+  transform: translateX(4px);
+}
+.door:active .door-next .btn {
+  transform: scale(0.97);
+}
+.door-week {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: end;
+  gap: 24px;
+}
+.door-week strong {
+  display: block;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-size: clamp(2.75rem, 3.5cqw, 4rem);
+  line-height: 0.9;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+.door-week .glass-label {
+  width: 6.2em;
+  margin-top: 8px;
+}
+.door-desc {
+  display: -webkit-box;
+  overflow: hidden;
+  padding-top: 13px;
+  border-top: 1px solid var(--glass-rule);
+  color: var(--glass-ink-2);
+  font-size: 0.9rem;
+  font-weight: 500;
+  line-height: 1.48;
+  text-wrap: balance;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.door-desc.is-empty {
+  border-color: transparent;
+}
+/* Lo que todavía no llegó deja su lugar y después aparece. */
+:is(.door-next, .door-week, .room-card) p > :is(strong, .glass-label, .door-note) {
+  opacity: 0;
+}
+:is(.door-next, .door-week, .room-card) p.is-ready > * {
+  opacity: 1;
+  transition: opacity 0.4s ease;
+}
+
+/* Los turnos libres de cada día (components/WeekBars.jsx). Cómo se escriben depende de lo que mide la fila. */
+.free-days {
+  container: days / inline-size;
+}
+.free-row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 7px;
+  min-height: 86px;
+}
+.free-day {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  min-width: 0;
+  color: var(--glass-ink-2);
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1.15;
+  text-align: center;
+}
+.free-n {
+  color: var(--glass-ink);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.free-day:is(.is-shut, .is-none) .free-n {
+  color: inherit;
+  font-weight: 600;
+}
+.free-day small {
+  font-size: inherit;
+  white-space: nowrap;
+}
+.free-day small i {
+  font-style: normal;
+}
+.free-day.is-today small {
+  color: var(--glass-ink);
+  font-weight: 700;
+}
+.free-day.is-today small span {
+  display: none;
+}
+.free-stack {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 3px;
+  height: 46px;
+}
+.free-stack i {
+  position: relative;
+  flex: 1;
+  border-radius: 4px;
+  background: var(--glass-track);
+}
+.free-stack i.on::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--accent);
+  animation: free-on 0.42s var(--ease-out) both;
+  animation-delay: calc(var(--days-wait, 0ms) + var(--i) * 32ms + var(--k, 0) * 70ms);
+}
+.free-stack i:nth-child(2) {
+  --k: 1;
+}
+.free-stack i:nth-child(n + 3) {
+  --k: 2;
+}
+@keyframes free-on {
+  from {
+    clip-path: inset(100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+.free-shut {
+  height: 46px;
+  border-bottom: 2px solid var(--glass-rule);
+  animation: fade 0.4s ease both;
+  animation-delay: calc(var(--days-wait, 0ms) + var(--i) * 32ms);
+}
+.free-shut.is-holiday {
+  border: 0;
+  border-radius: 5px;
+  background: repeating-linear-gradient(-45deg, var(--glass-rule) 0 1.5px, transparent 1.5px 6px);
+}
+.free-shut span {
+  display: none;
+}
+/* Angosta: la inicial, el número abajo, y «Cerrado» parado en su columna. */
+@container days (max-width: 410px) {
+  .free-row {
+    gap: 4px;
+    min-height: 88px;
+  }
+  .free-day {
+    font-size: 0.8rem;
+  }
+  .free-stack,
+  .free-shut {
+    height: 48px;
+  }
+  .free-day.is-shut .free-n {
+    visibility: hidden;
+    height: 1.15em;
+    overflow: hidden;
+  }
+  .free-day small,
+  .free-day small span,
+  .free-day.is-today small span {
+    display: block;
+  }
+  .free-day small i {
+    display: none;
+  }
+  .free-day.is-today small {
+    margin-inline: -4px;
+    letter-spacing: -0.03em;
+  }
+  .free-shut {
+    display: grid;
+    place-items: center;
+    border: 0;
+  }
+  .free-shut.is-holiday {
+    background: none;
+  }
+  .free-shut span {
+    display: block;
+    font-size: 0.74rem;
+    line-height: 1;
+    writing-mode: vertical-rl;
+    transform: rotate(180deg);
+  }
+}
+
+.door-focus {
+  position: absolute;
+  inset: 10px 14px;
+  border-radius: 18px;
+  opacity: 0;
+  pointer-events: none;
+  outline: 3px solid transparent; /* con los colores de alto contraste de Windows es lo único que se ve */
+  box-shadow:
+    0 0 0 3px var(--accent),
+    0 0 0 6px rgba(255, 255, 255, 0.9),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+.door-link:focus-visible ~ .door-content .door-focus {
+  opacity: 1;
+}
+
+.doors-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--foot); /* lo que va acá llega después: la portada no salta */
+  padding: 10px var(--side);
+}
+.doors-foot > * {
+  margin: 0;
+  animation: rise-in 0.5s var(--ease-out) both;
+}
+.doors-foot > p {
+  color: var(--muted);
+  font-weight: 600;
+}
+.doors-foot .next-chip {
+  padding-block: 7px;
+}
+.doors-gear {
+  display: none;
+}
+
+/* ---------- La entrada: las hojas se corren y queda el ambiente ---------- */
+.door-leaf {
+  --go: -108%;
+  position: absolute;
+  inset-block: 0;
+  left: calc(var(--at) * 1cqw);
+  width: calc(var(--span) * 1cqw);
+  background: var(--door-leaf);
+  box-shadow: 18px 0 40px rgba(10, 20, 18, 0.35);
+  pointer-events: none;
+  animation: leaf 940ms var(--ease-rail) both;
+}
+.door-leaf::before {
+  content: '';
+  position: absolute;
+  inset: 26px 62px 26px 26px;
+  border-radius: 4px;
+  box-shadow:
+    inset 0 0 0 1px var(--door-leaf-line),
+    inset 1px 2px 0 1px rgba(10, 20, 18, 0.05),
+    1px 1px 0 1px var(--door-leaf-light);
+}
+.door-leaf::after {
+  content: '';
+  position: absolute;
+  top: 46%;
+  right: 25px;
+  width: 12px;
+  height: 74px;
+  border-radius: 6px;
+  background: var(--door-leaf-line);
+  box-shadow: inset 1px 2px 4px rgba(0, 0, 0, 0.35);
+}
+.door ~ .door .door-leaf {
+  --go: 108%;
+  box-shadow: -18px 0 40px rgba(10, 20, 18, 0.35);
+}
+.door ~ .door .door-leaf::before {
+  inset: 26px 26px 26px 62px;
+}
+.door ~ .door .door-leaf::after {
+  right: auto;
+  left: 25px;
+}
+@keyframes leaf {
+  to {
+    transform: translateX(var(--go));
+  }
+}
+.is-entering {
+  --days-wait: 420ms;
+}
+.is-entering .whole img {
+  animation: come-near 1150ms var(--ease-out) both;
+}
+@keyframes come-near {
+  from {
+    transform: scale(1.09);
+  }
+}
+.is-entering .door-words > * {
+  animation: rise-in 480ms var(--ease-out) both;
+}
+.is-entering .door-words p {
+  animation-delay: 90ms;
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+}
+/*
+ * Una placa de vidrio se mueve entera, pero lo que se funde es cada capa por separado: con la placa a medio fundir, el
+ * navegador no le deja ver la foto de atrás y el esmerilado aparecería de golpe al final.
+ */
+.is-entering .door-plate {
+  --enter: 170ms;
+  animation:
+    settle 700ms var(--ease-out) var(--enter) backwards,
+    no-shadow 500ms ease var(--enter) backwards;
+}
+.is-entering .door ~ .door .door-plate {
+  --enter: 220ms;
+}
+.is-entering .doors-title {
+  --enter: 300ms;
+  animation: come-down 620ms var(--ease-out) var(--enter) backwards;
+}
+.room.is-fresh .room-card {
+  --enter: 160ms;
+  animation:
+    lift 640ms var(--ease-out) var(--enter) backwards,
+    no-shadow 500ms ease var(--enter) backwards;
+}
+.room.is-fresh .room-top {
+  --enter: 260ms;
+  animation: come-down 620ms var(--ease-out) var(--enter) backwards;
+}
+:is(.is-entering .doors-title, .room.is-fresh .room-top) > .glass {
+  animation: no-shadow 500ms ease var(--enter, 0ms) backwards;
+}
+.is-entering :is(.door-plate, .doors-title > .glass)::before,
+.is-entering :is(.door-plate, .doors-title > .glass) > *,
+.room.is-fresh :is(.room-card, .room-top > .glass)::before,
+.room.is-fresh :is(.room-card, .room-top > .glass) > * {
+  animation: fade 500ms ease var(--enter) backwards;
+}
+@keyframes settle {
+  from {
+    transform: translateY(56px) scale(0.97);
+  }
+}
+@keyframes lift {
+  from {
+    transform: translateY(20px);
+  }
+}
+@keyframes come-down {
+  from {
+    transform: translate(-50%, -26px);
+  }
+}
+@keyframes no-shadow {
+  from {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+/* ---------- El pase a la página del box (hooks/usePass.js) ---------- */
+html[data-vt] .topbar {
+  view-transition-name: topbar;
+}
+html[data-vt] .tabbar {
+  view-transition-name: tabbar;
+}
+html:is([data-vt='in'], [data-vt='out'])
+  :is(
+    .door.is-going .whole img,
+    .room .whole.is-on img,
+    .door.is-going.no-photo > .door-room,
+    .room.no-photo .room-view
+  ) {
+  view-transition-name: photo;
+}
+html:is([data-vt='in'], [data-vt='out']) :is(.door.is-going h2, .room-words h1) {
+  view-transition-name: box-name;
+}
+html:is([data-vt='in'], [data-vt='out']) :is(.door.is-going .door-words p, .room-words p) {
+  view-transition-name: box-ideal;
+}
+html:is([data-vt='in'], [data-vt='out']) :is(.door.is-going .door-plate, .room-card) {
+  view-transition-name: plate;
+}
+html[data-vt] :is(.doors-title > .glass, .room-top > .glass) {
+  view-transition-name: title;
+}
+html:is([data-vt='in'], [data-vt='out']) .room-thumbs {
+  view-transition-name: thumbs;
+}
+/* Con dos puertas, la otra y el tabique se corren; con más, se funden. */
+html[data-vt] .doors[data-count='2'] .door:not(.is-going) {
+  view-transition-name: other-door;
+}
+html[data-vt] .doors[data-count='2'] .door-wall {
+  view-transition-name: wall;
+}
+html[data-vt='cross'] .room-view {
+  view-transition-name: room-view;
+}
+/* Al cruzar, lo de un lado se va y lo del otro llega: nombres distintos, para que no viaje de punta a punta. */
+html[data-vt='cross'] .room-words {
+  view-transition-name: words-left;
+}
+html[data-vt='cross'] .room.is-right .room-words {
+  view-transition-name: words-right;
+}
+html[data-vt='cross'] .room-card {
+  view-transition-name: card-left;
+}
+html[data-vt='cross'] .room.is-right .room-card {
+  view-transition-name: card-right;
+}
+html[data-vt='cross'] .room-thumbs {
+  view-transition-name: thumbs-left;
+}
+html[data-vt='cross'] .room.is-right .room-thumbs {
+  view-transition-name: thumbs-right;
+}
+html[data-vt] .door.is-going {
+  z-index: 2;
+}
+
+/* Mientras dura, la rueda sigue moviendo la página (los clics: hooks/usePass.js). */
+::view-transition {
+  pointer-events: none;
+}
+html[data-vt]::view-transition-group(*) {
+  animation-duration: 640ms;
+  animation-timing-function: var(--ease-pass);
+}
+html[data-vt]::view-transition-old(root),
+html[data-vt]::view-transition-new(root) {
+  animation-duration: 420ms;
+}
+::view-transition-group(topbar),
+::view-transition-group(tabbar) {
+  z-index: 10;
+}
+::view-transition-group(other-door) {
+  z-index: 1;
+}
+::view-transition-group(photo),
+::view-transition-group(room-view) {
+  z-index: 2;
+}
+::view-transition-group(wall) {
+  z-index: 3;
+}
+::view-transition-group(box-name),
+::view-transition-group(box-ideal),
+::view-transition-group(plate),
+::view-transition-group(thumbs),
+::view-transition-group(words-left),
+::view-transition-group(words-right),
+::view-transition-group(card-left),
+::view-transition-group(card-right),
+::view-transition-group(thumbs-left),
+::view-transition-group(thumbs-right) {
+  z-index: 4;
+}
+html[data-vt='cross']::view-transition-old(words-left),
+html[data-vt='cross']::view-transition-old(words-right),
+html[data-vt='cross']::view-transition-old(card-left),
+html[data-vt='cross']::view-transition-old(card-right),
+html[data-vt='cross']::view-transition-old(thumbs-left),
+html[data-vt='cross']::view-transition-old(thumbs-right) {
+  animation: pass-hide 160ms ease-out both;
+}
+html[data-vt='cross']::view-transition-new(words-left),
+html[data-vt='cross']::view-transition-new(words-right),
+html[data-vt='cross']::view-transition-new(card-left),
+html[data-vt='cross']::view-transition-new(card-right),
+html[data-vt='cross']::view-transition-new(thumbs-left),
+html[data-vt='cross']::view-transition-new(thumbs-right) {
+  animation: rise-in 420ms var(--ease-out) 260ms both;
+}
+::view-transition-group(title) {
+  z-index: 5;
+}
+/*
+ * La foto viaja entera, con sus proporciones; lo que se abre es el recorte. El recorte, el tabique y la otra puerta van
+ * a la par: por eso ninguno usa solo transform o clip-path, que el navegador adelanta por su cuenta mientras la página
+ * nueva se está armando (left y outline-offset lo obligan a llevarlos juntos).
+ */
+::view-transition-image-pair(photo) {
+  animation: pass-crop 640ms var(--ease-pass) both;
+}
+@keyframes pass-crop {
+  from {
+    clip-path: var(--vt-crop-from, inset(0));
+    outline-offset: 0;
+  }
+  to {
+    clip-path: var(--vt-crop-to, inset(0));
+    outline-offset: 1px;
+  }
+}
+::view-transition-old(photo),
+::view-transition-new(photo) {
+  width: 100%;
+  height: 100%;
+  mix-blend-mode: normal;
+}
+::view-transition-old(photo) {
+  animation: none;
+}
+::view-transition-new(photo) {
+  animation: fade 300ms linear both;
+}
+::view-transition-old(box-name),
+::view-transition-new(box-name),
+::view-transition-old(box-ideal),
+::view-transition-new(box-ideal) {
+  width: 100%;
+  height: 100%;
+  animation-duration: 220ms;
+}
+/* Mientras viaja, el vidrio va esmerilado parejo: la lente está cortada a la medida de cada placa. */
+::view-transition-group(plate),
+::view-transition-group(title) {
+  border-radius: 27px;
+  overflow: clip;
+  backdrop-filter: blur(14px) var(--glass-tune) !important;
+}
+/* Un solo vidrio, el que viaja: la placa a la que llega va sin el suyo hasta que termina. */
+@media (min-width: 861px) {
+  html:is([data-vt='in'], [data-vt='out'])::view-transition-group(plate),
+  html:is([data-vt='in'], [data-vt='out'])::view-transition-group(title) {
+    background: var(--glass-tint);
+    box-shadow:
+      0 0 0 0.75px var(--glass-line),
+      var(--glass-shadow);
+  }
+  html[data-vt='in'] :is(.room-card, .room-top > .glass),
+  html[data-vt='out'] :is(.door.is-going .door-plate, .doors-title > .glass) {
+    box-shadow: none;
+    &::before,
+    & > .glass-body {
+      display: none;
+    }
+  }
+}
+::view-transition-old(plate),
+::view-transition-new(plate),
+::view-transition-old(title),
+::view-transition-new(title) {
+  height: 100%;
+  object-fit: none;
+  object-position: 0 0;
+}
+::view-transition-old(title),
+::view-transition-new(title) {
+  object-position: 50% 0;
+}
+::view-transition-old(plate),
+::view-transition-old(title),
+::view-transition-old(thumbs) {
+  animation: pass-hide 150ms ease-out both;
+}
+::view-transition-new(plate),
+::view-transition-new(title) {
+  animation: fade 300ms ease-out 110ms both;
+}
+::view-transition-new(thumbs) {
+  animation: rise-in 420ms var(--ease-out) 300ms both;
+}
+@keyframes pass-hide {
+  to {
+    opacity: 0;
+  }
+}
+/* La foto se achica de alto a la par: lo que asoma de las puertas por debajo de ella no se ve. */
+html:is([data-vt='in'], [data-vt='out'])::view-transition-group(other-door),
+html:is([data-vt='in'], [data-vt='out'])::view-transition-group(wall) {
+  animation: pass-low 640ms var(--ease-pass) both;
+}
+html[data-vt='in'] {
+  --low-to: calc(var(--vt-from-bottom, 0px) - var(--vt-to-bottom, 0px));
+}
+html[data-vt='out'] {
+  --low-from: calc(var(--vt-to-bottom, 0px) - var(--vt-from-bottom, 0px));
+}
+@keyframes pass-low {
+  from {
+    clip-path: inset(0 -100vw var(--low-from, 0px));
+    outline-offset: 0;
+  }
+  to {
+    clip-path: inset(0 -100vw var(--low-to, 0px));
+    outline-offset: 1px;
+  }
+}
+/* La otra puerta se corre más despacio que el tabique (está más atrás) y se apaga antes de que se vea lo de abajo. */
+html[data-vt='in']::view-transition-old(other-door) {
+  animation: other-leaves 640ms var(--ease-pass) both;
+}
+html[data-vt='out']::view-transition-new(other-door) {
+  animation: other-comes 640ms var(--ease-pass) both;
+}
+html[data-vt-side='left'] {
+  --vt-way: 1;
+  --vt-travel: calc(var(--vt-to-right, 0px) - var(--vt-from-right, 0px) + 6px);
+}
+html[data-vt-side='right'] {
+  --vt-way: -1;
+  --vt-travel: calc(var(--vt-to-left, 0px) - var(--vt-from-left, 0px) - 6px);
+}
+html[data-vt='out'][data-vt-side='left'] {
+  --vt-travel: calc(var(--vt-from-right, 0px) - var(--vt-to-right, 0px) + 6px);
+}
+html[data-vt='out'][data-vt-side='right'] {
+  --vt-travel: calc(var(--vt-from-left, 0px) - var(--vt-to-left, 0px) - 6px);
+}
+@keyframes other-leaves {
+  from {
+    left: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  82% {
+    opacity: 0;
+  }
+  to {
+    left: calc(var(--vt-way) * 16%);
+    opacity: 0;
+  }
+}
+@keyframes other-comes {
+  from {
+    left: calc(var(--vt-way) * 16%);
+    opacity: 0;
+  }
+  18% {
+    opacity: 0;
+  }
+  70% {
+    opacity: 1;
+  }
+  to {
+    left: 0;
+  }
+}
+html[data-vt='in']::view-transition-old(wall) {
+  animation: wall-leaves 640ms var(--ease-pass) both;
+}
+html[data-vt='out']::view-transition-new(wall) {
+  animation: wall-comes 640ms var(--ease-pass) both;
+}
+@keyframes wall-leaves {
+  from {
+    left: 0;
+  }
+  to {
+    left: var(--vt-travel);
+  }
+}
+@keyframes wall-comes {
+  from {
+    left: var(--vt-travel);
+  }
+  to {
+    left: 0;
+  }
+}
+/* De un box a otro: el nuevo tapa al anterior desde su lado. */
+html[data-vt='cross']::view-transition-old(room-view) {
+  animation: cross-leaves 640ms var(--ease-pass) both;
+}
+html[data-vt='cross']::view-transition-new(room-view) {
+  animation: cross-comes 640ms var(--ease-pass) both;
+}
+/* El tabique va pegado al borde de la que llega: lo lleva left, igual que en el otro pase. */
+html[data-vt='cross']::view-transition-group(wall) {
+  animation: none;
+}
+html[data-vt='cross']::view-transition-old(wall) {
+  display: none;
+}
+html[data-vt='cross']::view-transition-new(wall) {
+  animation: cross-wall 640ms var(--ease-pass) both;
+}
+@keyframes cross-wall {
+  from {
+    left: calc(var(--vt-way) * -100vw);
+  }
+  to {
+    left: 0;
+  }
+}
+html[data-vt='cross'][data-vt-side='right'] {
+  --vt-cover: inset(0 0 0 100%);
+}
+html[data-vt='cross'][data-vt-side='left'] {
+  --vt-cover: inset(0 100% 0 0);
+}
+@keyframes cross-leaves {
+  from {
+    left: 0;
+  }
+  to {
+    left: calc(var(--vt-way) * 14%);
+  }
+}
+@keyframes cross-comes {
+  from {
+    clip-path: var(--vt-cover);
+    outline-offset: 0;
+  }
+  to {
+    clip-path: inset(0);
+    outline-offset: 1px;
+  }
+}
+
+/* ---------- Con más puertas de las que entran, una grilla ---------- */
+.doors.many {
+  display: grid;
+  height: auto;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: 12px;
+  padding: calc(var(--title, 50px) + 38px) 12px 12px;
+  overflow: visible;
+  container-type: inline-size;
+}
+.doors.many .door {
+  --from: 0 !important;
+  --to: 100 !important;
+  --at: 0 !important;
+  --span: 100 !important;
+  --shift: 0 !important;
+  position: relative;
+  height: max(560px, var(--need, 0px));
+  overflow: clip;
+  border-radius: 22px;
+  clip-path: inset(0 round 22px) !important;
+  container: doors / size;
+}
+.doors.many .door-content {
+  padding: 24px 18px 18px;
+}
+.doors.many .door-words h2 {
+  font-size: clamp(1.1rem, min(11cqw, var(--fits)), 3.4rem);
+}
+.doors.many .door-wall {
+  display: none;
+}
+.doors-page:has(> .many) {
+  padding-bottom: 40px;
+}
+
+/* ---------- Pantallas medianas y bajas ---------- */
+@container app (max-width: 1180px) {
+  .door-week {
+    gap: 14px;
+  }
+  .doors[data-count='3'] .door-next {
+    display: grid;
+    gap: 12px;
+  }
+  .doors[data-count='3'] .door-week {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .doors[data-count='3'] .door-week .glass-label {
+    width: auto;
+  }
+}
+@media (max-height: 780px) {
+  .doors-page {
+    --foot: 4.1rem;
+  }
+  .doors-foot {
+    padding-block: 6px;
+  }
+  .door-content {
+    gap: 14px;
+    padding-top: calc(var(--title, 50px) + 30px);
+    padding-bottom: 20px;
+  }
+  .door-words p {
+    margin-top: 0.6em;
+  }
+  .door-words h2 {
+    font-size: clamp(1.1rem, min(4.7cqw, var(--fits)), 5rem);
+  }
+  .door-plate {
+    gap: 12px;
+    padding: 17px 20px 16px;
+  }
+  @container days (min-width: 410.02px) {
+    .free-stack,
+    .free-shut {
+      height: 36px;
+    }
+    .free-row {
+      min-height: 76px;
+    }
+  }
+}
+
+/* ---------- Celular: las dos puertas siguen lado a lado; lo que tiene cada una va abajo ---------- */
+@container app (max-width: 860px) {
+  .doors-page {
+    --side: 16px;
+    --foot: calc(var(--tabs) + 58px);
+    padding-bottom: calc(var(--tabs) + 28px);
+  }
+  .door-content {
+    gap: 14px;
+    padding: calc(var(--title, 60px) + 24px) 10px 10px;
+  }
+  /* Se ve una tira de la foto: un poco a la izquierda del medio, donde suele estar la camilla. */
+  .door .whole {
+    --look: 0.36;
+  }
+  :is(.many, [data-count='3']) .door-content {
+    padding-top: 22px;
+  }
+  .door-words h2 {
+    --fits: calc((var(--span) * 1cqw - 30px) / (var(--letters) * 0.56));
+    padding-left: 5px;
+    font-size: clamp(1rem, min(7.15cqw, var(--fits)), 3.4rem);
+    letter-spacing: -0.028em;
+  }
+  .door-words p {
+    max-width: none;
+    margin-top: 8px;
+    padding-inline: 5px 2px;
+    font-size: 0.97rem;
+    line-height: 1.34;
+  }
+  .door-wall {
+    width: 8px;
+    margin-left: -4px;
+  }
+  .door-wall::before,
+  .door-wall::after {
+    width: 26px;
+  }
+  .doors-title {
+    top: 12px;
+  }
+  /* Tres una al lado de la otra quedan muy angostas: van una abajo de la otra. */
+  .doors[data-count='3'] {
+    display: grid;
+    height: auto;
+    gap: 10px;
+    padding: calc(var(--title, 60px) + 28px) 10px 10px;
+    overflow: visible;
+    container-type: inline-size;
+  }
+  .doors[data-count='3'] .door {
+    --from: 0 !important;
+    --to: 100 !important;
+    --at: 0 !important;
+    --span: 100 !important;
+    --shift: 0 !important;
+    position: relative;
+    height: max(480px, var(--need, 0px));
+    overflow: clip;
+    border-radius: 22px;
+    clip-path: inset(0 round 22px) !important;
+    container: doors / size;
+  }
+  .doors[data-count='3'] .door-wall {
+    display: none;
+  }
+  .doors-title > .glass {
+    --glass-r: 24px;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+    padding: 9px 20px 10px;
+    text-align: center;
+  }
+  .doors-title h1 {
+    font-size: 1.06rem;
+  }
+  .doors-aside {
+    grid-template-columns: 1fr;
+    font-size: 0.9rem;
+    line-height: 1.3;
+  }
+  .doors-aside p {
+    width: auto;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .doors-aside a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-block: -11px;
+    padding: 0 12px;
+  }
+  .door-plate {
+    --glass-r: 20px;
+    --bevel: 11px; /* no pasa del margen: el texto queda sobre lo esmerilado */
+    gap: 12px;
+    padding: 13px 12px;
+  }
+  .door-desc {
+    display: none;
+  }
+  .glass-label {
+    font-size: 0.86rem;
+  }
+  .door-next strong {
+    font-size: clamp(1rem, 4.9cqw, 1.5rem);
+  }
+  /* Angosta: el botón, abajo y a todo el ancho. */
+  @container doors (max-width: 600px) {
+    .door-next {
+      display: block;
+    }
+    .door-next .btn {
+      display: flex;
+      justify-content: center;
+      min-height: 38px;
+      margin-top: 10px;
+      padding: 0 10px;
+      font-size: 0.95rem;
+    }
+  }
+  @container doors (max-width: 340px) {
+    .door-next .btn {
+      gap: 4px;
+      padding: 0 4px;
+      font-size: 0.86rem;
+    }
+  }
+  .door-week {
+    display: block;
+  }
+  .door-week p {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 9px;
+  }
+  .door-week strong {
+    font-size: 2rem;
+  }
+  .door-week .glass-label {
+    width: auto;
+    margin: 0;
+    line-height: 1.2;
+  }
+  .free-row {
+    gap: 3px;
+  }
+  .doors-foot {
+    min-height: 4.75rem;
+    padding: 14px 16px 0;
+  }
+  .doors-foot > * {
+    width: 100%;
+  }
+  .doors-gear {
+    display: grid;
+    grid-template-columns: repeat(min(var(--count), 2), minmax(0, 1fr));
+  }
+  .doors-gear section {
+    padding: 18px 12px 8px 16px;
+  }
+  .doors-gear section:nth-child(even) {
+    border-left: 1px solid var(--line-strong);
+  }
+  .doors-gear h2 {
+    margin-bottom: 9px;
+    font-family: var(--font-display);
+    font-size: 1.06rem;
+    letter-spacing: -0.015em;
+  }
+  .doors-gear ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .doors-gear li {
+    padding: 7px 0;
+    border-top: 1px solid var(--line);
+    font-size: 0.95rem;
+    font-weight: 500;
+    line-height: 1.32;
+  }
+  .doors-gear p {
+    padding-top: 7px;
+    border-top: 1px solid var(--line);
+    font-size: 0.95rem;
+  }
+  .door-leaf::before,
+  .door ~ .door .door-leaf::before {
+    inset: 12px 36px 12px 12px;
+  }
+  .door ~ .door .door-leaf::before {
+    inset: 12px 12px 12px 36px;
+  }
+  .door-leaf::after {
+    right: 14px;
+    width: 9px;
+    height: 60px;
+  }
+  .door ~ .door .door-leaf::after {
+    left: 14px;
+  }
+}
+@container app (max-width: 720px) {
+  .doors-page,
+  .room {
+    --tabs: calc(66px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+/* ---------- Menos movimiento: nada se corre, todo se funde ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .doors,
+  .room {
+    animation: fade 220ms ease backwards !important;
+  }
+  .door-leaf {
+    display: none;
+  }
+  .door:is(.is-open, .is-back) :is(.door-room, .door-words, .door-plate) {
+    transform: none;
+  }
+  .whole,
+  .door-shade::after {
+    transition-duration: 220ms !important;
+  }
+  .room-view .whole {
+    transform: none !important;
+  }
+  html[data-vt]::view-transition-group(*),
+  html[data-vt]::view-transition-image-pair(*),
+  html[data-vt]::view-transition-old(*),
+  html[data-vt]::view-transition-new(*) {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+  }
+}

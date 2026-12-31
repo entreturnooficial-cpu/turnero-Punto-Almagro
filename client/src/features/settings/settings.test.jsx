@@ -128,6 +128,20 @@ describe('ajustes', () => {
       expect(sent(fetch, 'PATCH', '/boxes/b2')).toHaveLength(1);
     });
 
+    it('«Ideal para» se guarda sin lo que ya dice la página', async () => {
+      const { fetch, card, user } = await openBoxes({
+        'PATCH /boxes/b1': (b) => [200, { box: { ...boxes[0], ...b } }],
+      });
+      const field = card('Box 1').getByLabelText('Ideal para');
+      await user.type(field, 'Ideal para: Consultas y  masajes.{Enter}');
+      await waitFor(() => expect(patchBody(fetch, '/boxes/b1')).toEqual({ ideal: 'consultas y masajes' }));
+      expect(field).toHaveValue('consultas y masajes');
+      await user.clear(field);
+      await user.type(field, 'PRP y botox…');
+      await user.tab();
+      expect(field).toHaveValue('PRP y botox');
+    });
+
     it('un dato mal escrito se avisa en ese box, no se guarda y no se borra', async () => {
       const { fetch, card, user } = await openBoxes();
       const price = card('Box 1').getByLabelText('Precio por hora');

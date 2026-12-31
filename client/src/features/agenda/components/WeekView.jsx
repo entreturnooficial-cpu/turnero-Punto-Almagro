@@ -5,6 +5,7 @@ import {
   addDays,
   fmtDate,
   fmtWeek,
+  minToStr,
   startOfWeek,
   today,
   weekday,
@@ -18,11 +19,94 @@ import { CalTop } from './CalTop.jsx';
 const FIT_PHONE = 3;
 
 /**
+ * Cuánto lugar necesita un turno en la compu según lo que dura: hora y precio en dos renglones; uno corto, con menos
+ * margen; uno muy corto, todo en un renglón. min: el alto en píxeles.
+ */
+const FITS = [
+  { upTo: 1.5, cls: ' is-tiny', min: 34 },
+  { upTo: 2.4, cls: ' is-short', min: 54 },
+  { upTo: Infinity, cls: '', min: 62 },
+];
+const fitOf = (hours) => FITS.find((f) => hours < f.upTo);
+const HOUR = 25; // lo que mide una hora si todos los turnos son largos
+
+/**
+ * La semana de un solo box: una columna por día y cada turno a su hora. En el celular, un renglón por día con los
+ * turnos uno al lado del otro. Cada uno dice desde cuándo (--from) y cuánto dura (--len), en horas; una hora mide lo que
+ * haga falta para leer el más corto (--hour). ahead: en el celular, los días que ya pasaron no ocupan lugar.
+ */
+function SoloWeek({ days, byDate, box, nav, ahead, renderChip }) {
+  const t = today();
+  const skipPast = ahead && days.at(-1) >= t;
+  const all = days.flatMap((d) => byDate[d].boxes[box.id] ?? []);
+  const from = Math.floor(Math.min(480, ...all.map((it) => it.start)) / 60) * 60;
+  const to = Math.ceil(Math.max(1200, ...all.map((it) => it.end)) / 60) * 60;
+  const starts = [...new Set(all.map((it) => it.start))];
+  const lenOf = (it) => (it.end - it.start) / 60;
+  const hour = Math.max(HOUR, ...all.map((it) => fitOf(lenOf(it)).min / Math.max(1, lenOf(it))));
+  return (
+    <div
+      className={`solo-week${skipPast ? ' ahead' : ''}`}
+      style={{ '--hours': (to - from) / 60, '--hour': `${Math.ceil(hour)}px` }}
+    >
+      <div className="solo-times" aria-hidden="true">
+        {starts.map((min) => (
+          <span key={min} style={{ '--from': (min - from) / 60 }}>
+            {minToStr(min)}
+          </span>
+        ))}
+      </div>
+      {days.map((d, i) => {
+        const items = byDate[d].boxes[box.id] ?? [];
+        return (
+          <div
+            key={d}
+            className={`solo-day${d === t ? ' is-today' : ''}${d < t ? ' past' : ''}`}
+            style={{ '--i': i }}
+          >
+            <button
+              type="button"
+              className="solo-date"
+              onClick={() => nav.openDay(d)}
+              aria-label={`Ver ${fmtDate(d)}`}
+            >
+              <strong>{Number(d.slice(8))}</strong>
+              <span>{d === t ? 'Hoy' : DAYS_SHORT[weekday(d)]}</span>
+            </button>
+            <div className="solo-turns">
+              {items.length ? (
+                items.map((it) => (
+                  <div
+                    key={`${it.kind}-${it.start}`}
+                    className={`solo-turn${fitOf(lenOf(it)).cls}`}
+                    style={{ '--from': (it.start - from) / 60, '--len': lenOf(it) }}
+                  >
+                    {renderChip(it, box, d)}
+                  </div>
+                ))
+              ) : (
+                <span
+                  className={`solo-shut${isHoliday(byDate[d]) ? ' is-holiday' : ''}`}
+                  title={byDate[d].closedReason ?? undefined}
+                >
+                  <span>{isHoliday(byDate[d]) ? 'Feriado' : 'Cerrado'}</span>
+                </span>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
  * La semana entera en una grilla: una fila por box y una columna por día. En el celular va al revés, un renglón por
  * día y una columna por box: por eso cada celda dice en qué día (--d) y en qué box (--b) está.
- * renderChip(item, box, date) dibuja cada bloque. La usan la profesional y la administradora.
+ * renderChip(item, box, date) dibuja cada bloque. solo: es la de un box (SoloWeek). La usan la profesional y la
+ * administradora.
  */
-export function WeekView({ agenda, nav, renderChip, isFetching = false }) {
+export function WeekView({ agenda, nav, renderChip, solo = false, ahead = false, isFetching = false }) {
   const t = today();
   const days = Array.from({ length: 7 }, (_, i) => addDays(nav.weekStart, i));
   const boxes = agenda?.boxes ?? [];
@@ -43,6 +127,16 @@ export function WeekView({ agenda, nav, renderChip, isFetching = false }) {
         <div className="tl-empty">
           <Spinner label="Cargando la semana…" />
         </div>
+      ) : solo && boxes.length === 1 ? (
+        <SoloWeek
+          key={nav.weekStart}
+          days={days}
+          byDate={byDate}
+          box={boxes[0]}
+          nav={nav}
+          ahead={ahead}
+          renderChip={renderChip}
+        />
       ) : (
         <div className={`wk-scroll${fits ? ' fits' : ''}`}>
           <div className="wk" style={{ '--boxes': boxes.length }}>

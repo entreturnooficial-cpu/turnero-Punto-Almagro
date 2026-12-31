@@ -28,7 +28,7 @@ Revisión completa de la demo pensando en su objetivo: **convencer a la Dra. Yan
 ### Para Yanina
 | Mejora | Por qué |
 |---|---|
-| **Día, semana o mes** | La profesional, en Reservar, y la administradora, en su Agenda, eligen cómo mirarla. La semana es un tablero con todos los boxes y los 7 días, y se reserva tocando un horario. En el mes, cada día dice cuántos turnos libres quedan y qué hay anotado (la profesional ve solo lo suyo). Tocando un día se abre en detalle. |
+| **Día, semana o mes** | La profesional, en Reservar, y la administradora, en su Agenda, eligen cómo mirarla. La semana muestra los 7 días y se reserva tocando un horario; la administradora también puede ver un tablero con todos los boxes juntos. En el mes, cada día dice cuántos turnos libres quedan y qué hay anotado (la profesional ve solo lo suyo). Tocando un día se abre en detalle. |
 | **Reservar para un inquilino** | Desde un horario libre: elige al profesional, si cobró todo, la seña o nada, y si fue en efectivo o por transferencia. Al inquilino le llega el mail. |
 | **Devoluciones** | Botón "Ya la devolví": la devolución sale de la lista y se le avisa al inquilino. |
 | **Ficha de cada inquilino** | Tocando el nombre se ve el total abonado, las horas usadas, las cancelaciones y sus próximos turnos. |
@@ -43,7 +43,7 @@ Revisión completa de la demo pensando en su objetivo: **convencer a la Dra. Yan
 ## Sugerencias para conversar con Yanina
 
 1. **Reglamento definitivo**: reemplazar los términos de ejemplo (Ajustes → Términos y condiciones).
-2. **Qué tiene cada box**: se carga en Ajustes → Boxes, junto con sus fotos.
+2. **Qué tiene cada box y para qué es ideal**: se carga en Ajustes → Boxes, junto con sus fotos.
 3. **Horarios reales y sus horarios fijos**: para dejar bloqueados de entrada los momentos en que usa el consultorio.
 4. **Precio por franja**: ¿cobrar distinto la tarde o el sábado? Hoy hay un solo precio por hora.
 5. **Abono mensual o packs** con descuento para inquilinos estables (complementa las reservas semanales).

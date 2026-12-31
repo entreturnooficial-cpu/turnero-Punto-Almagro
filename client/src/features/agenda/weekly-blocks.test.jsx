@@ -38,14 +38,16 @@ describe('bloqueos semanales y de varios boxes', () => {
         'POST /agenda/windows': (body) => [201, { window: { id: 'w9', ...body } }],
       }),
     );
-    renderApp('/admin/agenda');
+    renderApp('/admin/agenda/todos');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: 'Lo uso yo' }));
     const form = screen.getByRole('dialog', { name: 'Bloquear horario' });
     await user.click(within(form).getByRole('checkbox', { name: 'Box 2' }));
     await user.click(within(form).getByRole('checkbox', { name: /Repetir todas las semanas/ }));
     await user.click(within(form).getByRole('button', { name: 'Bloquear' }));
-    expect(await screen.findByText('Horario bloqueado todas las semanas.')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Horario bloqueado en Box 1 y Box 2, todas las semanas.'),
+    ).toBeInTheDocument();
     expect(JSON.parse(calls(fetch, 'POST', '/agenda/blocks')[0][1].body)).toMatchObject({
       boxIds: ['b1', 'b2'],
       weekly: true,
@@ -59,7 +61,7 @@ describe('bloqueos semanales y de varios boxes', () => {
         'DELETE /agenda/blocks/k1': () => [200, { restoredWindows: [] }],
       }),
     );
-    renderApp('/admin/agenda');
+    renderApp('/admin/agenda/todos');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /uso propio/ }));
     const dialog = screen.getByRole('dialog', { name: 'Uso propio · Box 1' });
