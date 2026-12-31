@@ -39,8 +39,8 @@ export function createAvailabilityService({ settingsService, clock = () => new D
    * Agenda de varios días con los boxes activos, filtrada según quién mira. `pricePerHour` es el
    * precio por hora de quien mira (el de su categoría, si tiene; si no, el general). Un box con
    * precio propio se cobra a ese precio a todas, salvo a quien tenga uno arreglado (`agreedPrice`): la
-   * página arma el de cada box con los tres (lo muestra arriba y en el cartel del box), igual que en el
-   * precio de cada horario.
+   * página arma el de cada box con los tres (lo muestra en la portada y en la página del box), igual que
+   * en el precio de cada horario.
    */
   async function getAgenda(viewer, from, to) {
     const span = daysBetween(from, to);

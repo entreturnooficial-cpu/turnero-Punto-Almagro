@@ -95,8 +95,13 @@ function cuitFor(prefix, dni) {
 }
 
 export const SEED_BOXES = [
-  { name: 'Box 1', desc: 'Camilla eléctrica, lavatorio y luz de trabajo.', order: 1 },
-  { name: 'Box 2', desc: 'Camilla, escritorio y dos sillas. Ideal para consultas.', order: 2 },
+  {
+    name: 'Box 1',
+    desc: 'Tiene camilla eléctrica, lavatorio y luz de trabajo.',
+    ideal: 'tratamientos faciales y corporales',
+    order: 1,
+  },
+  { name: 'Box 2', desc: 'Tiene camilla, escritorio y dos sillas.', ideal: 'consultas', order: 2 },
   { name: 'Box 3', desc: 'Camilla, lavatorio y espacio para aparatología.', order: 3 },
 ];
 

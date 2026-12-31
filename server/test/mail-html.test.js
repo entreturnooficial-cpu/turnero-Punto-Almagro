@@ -126,6 +126,8 @@ describe('Mails con diseño', () => {
   it('la versión de solo texto también trae el link, una sola vez', () => {
     const textOf = ([, text, look]) => mailText({ text, look, clientUrl });
     expect(textOf(MAILS.aprobado)).toMatch(/Reservar un box: https:\/\/turnos\.example\.com\/agenda$/);
+    // El aviso de la lista de espera abre ese box, ese día.
+    expect(textOf(MAILS.seLiberoHorario)).toMatch(/Reservar ahora: \S+\/agenda\/b1\?dia=2026-12-01$/);
     expect(textOf(MAILS.confirmarMail).split(link)).toHaveLength(2);
     expect(textOf(MAILS.claveCambiada)).toBe(MAILS.claveCambiada[1]);
   });

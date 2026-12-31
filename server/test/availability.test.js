@@ -240,8 +240,11 @@ describe('ajustes y boxes', () => {
 
   it('la admin crea, edita y desactiva boxes; el inquilino solo ve los activos', async () => {
     const yanina = await loginAs(ctx.app, 'yanina');
-    const created = await yanina.post('/api/boxes').send({ name: 'Box 4', desc: 'Nuevo' });
+    const created = await yanina
+      .post('/api/boxes')
+      .send({ name: 'Box 4', desc: 'Nuevo', ideal: 'masajes y depilación' });
     expect(created.status).toBe(201);
+    expect(created.body.box.ideal).toBe('masajes y depilación');
     expect(created.body.box.order).toBe(4);
 
     const off = await yanina.patch(`/api/boxes/${created.body.box.id}`).send({ active: false });

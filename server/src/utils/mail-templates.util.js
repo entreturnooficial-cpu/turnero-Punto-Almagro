@@ -178,7 +178,7 @@ export const maquinaQuitadaParaAdmin = (t, r, m) => [
 export const seLiberoHorario = (u, box, date, slot) => [
   '¡Se liberó un horario que esperabas!',
   `Hola ${u.name}:\n\nSe liberó este horario:\n${box.name} · ${fmtDate(date)} · ${range(slot.start, slot.end)}\n\nEntrá a reservarlo antes de que lo tome otra persona.`,
-  look('Lista de espera', 'ok', 'Reservar ahora', '/agenda'),
+  look('Lista de espera', 'ok', 'Reservar ahora', `/agenda/${box._id}?dia=${date}`),
 ];
 
 const METHOD = { mp: 'Mercado Pago', efectivo: 'efectivo' };

@@ -4,6 +4,7 @@ const boxBody = z
   .object({
     name: z.string({ error: 'Poné un nombre al box.' }).trim().min(1, 'Poné un nombre al box.').max(60),
     desc: z.string().trim().max(1000),
+    ideal: z.string().trim().max(200),
     // null = sin precio propio: se cobra el de la categoría de cada profesional.
     pricePerHour: z
       .number({ error: 'Revisá el precio por hora del box.' })
@@ -16,5 +17,11 @@ const boxBody = z
   })
   .strict();
 
-export const createBoxBody = boxBody.partial({ desc: true, pricePerHour: true, order: true, active: true });
+export const createBoxBody = boxBody.partial({
+  desc: true,
+  ideal: true,
+  pricePerHour: true,
+  order: true,
+  active: true,
+});
 export const updateBoxBody = boxBody.partial();
