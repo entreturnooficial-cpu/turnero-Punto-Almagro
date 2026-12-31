@@ -154,6 +154,20 @@ describe('ajustes', () => {
       expect(sent(fetch, 'PATCH', '/boxes/b2')).toHaveLength(0);
     });
 
+    it('si vuelve enseguida al precio de antes, también se guarda', async () => {
+      const { fetch, card, user } = await openBoxes({
+        'PATCH /boxes/b1': (b) => [200, { box: { ...boxes[0], ...b } }],
+      });
+      const price = card('Box 1').getByLabelText('Precio por hora ($)');
+      for (const text of ['15000', '10000']) {
+        await user.clear(price);
+        await user.type(price, text);
+        await user.tab();
+      }
+      await waitFor(() => expect(sent(fetch, 'PATCH', '/boxes/b1')).toHaveLength(2));
+      expect(JSON.parse(sent(fetch, 'PATCH', '/boxes/b1')[1][1].body)).toEqual({ pricePerHour: 10000 });
+    });
+
     it('«Ideal para» se guarda sin lo que ya dice la página', async () => {
       const { fetch, card, user } = await openBoxes({
         'PATCH /boxes/b1': (b) => [200, { box: { ...boxes[0], ...b } }],

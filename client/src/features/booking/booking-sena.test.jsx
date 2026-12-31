@@ -127,4 +127,28 @@ describe('desde cuántos turnos se puede dejar seña', () => {
     await dialog.findByText('4 turnos');
     expect(dialog.getByRole('button', { name: /Seña del 30%/ })).toHaveTextContent(/ya tenés 1/);
   });
+
+  it('si el precio cambió mientras elegía, no se cobra otra cosa: muestra el nuevo y vuelve a elegir', async () => {
+    const sent = [];
+    mockApi({
+      ...senaApi({ depositFrom: 1 }),
+      'POST /bookings': (b) => {
+        sent.push(b.total);
+        const message =
+          'El precio cambió recién: ahora el turno sale $60.000. Revisalo y elegí de nuevo cuánto pagar.';
+        return [409, { error: { code: 'PRICE_CHANGED', message, details: { price: 60000 } } }];
+      },
+    });
+    renderApp('/agenda/b1?vista=dia');
+    const user = userEvent.setup();
+    const dialog = within(await openBooking(user));
+    await user.click(await dialog.findByRole('button', { name: /\$40\.000/ }));
+    await user.click(dialog.getByRole('checkbox', { name: /Acepto los/ }));
+    await user.click(dialog.getByRole('button', { name: /^Pagar/ }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent('ahora el turno sale $60.000');
+    await user.click(dialog.getByRole('button', { name: /Todo.*\$60\.000|Total.*\$60\.000|\$60\.000/ }));
+    expect(dialog.getByRole('button', { name: /^Pagar \$60\.000/ })).toBeInTheDocument();
+    await user.click(dialog.getByRole('button', { name: /^Pagar/ }));
+    await waitFor(() => expect(sent).toEqual([40000, 60000]));
+  });
 });

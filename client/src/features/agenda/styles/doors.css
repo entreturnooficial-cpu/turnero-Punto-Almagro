@@ -427,6 +427,14 @@
 .plate-price .glass-label {
   margin-top: 5px;
 }
+/* Con tres o más, cada una es angosta: el botón va abajo, a todo el ancho. */
+.doors:is([data-count='3'], .many) .plate-offer {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.doors:is([data-count='3'], .many) .plate-offer .btn {
+  grid-column: 1 / -1;
+  justify-content: center;
+}
 .plate-gear {
   padding-top: 14px;
   border-top: 1px solid var(--glass-rule);
@@ -1369,11 +1377,14 @@ html[data-vt='cross'][data-vt-side='left'] {
   }
   .door-desc,
   .plate-soon,
-  .plate-gear > p {
+  .gear-list + p {
     display: none;
   }
   .plate-offer {
     display: contents;
+  }
+  .is-entering .plate-offer > * {
+    animation: fade 500ms ease var(--enter) backwards;
   }
   .plate-offer .btn {
     order: 1;
@@ -1389,6 +1400,15 @@ html[data-vt='cross'][data-vt-side='left'] {
   }
   .plate-gear {
     padding-top: 10px;
+  }
+  /* Si no es una lista, el texto; entero está abajo de las puertas. */
+  .plate-gear h3 + p {
+    display: -webkit-box;
+    overflow: hidden;
+    margin-top: 0;
+    font-size: 0.9rem;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 4;
   }
   .plate-gear h3 {
     margin-bottom: 7px;

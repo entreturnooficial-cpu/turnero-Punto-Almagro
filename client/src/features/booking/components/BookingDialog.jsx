@@ -110,6 +110,7 @@ export function BookingDialog({ slot, settings, onClose }) {
   const [weekStart, setWeekStart] = useState(() => startOfWeek(slot.date)); // la semana que se mira
   const [extra, setExtra] = useState([]); // días sumados a mano
   const [payType, setPayType] = useState(null);
+  const [price, setPrice] = useState(slot.price); // lo que sale el turno en la agenda, o lo que avisó el servidor
   const [terms, setTerms] = useState(false);
   const [showTerms, setShowTerms] = useState(false);
   const [error, setError] = useState(null);
@@ -156,7 +157,7 @@ export function BookingDialog({ slot, settings, onClose }) {
   const chosen = machines.filter((m) => m.available && machineIds.includes(m.id));
   // El precio por hora (el del box, o el arreglado con quien reserva) viene en el precio del
   // turno de la agenda.
-  const pricePerHour = slot.price ? slot.price / ((end - start) / 60) : settings.pricePerHour;
+  const pricePerHour = Number.isFinite(price) ? price / ((end - start) / 60) : settings.pricePerHour;
   const q = quote(settings, start, end, { pricePerHour, machines: chosen });
   // Lo que suman las máquinas marcadas a toda la reserva: van por todo el turno, en cada día elegido.
   const machinesTotal = (q.total - quote(settings, start, end, { pricePerHour }).total) * Math.max(n, 1);
@@ -203,6 +204,7 @@ export function BookingDialog({ slot, settings, onClose }) {
           service: service.trim() || undefined,
           // Solo las que están libres todos los días elegidos (las otras quedan sin marcar).
           machineIds: chosen.length ? chosen.map((m) => m.id) : undefined,
+          total: q.total, // si cambió mientras elegía, el servidor avisa en vez de cobrar otra cosa
         });
         setCreated(res.reservations);
         if (!res.checkout)
@@ -219,8 +221,10 @@ export function BookingDialog({ slot, settings, onClose }) {
         return;
       }
       setError(err.message);
-      // La seña ya no va (cambiaron los turnos libres o los ajustes): que elija de nuevo, con lo que haya ahora.
-      if (err.code === 'DEPOSIT_NOT_ALLOWED') {
+      if (err.code === 'PRICE_CHANGED') setPrice(err.details.price);
+      // La seña ya no va (cambiaron los turnos libres o los ajustes) o cambió el precio: que elija de nuevo, con lo que
+      // haya ahora.
+      if (['DEPOSIT_NOT_ALLOWED', 'PRICE_CHANGED'].includes(err.code)) {
         setPayType(null);
         setStep(1);
       }

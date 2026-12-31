@@ -9,6 +9,8 @@ export const listUsersQuery = z.object({
 
 export const userProfileBody = z
   .object({
+    // Ya no se usa ni se guarda: se acepta para que una pestaña abierta con la versión anterior pueda guardar igual.
+    category: z.unknown(),
     // El precio por hora arreglado con ella; null = se saca el arreglo.
     agreedPrice: z
       .number({ error: 'Revisá el precio arreglado.' })

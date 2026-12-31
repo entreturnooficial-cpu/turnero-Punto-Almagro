@@ -105,7 +105,8 @@ describe('precios y máquinas', () => {
     const set = await t.yanina.patch(`/api/boxes/${t.b2}`).send({ pricePerHour: 9000 });
     expect(set.status).toBe(200);
     expect(set.body.box.pricePerHour).toBe(9000);
-    expect((await t.yanina.patch(`/api/boxes/${t.b2}`).send({ pricePerHour: null })).status).toBe(400);
+    for (const pricePerHour of [null, 0])
+      expect((await t.yanina.patch(`/api/boxes/${t.b2}`).send({ pricePerHour })).status).toBe(400);
 
     const free = (agenda, box) =>
       agenda.days[0].boxes[box].find((i) => i.kind === 'libre' && i.start === H(8));
@@ -139,6 +140,13 @@ describe('precios y máquinas', () => {
     expect(byAdmin.status).toBe(201);
     expect(byAdmin.body.reservation).toMatchObject({ total: 36000, pricePerHour: 9000 });
 
+    // Si el precio cambió mientras elegía, no se le cobra otra cosa que la que vio.
+    const stale = await t.book(t.laura, { dates: ['2026-11-27'], total: 24000 });
+    expect(stale.status).toBe(409);
+    expect(stale.body.error).toMatchObject({ code: 'PRICE_CHANGED', details: { price: 36000 } });
+    const again = await t.book(t.martin, { dates: ['2026-12-03'], total: 36000 });
+    expect(again.status, JSON.stringify(again.body)).toBe(201);
+
     // Una reserva ya hecha queda con el precio que tenía.
     await t.yanina.patch(`/api/boxes/${t.b2}`).send({ pricePerHour: 12000 });
     const kept = (await t.laura.get(`/api/bookings/${res.body.reservations[0].id}`)).body.reservation;
@@ -147,7 +155,8 @@ describe('precios y máquinas', () => {
 
   it('guarda y valida el domicilio fiscal del perfil', async () => {
     const url = `/api/users/${t.data.users.laura._id}/profile`;
-    expect((await t.yanina.patch(url).send({ address: ' Calle 123 ' })).status).toBe(200);
+    // category: la manda una pestaña abierta con la versión anterior; no molesta.
+    expect((await t.yanina.patch(url).send({ address: ' Calle 123 ', category: 'x' })).status).toBe(200);
     expect((await User.findById(t.data.users.laura._id)).address).toBe('Calle 123');
     expect((await t.yanina.patch(url).send({ address: '  ' })).status).toBe(400);
   });

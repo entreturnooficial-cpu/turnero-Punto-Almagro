@@ -31,9 +31,10 @@ function Screen({ children }) {
 
 /**
  * La portada de la agenda: qué boxes hay y cómo vienen, para elegir uno y entrar a sus horarios. factsOf(box, view,
- * agenda) dice qué va en la placa de cada uno (view: utils/one-box.js); foot, lo que va abajo de las puertas.
+ * agenda) dice qué va en la placa de cada uno (view: utils/one-box.js); foot, lo que va abajo de las puertas; retryPrices,
+ * cómo volver a pedir los precios, si no cargaron.
  */
-function BoxesPage({ base, title, aside, Plate, says, factsOf, foot }) {
+function BoxesPage({ base, title, aside, Plate, says, factsOf, retryPrices, foot }) {
   const { search } = useLocation();
   useNow(60_000); // si la pestaña queda abierta, a la mañana siguiente «hoy» es otro día
   const upcoming = useUpcoming();
@@ -58,6 +59,8 @@ function BoxesPage({ base, title, aside, Plate, says, factsOf, foot }) {
         <EmptyState icon="calendar">Todavía no hay consultorios disponibles para reservar.</EmptyState>
       </>
     );
+  const noTurns = upcoming.error && !agenda;
+  const retry = noTurns ? upcoming.refetch : retryPrices;
   const hrefOf = (box) => `${base}/${box.id}${search}`; // el día o la vista que pedía el link siguen valiendo
   if (boxes.length === 1) return <Navigate to={hrefOf(boxes[0])} replace />;
 
@@ -73,10 +76,10 @@ function BoxesPage({ base, title, aside, Plate, says, factsOf, foot }) {
         factsOf={(box) => factsOf(box, outlook(agenda, box.id), agenda)}
       />
       <div className="doors-foot">
-        {upcoming.error && !agenda ? (
+        {retry ? (
           <p>
-            No pudimos cargar los horarios.{' '}
-            <button type="button" className="inline-link" onClick={() => upcoming.refetch()}>
+            No pudimos cargar {noTurns ? 'los horarios' : 'los precios'}.{' '}
+            <button type="button" className="inline-link" onClick={() => retry()}>
               Reintentar
             </button>
           </p>
@@ -104,7 +107,7 @@ function BoxesPage({ base, title, aside, Plate, says, factsOf, foot }) {
 /** Reservar: elegir en qué box. */
 export function TenantBoxesPage() {
   const { user } = useSession();
-  const { data: s } = useSettings();
+  const { data: s, error, refetch } = useSettings();
   const priceOf = (box, agenda) => priceForBox(box, s.pricePerHour, agenda.agreedPrice) * s.slotHours;
   const unit = s ? `el turno de ${hoursLabel(s.slotHours * 60)}` : 'el turno';
   return (
@@ -113,6 +116,7 @@ export function TenantBoxesPage() {
       title={`¿Dónde vas a atender, ${firstName(user)}?`}
       Plate={OfferPlate}
       says="ver turnos"
+      retryPrices={error && !s ? refetch : undefined}
       factsOf={(box, view, agenda) => ({
         price: s && agenda && money(priceOf(box, agenda)),
         unit,

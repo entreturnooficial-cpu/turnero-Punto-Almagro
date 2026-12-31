@@ -12,7 +12,7 @@ const boxBody = z
     pricePerHour: z
       .number({ error: 'Poné el precio por hora del consultorio.' })
       .int('El precio por hora del consultorio va sin centavos.')
-      .min(0, 'Revisá el precio por hora del consultorio.')
+      .min(1, 'El precio por hora del consultorio tiene que ser de $1 o más.')
       .max(10_000_000, 'Revisá el precio por hora del consultorio.'),
     order: z.number().int().min(0).max(1000),
     active: z.boolean(),

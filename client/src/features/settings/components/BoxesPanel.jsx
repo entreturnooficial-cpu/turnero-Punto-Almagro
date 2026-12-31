@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { FormError } from '../../../shared/ui/feedback.jsx';
 import { Icon } from '../../../shared/ui/Icon.jsx';
@@ -25,7 +25,7 @@ const READ = {
   ],
   pricePerHour: (text) => {
     const n = parseAmount(text);
-    return [n, !isAmount(n) && 'Poné cuánto sale la hora: un número sin centavos.'];
+    return [n, !(isAmount(n) && n > 0) && 'Poné cuánto sale la hora: un número sin centavos.'];
   },
 };
 
@@ -41,6 +41,7 @@ function BoxCard({ box, price, busy, onLeave }) {
   });
   const [wrong, setWrong] = useState({}); // qué está mal en cada campo: se avisa hasta que se corrija
   const [refused, setRefused] = useState(''); // lo que no aceptó el servidor
+  const sent = useRef({}); // lo último que se mandó de cada dato: la lista tarda en traerlo
   const problem = Object.values(wrong).find(Boolean) || refused;
   const save = useMutation({
     scope: { id: `box-${box.id}` }, // de a uno: dos cambios seguidos no se pisan
@@ -49,7 +50,10 @@ function BoxCard({ box, price, busy, onLeave }) {
       refresh();
       toast('Guardado.');
     },
-    onError: (err) => setRefused(err.message),
+    onError: (err, patch) => {
+      for (const key of Object.keys(patch)) delete sent.current[key];
+      setRefused(err.message);
+    },
   });
   const saved = {
     name: box.name,
@@ -64,7 +68,8 @@ function BoxCard({ box, price, busy, onLeave }) {
       const [value, bad] = READ[key](text[key]);
       setWrong((x) => ({ ...x, [key]: bad }));
       if (key === 'ideal') setText((x) => ({ ...x, ideal: value })); // que vea cómo queda
-      if (bad || value === saved[key]) return;
+      if (bad || value === (sent.current[key] ?? saved[key])) return;
+      sent.current[key] = value;
       setRefused('');
       save.mutate({ [key]: value });
     },

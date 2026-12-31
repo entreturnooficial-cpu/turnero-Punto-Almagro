@@ -40,6 +40,14 @@ export const privacyRequired = () =>
 
 /** La página vuelve a mostrar cuánto se puede pagar, con lo que haya cambiado. */
 const noDeposit = (message) => new AppError(409, 'DEPOSIT_NOT_ALLOWED', message);
+/** La página se queda con el precio nuevo del turno (sin las máquinas) y lo muestra antes de cobrar. */
+const priceChanged = (total, price) =>
+  new AppError(
+    409,
+    'PRICE_CHANGED',
+    `El precio cambió recién: ahora el turno sale ${money(total)}. Revisalo y elegí de nuevo cuánto pagar.`,
+    { price },
+  );
 
 /** Las semanas que faltan para que cada día de la semana de dates sea un turno fijo entero (FIXED_WEEKS). */
 function missingWeeks(dates) {
@@ -184,7 +192,7 @@ export function createBookingsService({
    */
   async function book(
     tenant,
-    { boxId, dates, start, end, payType, method, termsVersion, service = '', machineIds = [] },
+    { boxId, dates, start, end, payType, method, termsVersion, service = '', machineIds = [], total },
   ) {
     const settings = await settingsService.get();
     if (termsVersion !== settings.termsVersion) {
@@ -203,6 +211,9 @@ export function createBookingsService({
     const machines = await machinesFor(machineIds);
     const pricePerHour = priceFor(tenant, settings, box);
     const q = quote(settings, start, end, { pricePerHour, machines });
+    // Un peso de diferencia puede ser del redondeo.
+    if (total !== undefined && Math.abs(total - q.total) > 1)
+      throw priceChanged(q.total, quote(settings, start, end, { pricePerHour }).total);
     const toPay = payType === 'total' ? q.total : q.deposit;
     const groupId = dates.length > 1 ? randomUUID() : undefined;
     const locks = dates.flatMap((date) => [

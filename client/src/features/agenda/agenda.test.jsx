@@ -62,6 +62,15 @@ describe('elegir en qué box', () => {
     expect(within(await door('Box 2')).getByText('$48.000')).toBeInTheDocument();
   });
 
+  it('si no cargan los precios, lo dice y deja reintentar', async () => {
+    mockApi(tenantApi({ 'GET /settings': () => [500, { error: { code: 'X', message: 'No anda' } }] }));
+    renderApp('/agenda');
+    expect(
+      await screen.findByText(/No pudimos cargar los precios/, {}, { timeout: 9000 }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+  }, 12000);
+
   it('un link a un día entra a ese día en el consultorio que se elija', async () => {
     mockApi(tenantApi());
     renderApp('/agenda?dia=2026-11-27');

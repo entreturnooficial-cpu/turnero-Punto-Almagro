@@ -6,7 +6,7 @@ const EVEN = [
   '.door-note',
   '.door-week p',
   '.door-desc',
-  '.plate-offer p + p strong',
+  '.plate-offer p + p',
   '.plate-gear',
 ];
 
