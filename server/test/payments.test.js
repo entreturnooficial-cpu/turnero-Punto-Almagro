@@ -65,10 +65,12 @@ describe('Mercado Pago simulado (sin credenciales)', () => {
     expect(res.body.reservations[0]).toMatchObject({ status: 'confirmada', paid: 20000, balance: 20000 });
 
     const mail = t.ctx.mailer.to('laura@demo.com')[0];
-    expect(mail.subject).toBe('Reserva confirmada · Jue 26/11');
+    expect(mail.subject).toBe('Reserva confirmada · Jue 26/11, 8 a 12 h');
     expect(mail.text).toContain('Seña de $20.000 por Mercado Pago.');
-    expect(mail.text).toContain('Saldo a abonar antes de cada turno: $20.000');
-    expect(t.ctx.mailer.to('yanina@demo.com')[0].subject).toBe('Nueva reserva: Laura Gómez');
+    expect(mail.text).toContain('Saldo a abonar antes del turno: $20.000');
+    expect(t.ctx.mailer.to('yanina@demo.com')[0].subject).toBe(
+      'Nueva reserva: Laura Gómez · Jue 26/11, 8 a 12 h',
+    );
   });
 
   it('un pago aplicado dos veces cuenta una sola vez y el pago de más se devuelve entero', async () => {
@@ -81,7 +83,7 @@ describe('Mercado Pago simulado (sin credenciales)', () => {
     const refund = await Refund.findOne({ reason: 'sobrante' });
     expect(refund).toMatchObject({ amount: 40000, status: 'hecha', method: 'mp' });
     expect(t.ctx.mailer.to('laura@demo.com').map((m) => m.subject)).toEqual([
-      'Reserva confirmada · Jue 26/11',
+      'Reserva confirmada · Jue 26/11, 8 a 12 h',
       'Te devolvemos $40.000',
       'Te devolvimos $40.000',
     ]);
@@ -113,7 +115,9 @@ describe('Mercado Pago simulado (sin credenciales)', () => {
     expect(res.body.reservations[0].status).toBe('pendiente_pago');
     expect(t.ctx.mailer.to('laura@demo.com')[0].subject).toBe('Te devolvemos $40.000');
     expect(await Refund.findOne({ reason: 'sobrante' })).toMatchObject({ amount: 40000, status: 'hecha' });
-    expect(t.ctx.mailer.to('yanina@demo.com')[0].subject).toBe('Devolver pago sin turno: Laura Gómez');
+    const mail = t.ctx.mailer.to('yanina@demo.com')[0];
+    expect(mail.subject).toBe('Un pago que se devuelve: Laura Gómez · Jue 26/11, 8 a 12 h');
+    expect(mail.text).toMatch(/pero llegó cuando el turno ya no estaba disponible/);
   });
 
   it('nadie simula pagos ajenos', async () => {
@@ -129,8 +133,12 @@ describe('Mercado Pago simulado (sin credenciales)', () => {
     expect(res.body.checkout).toMatchObject({ amount: 20000, provider: 'simulado' });
     const done = await simulate(t.martin, res.body.checkout.id);
     expect(done.body.reservations[0]).toMatchObject({ paid: 40000, balance: 0 });
-    expect(t.ctx.mailer.to('martin@demo.com')[0].subject).toBe('Pago del saldo registrado');
-    expect(t.ctx.mailer.to('yanina@demo.com')[0].subject).toBe('Saldo pagado: Martín Ruiz');
+    expect(t.ctx.mailer.to('martin@demo.com')[0].subject).toBe(
+      'Pago del saldo registrado · Sáb 28/11, 8 a 12 h',
+    );
+    expect(t.ctx.mailer.to('yanina@demo.com')[0].subject).toBe(
+      'Saldo pagado: Martín Ruiz · Sáb 28/11, 8 a 12 h',
+    );
   });
 
   it('el saldo de un turno que ya pasó se puede cobrar: por MP, o en efectivo desde Pagos', async () => {
@@ -183,7 +191,7 @@ describe('Mercado Pago simulado (sin credenciales)', () => {
       const mail = t.ctx.mailer.to('martin@demo.com').find((m) => m.subject === 'Te devolvemos $20.000');
       expect(JSON.stringify(mail)).toContain('el saldo de ese turno ya estaba pagado');
       expect(t.ctx.mailer.to('yanina@demo.com').map((m) => m.subject)).toContain(
-        'Saldo pagado de más: Martín Ruiz',
+        'Saldo pagado de más: Martín Ruiz · Sáb 28/11, 8 a 12 h',
       );
     });
 
@@ -317,6 +325,19 @@ describe('Mercado Pago (Checkout Pro)', () => {
     );
     expect(pref.auto_return).toBeUndefined(); // MP no vuelve solo a localhost; en https sí
     expect(pref.expiration_date_to).toBe(new Date(FIXED_NOW.getTime() + 15 * 60 * 1000).toISOString());
+    // Sin Rapipago ni Pago Fácil: se acreditan horas después, con el turno ya liberado.
+    expect(pref.payment_methods).toEqual({ excluded_payment_types: [{ id: 'ticket' }] });
+    // En el resumen de la tarjeta. Mercado Pago acepta hasta 13 letras.
+    expect(pref.statement_descriptor).toBe('PUNTO ALMAGRO');
+    expect(pref.statement_descriptor.length).toBeLessThanOrEqual(13);
+  });
+
+  it('un saldo no tiene apuro: ese sí se puede pagar en efectivo en un kiosco', async () => {
+    const r = await Reservation.findOne({ tenant: t.data.users.martin._id, date: '2026-11-28' });
+    const res = await t.martin.post(`/api/bookings/${r._id}/balance`).send({});
+    expect(res.status).toBe(200);
+    expect(mp.preferences[0].payment_methods).toBeUndefined();
+    expect(mp.preferences[0].expires).toBeUndefined();
   });
 
   it('el webhook firmado confirma la reserva consultando el pago en MP', async () => {

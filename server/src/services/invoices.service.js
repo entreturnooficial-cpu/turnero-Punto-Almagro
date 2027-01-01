@@ -33,6 +33,7 @@ import mongoose from 'mongoose';
 
 const LOCK_SECONDS = 300;
 const TICKET_LOCK_SECONDS = 60;
+const NO_CERTIFICATE = 'Falta el certificado de ARCA en el servidor. Avisale a Entreturno';
 const IVA_CODE = {
   monotributo: CONDICION_IVA.monotributo,
   responsable_inscripto: CONDICION_IVA.responsableInscripto,
@@ -54,6 +55,9 @@ const rentalsOf = (r) =>
   }));
 const blank = (value) => !String(value ?? '').trim();
 const messageOf = (e) => (e instanceof Error ? e.message : String(e));
+/** Lo que se le dice a la administradora: lo de ARCA, tal cual; una falla nuestra, sin el texto técnico (va al registro). */
+const reasonOf = (e) =>
+  e instanceof ErrorArca ? e.message : 'Algo falló en el sistema. Probá de nuevo en unos minutos';
 
 /** Palabras de 2 letras o más, sin tildes ni mayúsculas, salvo las que se repiten en cualquier nombre. */
 const NOT_A_NAME = new Set(['DE', 'DEL', 'LA', 'LOS', 'LAS', 'DR', 'DRA', 'LIC']);
@@ -70,6 +74,9 @@ const sameName = (a, b) => {
   return new Set(nameWords(b).filter((w) => words.has(w))).size >= 2;
 };
 const notesText = (list) => list.map((a) => (a.codigo ? `${a.codigo}: ${a.mensaje}` : a.mensaje)).join(' | ');
+/** Hasta confirmar la que quedó en duda no se factura a nadie más: se podría repetir el número. */
+const waitsFor = (name) =>
+  `Primero hay que confirmar con ARCA la factura de ${name ?? 'otra profesional'}, que quedó en duda. Probá de nuevo en unos minutos`;
 const fingerprintOf = (c) => crypto.createHash('sha256').update(JSON.stringify(c)).digest('hex');
 /**
  * Un certificado o una clave guardados como variable de entorno pueden llegar con los saltos de
@@ -84,7 +91,11 @@ export function normalizePem(value) {
     if (decoded.includes('-----BEGIN')) v = decoded;
   }
   const m = /-----BEGIN ([A-Z0-9 ]+)-----([\s\S]*?)-----END \1-----/.exec(v);
-  if (!m) throw new ErrorArca('certificado_invalido', 'No se pudo leer el certificado o la clave de ARCA');
+  if (!m)
+    throw new ErrorArca(
+      'certificado_invalido',
+      'No se pudo leer el certificado de ARCA. Avisale a Entreturno',
+    );
   const lines = m[2].replace(/\s+/g, '').match(/.{1,64}/g) ?? [];
   return `-----BEGIN ${m[1]}-----\n${lines.join('\n')}\n-----END ${m[1]}-----\n`;
 }
@@ -131,7 +142,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     if (arca.firmar) return arca.firmar(ambiente, tra);
     const cert = ambiente === 'real' ? env.ARCA_CERT : env.ARCA_TEST_CERT;
     const key = ambiente === 'real' ? env.ARCA_KEY : env.ARCA_TEST_KEY;
-    if (!cert || !key) throw new ErrorArca('falta_configurar', 'Falta el certificado de ARCA en el servidor');
+    if (!cert || !key) throw new ErrorArca('falta_configurar', NO_CERTIFICATE);
     return firmarTRA(forge, tra, normalizePem(cert), normalizePem(key), clock());
   }
 
@@ -152,10 +163,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     for (let i = 1; ; i++) {
       if (await invoiceDao.lock(key, owner, TICKET_LOCK_SECONDS, clock())) break;
       if (i >= 10)
-        throw new ErrorArca(
-          'ocupado',
-          'Otra corrida está pidiendo el acceso a ARCA: probá de nuevo en un minuto',
-        );
+        throw new ErrorArca('ocupado', 'Ya se está pidiendo el acceso a ARCA. Probá de nuevo en un minuto');
       await new Promise((r) => setTimeout(r, 1000));
       const other = await read();
       if (ticketVigente(other)) return other;
@@ -184,7 +192,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     if (!isValidCuit(id)) throw badRequest('Revisá la CUIT: el último número no coincide.');
     const ambiente = mode;
     const asker = padronCuit(ambiente);
-    if (!asker) throw new ErrorArca('falta_configurar', 'Falta el certificado de ARCA en el servidor');
+    if (!asker) throw new ErrorArca('falta_configurar', NO_CERTIFICATE);
     try {
       const ticket = await ticketFor(ambiente, crypto.randomUUID(), SERVICIO_PADRON);
       const cred = { token: ticket.token, sign: ticket.sign, cuit: asker };
@@ -342,6 +350,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
       const row = byTenant.get(id) ?? {
         tenant: r.tenant,
         amount: 0,
+        unpaid: 0,
         hours: 0,
         reservations: [],
         items: [],
@@ -364,8 +373,9 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
       row.all.hours += item.hours;
       row.all.items.push({ ...item, invoiced });
       if (invoiced) continue;
-      // Para facturar: solo lo que todavía no está en ninguna factura.
+      // Para facturar: solo lo que todavía no está en ninguna factura. Va el turno entero, aunque deba una parte.
       row.amount += r.total;
+      row.unpaid += Math.max(0, r.total - r.paid);
       row.hours += item.hours;
       row.reservations.push(r._id);
       row.items.push(item);
@@ -391,6 +401,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
           address: row.tenant.address,
         },
         amount: row.amount,
+        unpaid: row.unpaid,
         hours: row.hours,
         reservations: row.reservations,
         items: row.items,
@@ -624,12 +635,10 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
       const ticket = await ticketFor(ambiente, owner);
       const currentUncertain = await invoiceDao.findUncertain(ambiente);
       const queuedIds = new Set(queue.filter((item) => item.pending).map((item) => String(item.doc._id)));
-      if (currentUncertain.some((item) => !queuedIds.has(String(item._id)))) {
+      const other = currentUncertain.find((item) => !queuedIds.has(String(item._id)));
+      if (other) {
         for (const q of queue)
-          summary.sinIntentar.push({
-            tenantId: q.row.tenant.id,
-            motivo: 'Hay una factura en duda: primero se concilia',
-          });
+          summary.sinIntentar.push({ tenantId: q.row.tenant.id, motivo: waitsFor(other.tenant?.name) });
         return summary;
       }
       for (let i = 0; i < queue.length; i++) {
@@ -696,10 +705,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
           if (e instanceof ErrorArca && e.codigo === 'incierto') {
             summary.inciertas.push({ tenantId: row.tenant.id, number: e.numero });
             for (const q of queue.slice(i + 1))
-              summary.sinIntentar.push({
-                tenantId: q.row.tenant.id,
-                motivo: 'Hay una factura en duda: primero se concilia',
-              });
+              summary.sinIntentar.push({ tenantId: q.row.tenant.id, motivo: waitsFor(row.tenant.name) });
             break;
           }
           if (e instanceof ErrorArca && e.codigo === 'pendiente_no_coincide') {
@@ -721,8 +727,11 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
         }
       }
     } catch (e) {
-      logger.error({ code: e?.codigo, msg: messageOf(e) }, 'Falló la facturación con ARCA');
-      summary.error = { codigo: e instanceof ErrorArca ? e.codigo : 'falla', mensaje: messageOf(e) };
+      logger.error(
+        { code: e?.codigo, msg: messageOf(e), cause: e?.cause?.code ?? e?.cause?.name },
+        'Falló la facturación con ARCA',
+      );
+      summary.error = { codigo: e instanceof ErrorArca ? e.codigo : 'falla', mensaje: reasonOf(e) };
     } finally {
       for (const key of held) await invoiceDao.unlock(key, owner).catch(() => {});
     }
@@ -936,8 +945,8 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
 
   const arcaProblem = (e, what) => {
     if (e instanceof AppError) throw e;
-    logger.error({ code: e?.codigo, msg: messageOf(e) }, what);
-    return { status: 'error', codigo: e instanceof ErrorArca ? e.codigo : 'falla', motivo: messageOf(e) };
+    logger.error({ code: e?.codigo, msg: messageOf(e), cause: e?.cause?.code ?? e?.cause?.name }, what);
+    return { status: 'error', codigo: e instanceof ErrorArca ? e.codigo : 'falla', motivo: reasonOf(e) };
   };
 
   /** Para el cartel de «Revisar con ARCA»: lo nuestro, lo de ARCA y qué corresponde. No cambia nada. */
@@ -1025,7 +1034,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
       out.ok = true;
     } catch (e) {
       out.ok = false;
-      out.error = { codigo: e instanceof ErrorArca ? e.codigo : 'falla', mensaje: messageOf(e) };
+      out.error = { codigo: e instanceof ErrorArca ? e.codigo : 'falla', mensaje: reasonOf(e) };
     }
     return out;
   }

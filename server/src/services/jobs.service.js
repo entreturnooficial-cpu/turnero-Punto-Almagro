@@ -12,6 +12,7 @@ export function createJobsService({
   mpAccountService,
   refundsService,
   paymentsService,
+  waitlistService,
   backupService,
   notifier,
   hooks,
@@ -21,7 +22,11 @@ export function createJobsService({
 }) {
   /** Reservas no pagadas a tiempo → vencida, y se avisa a la lista de espera (RN10). */
   async function expireHolds() {
-    // Antes de vencer nada, se confirman los pagos que MP ya aprobó (por si el aviso no llegó).
+    // Antes de vencer nada, se terminan los pagos que quedaron a medias y se confirman los que MP ya aprobó (por si el
+    // aviso no llegó).
+    await paymentsService
+      ?.finishPayments()
+      .catch((err) => logger.warn({ err }, 'No se pudieron terminar los pagos que quedaron a medias'));
     await paymentsService
       ?.syncOpenCheckouts()
       .catch((err) => logger.warn({ err }, 'No se pudieron revisar los pagos de Mercado Pago'));
@@ -36,15 +41,25 @@ export function createJobsService({
     return count;
   }
 
-  /** Recordatorio a quienes tienen turno confirmado mañana (sendReminders de la demo). */
+  /**
+   * Recordatorio a quienes tienen turno confirmado mañana (sendReminders de la demo). Devuelve cuántos salieron (sent)
+   * y cuántos no (failed): esos quedan sin avisar, así se pueden mandar de nuevo.
+   */
   async function sendReminders() {
     const tomorrow = addDays(availabilityService.now().date, 1);
     const list = await reservationDao.findNeedingReminder(tomorrow);
-    let count = 0;
+    const count = { sent: 0, failed: 0 };
     for (const r of list) {
-      if (!(await reservationDao.claimReminder(r._id, clock()))) continue;
-      await notifier.notify(r.tenant, ...T.recordatorioManana(r.tenant, r, awaitsAnswer(r) && answerLink));
-      count++;
+      const at = clock();
+      if (!(await reservationDao.claimReminder(r._id, at))) continue;
+      let sent = false;
+      try {
+        const mail = T.recordatorioManana(r.tenant, r, awaitsAnswer(r) && answerLink);
+        sent = await notifier.notify(r.tenant, ...mail, { again: true });
+      } finally {
+        if (!sent) await reservationDao.releaseReminder(r._id, at);
+      }
+      count[sent ? 'sent' : 'failed']++;
     }
     return count;
   }
@@ -70,5 +85,6 @@ export function createJobsService({
     refreshMpToken,
     expireHolds,
     sendReminders,
+    notifyOpened: waitlistService.notifyOpened,
   };
 }

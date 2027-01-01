@@ -49,7 +49,7 @@ const paragraph = (html) =>
 // "Box 2 · Martes 1 de diciembre · 08:00 a 12:00", con "• ", "Antes: " o "Ahora: " adelante.
 const TURN = /^(?:• |(Antes|Ahora): )?(.+) · (\p{L}+) (\d{1,2}) de (\p{L}+) · (\d\d:\d\d a \d\d:\d\d)$/u;
 const FACT =
-  /^(Teléfono|Mail|CAE|Abonado|Saldo|Saldo a abonar antes de cada turno|Devolución a realizar): (.+)$/;
+  /^(Teléfono|Mail|CAE|Abonado|Saldo|Saldo a abonar antes de(?:l| cada) turno|Devolución a realizar): (.+)$/;
 
 /** Un turno: la hojita del calendario (como en la app) y al lado el box y el horario. */
 function turnCard([, when, box, day, number, month, hours]) {
@@ -126,11 +126,19 @@ function logoHtml(logo, clientUrl) {
   return `<img src="${esc(src)}" width="${width}" height="${height}" alt="Punto Almagro" style="display:block;border:0;width:${width}px;height:${height}px;">`;
 }
 
+/** Cómo contestarle a la administradora, o '' si no se puede. wa: cómo se pone el link de WhatsApp. */
+function replyWays({ email, whatsapp } = {}, wa) {
+  if (email && whatsapp) return `Contestá este mail o ${wa('escribinos por WhatsApp')}`;
+  if (email) return 'Contestá este mail';
+  return whatsapp ? wa('Escribinos por WhatsApp') : '';
+}
+
 /**
  * look: { tag, tone, button: { label, path | url } }. Ver mail-templates.util.js.
  * logo: el propio, si subió uno: { src, width, height }.
+ * reply: cómo contestarle a la administradora, si cargó algo: { email, whatsapp (el link) }.
  */
-export function mailHtml({ subject, text, look = {}, logo, clientUrl }) {
+export function mailHtml({ subject, text, look = {}, logo, reply, clientUrl }) {
   const url = buttonUrl(look.button, clientUrl);
   const { html, placed } = bodyHtml(text, look.button, url);
   const [toneInk, toneSoft] = TONES[look.tone] ?? TONES.info;
@@ -149,6 +157,13 @@ export function mailHtml({ subject, text, look = {}, logo, clientUrl }) {
   const fallback = placed
     ? `<p style="margin:0;padding-top:16px;border-top:1px solid ${C.line};${FONT}font-size:13px;line-height:1.5;color:${C.muted};">¿No funciona el botón? Copiá esta dirección en tu navegador:<br><a href="${esc(url)}" style="color:${C.accent};word-break:break-all;">${esc(url)}</a></p>`
     : '';
+  const ways = replyWays(
+    reply,
+    (label) => `<a href="${esc(reply.whatsapp)}" target="_blank" style="color:${C.accent};">${label}</a>`,
+  );
+  const doubts = ways
+    ? `<p style="margin:${fallback ? '16px' : 0} 0 0;padding-top:16px;border-top:1px solid ${C.line};${FONT}font-size:15px;line-height:1.5;text-align:center;color:${C.ink};">¿Tenés una duda? ${ways}.</p>`
+    : '';
   return `<!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${esc(subject)}</title></head>
 <body style="margin:0;padding:0;background:${C.bg};">
@@ -162,7 +177,7 @@ ${table(
 <tr><td style="padding:28px 28px 24px;">
 ${tag}<h1 style="margin:0 0 22px;${FONT}font-size:25px;line-height:1.25;font-weight:700;text-align:center;color:${C.ink};">${esc(title)}</h1>
 ${html}
-${fallback}
+${fallback}${doubts}
 </td></tr>`,
 )}
 <p style="margin:18px 0 0;${FONT}font-size:13px;line-height:1.6;color:${C.muted};text-align:center;"><strong>Punto Almagro</strong> · Consultorios y gabinetes<br>Este aviso se manda solo desde el sistema de turnos.</p>
@@ -171,10 +186,12 @@ ${fallback}
 </body></html>`;
 }
 
-/** La versión sin diseño. Si el texto no traía el link del botón, se agrega al final. */
-export function mailText({ text, look = {}, clientUrl }) {
+/** La versión sin diseño. Si el texto no traía el link del botón, se agrega al final, y abajo cómo contestar. */
+export function mailText({ text, look = {}, reply, clientUrl }) {
   const url = buttonUrl(look.button, clientUrl);
-  return !url || text.split('\n').some((l) => l.trim() === url)
-    ? text
-    : `${text}\n\n${look.button.label}: ${url}`;
+  const placed = !url || text.split('\n').some((l) => l.trim() === url);
+  const ways = replyWays(reply, (label) => `${label}: ${reply.whatsapp.split('?')[0]}`);
+  return [text, !placed && `${look.button.label}: ${url}`, ways && `¿Tenés una duda? ${ways}`]
+    .filter(Boolean)
+    .join('\n\n');
 }

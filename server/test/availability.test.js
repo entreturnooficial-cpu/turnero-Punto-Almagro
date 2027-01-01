@@ -280,7 +280,7 @@ describe('ajustes y boxes', () => {
     const off = (i) => yanina.patch(`/api/boxes/${data.boxes[i]._id}`).send({ active: false });
     const booked = await off(0);
     expect(booked.status).toBe(409);
-    expect(booked.body.error.message).toMatch(/tiene reservas por delante/);
+    expect(booked.body.error.message).toMatch(/tiene 3 reservas por delante/);
     // Los demás datos se pueden cambiar igual
     const url = `/api/boxes/${data.boxes[0]._id}`;
     expect((await yanina.patch(url).send({ desc: 'Otra', active: true })).status).toBe(200);

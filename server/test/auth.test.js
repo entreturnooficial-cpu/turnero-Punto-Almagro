@@ -61,8 +61,8 @@ describe('auth', () => {
       expect((await a.get('/api/auth/me')).body.user.status).toBe('pendiente');
       expect(ctx.mailer.to('paula@ejemplo.com').map((m) => m.subject)).toContain('Recibimos tu solicitud');
       expect(ctx.mailer.to('yanina@demo.com')[0].subject).toBe('Nueva solicitud de acceso: Paula Herrera');
-      // El link sirve una sola vez.
-      expect((await a.post('/api/auth/confirm').send({ token: tokenFrom(mail) })).status).toBe(400);
+      // El link sirve una sola vez: si lo toca de nuevo, se le dice que ya está confirmado.
+      expect((await a.post('/api/auth/confirm').send({ token: tokenFrom(mail) })).status).toBe(409);
     });
 
     it('guarda la contraseña hasheada', async () => {

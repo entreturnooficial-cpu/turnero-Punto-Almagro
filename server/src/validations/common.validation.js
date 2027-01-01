@@ -10,6 +10,10 @@ export const isoDate = z
   .string({ error: 'Falta la fecha.' })
   .refine(isValidDate, 'La fecha tiene que tener el formato AAAA-MM-DD.');
 
+/** Un mail, en minúsculas. wrong: qué decir si está mal. */
+export const emailField = (wrong = 'Ingresá un mail válido.') =>
+  z.string({ error: wrong }).trim().toLowerCase().max(200, wrong).pipe(z.email(wrong));
+
 export const minute = z
   .number({ error: 'Ingresá una hora válida.' })
   .int()

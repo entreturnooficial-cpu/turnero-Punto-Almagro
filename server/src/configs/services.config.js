@@ -40,8 +40,8 @@ export function createServices({
   mpFactory = (accessToken) => createMercadoPagoClient({ accessToken }),
   arca = {},
 }) {
-  const settingsService = createSettingsService();
-  const brandingService = createBrandingService({ env, storage, settingsService });
+  const settingsService = createSettingsService({ clock });
+  const brandingService = createBrandingService({ env, storage, settingsService, clock });
   const notifier = createNotificationsService({ mailer, logger, brandingService });
   const mpAccountService = createMpAccountService({
     env,
@@ -86,6 +86,17 @@ export function createServices({
   const invoicesService = createInvoicesService({ env, logger, notifier, clock, settingsService, arca });
   // Cuando la administradora aprueba una cuenta, su domicilio fiscal se trae de ARCA (sin hacerla esperar).
   hooks.tenantApproved = (user) => invoicesService.fillAddressFromArca(user);
+  const cancellationsService = createCancellationsService({
+    refundsService,
+    settingsService,
+    availabilityService,
+    machinesService,
+    bookingsService,
+    notifier,
+    hooks,
+    clock,
+  });
+  hooks.tenantSuspended = cancellationsService.dropUnpaid;
 
   return {
     clock,
@@ -104,7 +115,7 @@ export function createServices({
     statsService: createStatsService({ settingsService, availabilityService, bookingsService, clock }),
     mpAccountService,
     refundsService,
-    catalogService: createCatalogService({ storage }),
+    catalogService: createCatalogService({ storage, clock }),
     invoicesService,
     backupService,
     jobsService: createJobsService({
@@ -113,6 +124,7 @@ export function createServices({
       mpAccountService,
       refundsService,
       paymentsService,
+      waitlistService,
       notifier,
       hooks,
       logger,
@@ -120,15 +132,6 @@ export function createServices({
       backupService,
     }),
     paymentsService,
-    cancellationsService: createCancellationsService({
-      refundsService,
-      settingsService,
-      availabilityService,
-      machinesService,
-      bookingsService,
-      notifier,
-      hooks,
-      clock,
-    }),
+    cancellationsService,
   };
 }

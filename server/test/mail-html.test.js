@@ -41,7 +41,7 @@ const MAILS = {
   restablecerClave: T.restablecerClave(u, link),
   claveCambiada: T.claveCambiada(u),
   reservaCancelada: T.reservaCancelada(u, r, refund, false),
-  cancelacionParaAdmin: T.cancelacionParaAdmin(u, r, refund),
+  cancelacionParaAdmin: T.cancelacionParaAdmin(u, r, refund, [{ method: 'mp', amount: 20000 }]),
   devolucionHecha: T.devolucionHecha(u, r),
   reservaConfirmadaMP: T.reservaConfirmadaMP(u, [r, otro], 20000),
   nuevaReservaParaAdmin: T.nuevaReservaParaAdmin(u, [r], 20000),
@@ -49,12 +49,12 @@ const MAILS = {
   saldoPagadoParaAdmin: T.saldoPagadoParaAdmin(u, r, 20000),
   pagoSinTurno: T.pagoSinTurno(u, 20000),
   saldoDeMasParaAdmin: T.saldoDeMasParaAdmin(u, r, 20000, 'el turno ya estaba pago'),
-  pagoSinTurnoParaAdmin: T.pagoSinTurnoParaAdmin(u, 20000, 123),
+  pagoSinTurnoParaAdmin: T.pagoSinTurnoParaAdmin(u, 20000, 123, 'ese turno ya estaba pagado'),
   maquinaAlquilada: T.maquinaAlquilada(u, r, rental, 10000),
   maquinaAlquiladaParaAdmin: T.maquinaAlquiladaParaAdmin(u, r, rental, 10000),
   maquinaSinLugarParaAdmin: T.maquinaSinLugarParaAdmin(u, rental, 10000),
   maquinaQuitada: T.maquinaQuitada(u, r, rental, true),
-  maquinaQuitadaParaAdmin: T.maquinaQuitadaParaAdmin(u, r, rental),
+  maquinaQuitadaParaAdmin: T.maquinaQuitadaParaAdmin(u, r, rental, [{ method: 'manual', amount: 5000 }]),
   seLiberoHorario: T.seLiberoHorario(u, box, r.date, r),
   teReservaronUnTurno: T.teReservaronUnTurno(u, r),
   recordatorioManana: T.recordatorioManana(u, r),
@@ -64,6 +64,7 @@ const MAILS = {
   cambioDeBoxParaConfirmar: T.cambioDeBoxParaConfirmar(u, r, otro, link),
   cambioDeBoxConfirmado: T.cambioDeBoxConfirmado(u, r),
   devolucionMpHecha: T.devolucionMpHecha(u, 20000, 'por la reserva cancelada'),
+  devolucionAMano: T.devolucionAMano(u, 20000, true),
   devolucionTrabadaParaAdmin: T.devolucionTrabadaParaAdmin([{ amount: 20000, tenant: u }]),
   pagoSobrante: T.pagoSobrante(u, 20000, 'el turno ya estaba pago'),
   confirmarMail: T.confirmarMail(u, link),
@@ -133,23 +134,81 @@ describe('Mails con diseño', () => {
   });
 });
 
+describe('Cómo contestar, al pie del mail', () => {
+  const [subject, text, look] = MAILS.reservaConfirmadaMP;
+  const email = 'yanina@ejemplo.com';
+  const whatsapp = 'https://wa.me/5491123456789?text=Hola%2C%20soy%20Laura';
+  const both = (reply) => ({
+    html: mailHtml({ subject, text, look, reply, clientUrl }),
+    plain: mailText({ text, look, reply, clientUrl }),
+  });
+
+  it('por mail, por WhatsApp o las dos cosas, según lo que haya cargado', () => {
+    const all = both({ email, whatsapp });
+    expect(all.html).toMatch(
+      /¿Tenés una duda\? Contestá este mail o <a [^>]*>escribinos por WhatsApp<\/a>\./,
+    );
+    expect(hrefs(all.html)).toContain(whatsapp);
+    expect(all.plain).toMatch(
+      /Ver mis reservas: \S+\n\n¿Tenés una duda\? Contestá este mail o escribinos por WhatsApp: https:\/\/wa\.me\/5491123456789$/,
+    );
+    expect(both({ email, whatsapp: '' }).html).toContain('¿Tenés una duda? Contestá este mail.');
+    expect(both({ email: '', whatsapp }).html).toMatch(
+      /¿Tenés una duda\? <a [^>]*>Escribinos por WhatsApp<\/a>\./,
+    );
+  });
+
+  it('sin nada cargado no promete que alguien contesta', () => {
+    for (const { html, plain } of [both(undefined), both({ email: '', whatsapp: '' })]) {
+      expect(html + plain).not.toContain('¿Tenés una duda?');
+      expect(plain).toMatch(/Ver mis reservas: \S+$/);
+    }
+  });
+});
+
 describe('Envío por Resend', () => {
   afterEach(() => vi.unstubAllGlobals());
+  const env = {
+    features: { resend: true },
+    RESEND_API_KEY: 'x',
+    MAIL_FROM: 'a@b.com',
+    CLIENT_URL: clientUrl,
+  };
+
+  it('la respuesta va al mail de la administradora; si esa dirección no sirve, el mail sale igual', async () => {
+    const [subject, text, look] = MAILS.reservaConfirmadaMP;
+    const reply = { email: 'yanina@ejemplo.com', whatsapp: '' };
+    const logger = { error: vi.fn(), warn: vi.fn() };
+    const send = async (...statuses) => {
+      const fetch = vi.fn(async () => new Response('{"message":"motivo"}', { status: statuses.shift() }));
+      vi.stubGlobal('fetch', fetch);
+      const res = await createMailer(env, logger).send({ to: u.email, subject, text, look, reply });
+      return { ok: res.ok, sent: fetch.mock.calls.map(([, o]) => JSON.parse(o.body)) };
+    };
+
+    const good = await send(200);
+    expect(good.ok).toBe(true);
+    expect(good.sent.map((m) => m.reply_to)).toEqual([reply.email]);
+
+    const rejected = await send(422, 200);
+    expect(rejected.ok).toBe(true);
+    expect(rejected.sent.map((m) => m.reply_to)).toEqual([reply.email, undefined]);
+    expect(rejected.sent[1].html).not.toContain('Contestá este mail');
+
+    // Si Resend está caído no insiste: no es por la dirección.
+    const down = await send(503);
+    expect(down).toMatchObject({ ok: false, sent: { length: 1 } });
+  });
 
   it('manda las dos versiones: con diseño y solo texto', async () => {
     const fetch = vi.fn(async () => new Response('{"id":"1"}', { status: 200 }));
     vi.stubGlobal('fetch', fetch);
-    const env = {
-      features: { resend: true },
-      RESEND_API_KEY: 'x',
-      MAIL_FROM: 'a@b.com',
-      CLIENT_URL: clientUrl,
-    };
     const [subject, text, look] = MAILS.reservaConfirmadaMP;
     const res = await createMailer(env, { error: vi.fn() }).send({ to: u.email, subject, text, look });
     expect(res.ok).toBe(true);
     const body = JSON.parse(fetch.mock.calls[0][1].body);
     expect(body).toMatchObject({ from: 'a@b.com', to: u.email, subject });
+    expect(body).not.toHaveProperty('reply_to');
     expect(body.html).toContain('Ver mis reservas');
     expect(body.text).toContain('Tus reservas quedaron confirmadas:');
   });

@@ -1,12 +1,16 @@
 import { Reservation } from './models/reservation.model.js';
 
 const BOX = { path: 'box', select: 'name' };
-const TENANT = { path: 'tenant', select: 'name email phone profession' };
+const TENANT = { path: 'tenant', select: 'name email phone profession status' };
 const TENANT_SHORT = { path: 'tenant', select: 'name profession' };
 
 /** Filtro de "ocupa el horario" (equivale a isActive de utils/reservation.util.js). */
 const active = (instant) => ({
   $or: [{ status: 'confirmada' }, { status: 'pendiente_pago', holdUntil: { $gt: instant } }],
+});
+/** Por delante: ocupa el horario y todavía no terminó (now = localNow(instant)). */
+const ahead = (now, instant) => ({
+  $and: [active(instant), { $or: [{ date: { $gt: now.date } }, { date: now.date, end: { $gte: now.min } }] }],
 });
 
 class ReservationMongoDao {
@@ -42,6 +46,25 @@ class ReservationMongoDao {
     });
   }
 
+  /** Los turnos de una profesional que esperan el pago en ese box y horario, con el plazo en pie. */
+  findHeld(tenantId, { boxId, start, end }, instant) {
+    return Reservation.find({
+      tenant: tenantId,
+      box: boxId,
+      start,
+      end,
+      status: 'pendiente_pago',
+      holdUntil: { $gt: instant },
+    })
+      .populate(BOX)
+      .sort({ date: 1 });
+  }
+
+  /** Los turnos de una profesional que esperan el pago. */
+  findUnpaid(tenantId) {
+    return Reservation.find({ tenant: tenantId, status: 'pendiente_pago' }).sort({ date: 1 });
+  }
+
   /** Lo que retuvo desde ese momento y no pagó: vencidas, con el plazo pasado, o que soltó ella. */
   findUnpaidHoldsSince(tenantId, since, instant) {
     return Reservation.find({
@@ -60,9 +83,29 @@ class ReservationMongoDao {
     return Reservation.exists({ box: boxId });
   }
 
-  /** ¿Tiene reservas en pie de esa fecha en adelante? */
-  existsUpcomingForBox(boxId, from, instant) {
-    return Reservation.exists({ box: boxId, date: { $gte: from }, ...active(instant) });
+  /** Las reservas que un box tiene por delante, de la primera a la última. */
+  findAheadForBox(boxId, now, instant) {
+    return Reservation.find({ box: boxId, ...ahead(now, instant) })
+      .select('date start end')
+      .sort({ date: 1, start: 1 });
+  }
+
+  /** Cuántas reservas tiene por delante cada profesional. */
+  countAheadByTenant(now, instant) {
+    return Reservation.aggregate([
+      { $match: ahead(now, instant) },
+      { $group: { _id: '$tenant', count: { $sum: 1 } } },
+    ]);
+  }
+
+  /** Cuántas de las que están por delante llevan cada máquina (alquilada dos veces en un turno, cuenta una). */
+  countAheadByMachine(now, instant) {
+    return Reservation.aggregate([
+      { $match: ahead(now, instant) },
+      { $unwind: '$machines' },
+      { $group: { _id: '$machines.machine', turns: { $addToSet: '$_id' } } },
+      { $project: { count: { $size: '$turns' } } },
+    ]);
   }
 
   /* ---------- Altas ---------- */
@@ -104,6 +147,18 @@ class ReservationMongoDao {
   /** Las reservas que se hicieron juntas (semanas o días sumados) en un estado (con box y tenant). */
   findGroup(groupId, status) {
     return Reservation.find({ groupId, status }).populate(BOX).populate(TENANT).sort({ date: 1 });
+  }
+
+  countGroup(groupId) {
+    return Reservation.countDocuments({ groupId });
+  }
+
+  /** Los que se reservaron juntos con seña y siguen sin pagar pasan a pagarse enteros. */
+  payGroupInFull(groupId) {
+    return Reservation.updateMany(
+      { groupId, status: 'pendiente_pago', payType: 'sena', paid: 0 },
+      { $set: { payType: 'total' } },
+    );
   }
 
   findInDateRange(from, to) {
@@ -190,13 +245,14 @@ class ReservationMongoDao {
 
   /**
    * Suma el saldo pagado por Mercado Pago, solo si todavía se debe: si la reserva se canceló o el saldo ya se
-   * pagó (en efectivo, o con otro link), no hace nada y devuelve null.
+   * pagó (en efectivo, con otro link, o es este mismo pago), no hace nada y devuelve null.
    */
   payBalance(id, payment) {
     return Reservation.findOneAndUpdate(
       {
         _id: id,
         status: 'confirmada',
+        'payments.mpPaymentId': { $ne: payment.mpPaymentId },
         $expr: { $lte: [{ $add: ['$paid', payment.amount] }, '$total'] },
       },
       { $inc: { paid: payment.amount }, $push: { payments: payment } },
@@ -237,6 +293,11 @@ class ReservationMongoDao {
       { _id: id, reminderSentAt: null },
       { $set: { reminderSentAt: instant } },
     );
+  }
+
+  /** El mail no salió: queda sin avisar, para poder mandarlo de nuevo. */
+  releaseReminder(id, instant) {
+    return Reservation.updateOne({ _id: id, reminderSentAt: instant }, { $set: { reminderSentAt: null } });
   }
 
   /* ---------- Reglas nuevas: bloqueos semanales, máquinas, saldos y cambios de día ---------- */
@@ -321,13 +382,22 @@ class ReservationMongoDao {
 
   /**
    * Cambiar de día: mueve la reserva si sigue en el estado y la fecha que se leyó (si no, null).
-   * price: { total, pricePerHour, paidBefore, paid } si también cambia el precio; solo si no entró otro pago
+   * price: { total, pricePerHour, deposit, paidBefore, paid } si también cambia el precio; solo si no entró otro pago
    * mientras tanto.
+   * noticeFrom: la fecha que tenía, si la administradora se lo adelantó sin que lo pidiera (si no, se borra la que había).
    * boxChange: el cambio de box que tiene que confirmar la profesional, o lo que respondió (null = se borra;
    * undefined = queda como estaba).
    * machines: las que tiene, con las horas corridas; solo si mientras tanto no se sumó ni se quitó ninguna.
    */
-  moveTo(id, from, to, entry, { policyFrom, countIt, price = null, boxChange, machines }, session = null) {
+  moveTo(
+    id,
+    from,
+    to,
+    entry,
+    { policyFrom, noticeFrom = null, countIt, price = null, boxChange, machines },
+    session = null,
+  ) {
+    const gone = { ...(!noticeFrom && { noticeFrom: 1 }), ...(boxChange === null && { boxChange: 1 }) };
     return Reservation.findOneAndUpdate(
       {
         _id: id,
@@ -347,10 +417,16 @@ class ReservationMongoDao {
           machines,
           policyFrom,
           reminderSentAt: null,
-          ...(price && { total: price.total, pricePerHour: price.pricePerHour, paid: price.paid }),
+          ...(price && {
+            total: price.total,
+            pricePerHour: price.pricePerHour,
+            deposit: price.deposit,
+            paid: price.paid,
+          }),
+          ...(noticeFrom && { noticeFrom }),
           ...(boxChange && { boxChange }),
         },
-        ...(boxChange === null && { $unset: { boxChange: 1 } }),
+        ...(Object.keys(gone).length > 0 && { $unset: gone }),
         $push: { reschedules: entry },
         ...(countIt && { $inc: { rescheduleCount: 1 } }),
       },

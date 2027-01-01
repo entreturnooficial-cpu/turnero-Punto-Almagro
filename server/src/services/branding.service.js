@@ -2,8 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { settingsDao } from '../DAO/mongo/settings-mongo.dao.js';
 import { detectFileType } from '../adapters/storage.adapter.js';
 import { badRequest, notFound } from '../handlers/errors/custom-error.js';
+import { noticeOn } from '../utils/closures.util.js';
 import { imageSize } from '../utils/image-size.util.js';
 import { photoId, photoList } from '../utils/photo.util.js';
+import { localNow } from '../utils/time.util.js';
+import { waNumber } from '../utils/whatsapp.util.js';
 import { photoAlbum } from './photos.service.js';
 
 /**
@@ -12,22 +15,31 @@ import { photoAlbum } from './photos.service.js';
  *  - logo: va arriba de la página y de los mails. Sin logo, el de Punto Almagro.
  *  - covers: las fotos de la pantalla para ingresar, con lo que se ve en cada una. Sin fotos, queda el dibujo.
  */
-export function createBrandingService({ env, storage, settingsService }) {
+export function createBrandingService({ env, storage, settingsService, clock = () => new Date() }) {
   const current = async () => (await settingsService.get()).branding ?? {};
 
-  const publicInfo = ({ color, logo, covers, cover } = {}) => ({
-    url: env.CLIENT_URL,
-    color: color ?? '',
-    logo: logo?.key ? { version: photoId(logo), width: logo.width, height: logo.height } : null,
-    covers: photoList(covers, cover).map((c) => ({ id: photoId(c), title: c.title ?? '' })),
-  });
+  /**
+   * Lo que ve cualquiera, también sin entrar. whatsapp: el número para escribirle a ella, o '' si no lo cargó. notice: el
+   * cartel de los días que cierra, o null (utils/closures.util.js).
+   */
+  function publicInfo(settings) {
+    const { color, logo, covers, cover } = settings.branding ?? {};
+    return {
+      url: env.CLIENT_URL,
+      color: color ?? '',
+      logo: logo?.key ? { version: photoId(logo), width: logo.width, height: logo.height } : null,
+      covers: photoList(covers, cover).map((c) => ({ id: photoId(c), title: c.title ?? '' })),
+      whatsapp: waNumber(settings.whatsapp) ?? '',
+      notice: noticeOn(settings, localNow(clock()).date),
+    };
+  }
   /** Guarda un cambio y devuelve cómo quedó todo. */
   const save = async (change) => {
     const patch = Object.fromEntries(Object.entries(change).map(([k, v]) => [`branding.${k}`, v]));
-    return publicInfo((await settingsDao.update(patch)).branding);
+    return publicInfo(await settingsDao.update(patch));
   };
 
-  const get = async () => publicInfo(await current());
+  const get = async () => publicInfo(await settingsService.get());
   const setColor = (color) => save({ color });
 
   /** Las fotos de la entrada: (await covers()).add(archivo). */
@@ -68,13 +80,19 @@ export function createBrandingService({ env, storage, settingsService }) {
     return { file: await storage.open(logo.key), mime: logo.mime };
   }
 
-  /** El logo propio para los mails, con su dirección completa, o null si va el de siempre. */
-  async function mailLogo() {
-    const { logo } = await get();
-    if (!logo) return null;
-    const { version, ...size } = logo;
-    return { src: `${env.PUBLIC_API_URL ?? env.CLIENT_URL}/api/public/logo?v=${version}`, ...size };
+  /**
+   * Lo propio que llevan los mails: el logo, con su dirección completa (null si va el de siempre), y cómo contestarle a la
+   * administradora: su mail y su WhatsApp ('' lo que no cargó).
+   */
+  async function forMails() {
+    const settings = await settingsService.get();
+    const { logo, whatsapp } = publicInfo(settings);
+    const { version, ...size } = logo ?? {};
+    return {
+      logo: logo && { src: `${env.PUBLIC_API_URL ?? env.CLIENT_URL}/api/public/logo?v=${version}`, ...size },
+      contact: { email: settings.contactEmail ?? '', whatsapp },
+    };
   }
 
-  return { get, setColor, covers, saveLogo, removeLogo, openLogo, mailLogo };
+  return { get, setColor, covers, saveLogo, removeLogo, openLogo, forMails };
 }

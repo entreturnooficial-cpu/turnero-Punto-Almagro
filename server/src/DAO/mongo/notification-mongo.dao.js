@@ -7,6 +7,10 @@ class NotificationMongoDao {
     return Notification.create({ user: userId, text });
   }
 
+  existsSince(userId, text, since) {
+    return Notification.exists({ user: userId, text, createdAt: { $gte: since } });
+  }
+
   findByUser(userId, limit = 50) {
     return Notification.find({ user: userId }).sort({ createdAt: -1 }).limit(limit);
   }

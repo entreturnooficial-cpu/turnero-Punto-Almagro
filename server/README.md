@@ -61,16 +61,18 @@ La URL base es la variable `baseUrl` (`http://localhost:4000/api`). Para el link
 | `GET /api/users?status=` | admin | Inquilinos |
 | `GET /api/users/:id/summary` | admin | Ficha: abonado, horas, cancelaciones, próximos |
 | `PATCH /api/users/:id/status` | admin | Aprobar, rechazar o suspender |
-| `GET /api/settings` · `PATCH` | logueados · admin | Ajustes (precio, turnos, horario, seña, política, banco, términos) |
+| `GET /api/settings` · `PATCH` | logueados · admin | Ajustes (precio, turnos, horario, seña, política, contacto, términos) y si se puede cobrar por MP (`canCharge`). Los de facturación, `contactEmail` y los días cerrados, solo para la admin |
+| `POST /api/settings/closures` · `PATCH /:id` · `DELETE /:id` | admin | Cerrar unos días `{ from, to, message }`, cambiarlos o volver a abrirlos. Devuelven los ajustes. El cartel (`message`) sale en `notice` de `GET /api/public/branding` mientras va (`utils/closures.util.js`) |
 | `GET /api/boxes` · `POST` · `PATCH /:id` · `DELETE /:id` | logueados · admin | Boxes |
 | `GET /api/agenda?from=&to=` | aprobados | Agenda (máx. 42 días). Inquilino: `libre`, `reserva` (suya), `ocupado`. Admin: además nombres, `bloqueo` y `hueco` |
-| `POST /api/agenda/blocks` · `DELETE /:id[?undo=true]` | admin | Bloquear y liberar (deshacer restaura los ratos libres) |
+| `POST /api/agenda/blocks` · `DELETE /:id[?undo=true]` | admin | Bloquear y liberar (lo que tapaba se vuelve a publicar; deshacer uno semanal repone además los sueltos que absorbió) |
+| `DELETE /api/agenda/blocks/:id?scope=day&date=` · `POST /:id/days` `{ date }` | admin | De uno semanal, liberar un solo día · volver a bloquearlo |
 | `POST /api/agenda/windows` · `DELETE /:id` | admin | Publicar y quitar ratos libres |
 | `POST /api/bookings` | inquilino aprobado | Reservar 1 a 8 fechas; por MP devuelve `checkout.url` |
 | `POST /api/bookings/admin` | admin | Reserva cargada por Yanina (efectivo o transferencia) |
 | `GET /api/bookings/mine` · `GET /api/bookings` · `GET /:id` | inquilino · admin · dueño o admin | Reservas |
 | `POST /api/bookings/:id/reschedule` `{ boxId, date, start, end, newTotal? }` · `GET /:id/box-prices` | dueño o admin · admin | Cambiar de día; al pasarlo de box, la admin puede cambiar el precio (`newTotal`) |
-| `GET /api/bookings/:id/refund-preview` · `POST /:id/cancel` | dueño o admin | Devolución y cancelación |
+| `GET /api/bookings/:id/refund-preview` · `POST /:id/cancel` `{ refund? }` | dueño o admin | Devolución y cancelación. `refund` es cuánto se mostró que se devuelve: si ya no es eso, responde 409 (`REFUND_CHANGED`) y no cancela |
 | `GET /api/bookings/:id/machines/:machineId/hours` · `POST /:id/machines` `{ machineId, start, end }` | dueño | Alquilar una máquina por horas: qué horas están libres · guardarla y dar el link de MP |
 | `GET /api/bookings/:id/machines/:machineId/refund-preview?start=` · `POST …/remove` `{ start }` | dueño o admin | Quitar una máquina alquilada: cuánto se devuelve · quitarla |
 | `POST /api/bookings/:id/refunded` | admin | Marcar devolución hecha |
@@ -94,6 +96,7 @@ La URL base es la variable `baseUrl` (`http://localhost:4000/api`). Para el link
 
 | Cuándo | Qué |
 |---|---|
-| Cada minuto | Vence las reservas no pagadas y avisa a la lista de espera |
-| Todos los días a las 10 | Recordatorio del turno de mañana |
+| Cada minuto | Termina los pagos que quedaron a medias (si el servidor se cortó justo), confirma los que Mercado Pago ya aprobó, vence las reservas no pagadas y avisa a la lista de espera |
+| Todos los días a las 9 | Avisa a la lista de espera lo que se liberó antes de que esa semana se pudiera reservar |
+| Todos los días a las 10 (y a las 11, 12 y 13, los que no hayan salido) | Recordatorio del turno de mañana |
 | Cada hora | Avisa a Yanina las transferencias con más de 24 h sin verificar |

@@ -1,12 +1,8 @@
 import { z } from 'zod';
 import { isValidCuit, IVA_CONDITIONS } from '../utils/cuit.util.js';
+import { emailField } from './common.validation.js';
 
-const email = z
-  .string({ error: 'Ingresá un mail válido.' })
-  .trim()
-  .toLowerCase()
-  .max(200)
-  .pipe(z.email('Ingresá un mail válido.'));
+const email = emailField();
 const password = z
   .string({ error: 'Ingresá una contraseña.' })
   .min(8, 'La contraseña tiene que tener al menos 8 caracteres.')
@@ -16,13 +12,16 @@ const text = (label, max = 120) =>
     .string({ error: `Completá ${label}.` })
     .trim()
     .min(1, `Completá ${label}.`)
-    .max(max);
+    .max(max, `Acortá ${label}: entran hasta ${max} letras.`);
 
 export const registerSchema = z.object({
   name: text('tu nombre'),
   email,
   password,
-  phone: text('tu teléfono', 40),
+  phone: text('tu teléfono', 40).refine(
+    (v) => v.replace(/\D/g, '').length >= 8,
+    'Revisá el teléfono: tiene que tener al menos 8 números.',
+  ),
   profession: text('tu profesión'),
   cuit: z
     .string({ error: 'Completá tu CUIT.' })

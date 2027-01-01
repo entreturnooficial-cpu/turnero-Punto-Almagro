@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
 import { availabilityDao } from '../DAO/mongo/availability-mongo.dao.js';
 import { boxDao } from '../DAO/mongo/box-mongo.dao.js';
+import { checkoutDao } from '../DAO/mongo/checkout-mongo.dao.js';
 import { userDao } from '../DAO/mongo/user-mongo.dao.js';
 import { catalogDao, legalDao } from '../DAO/mongo/catalog-mongo.dao.js';
 import { ReservationDto } from '../DTOs/reservation.dto.js';
@@ -13,6 +14,7 @@ import {
   isPast,
   localNow,
   minToStr,
+  overlap,
   startOfWeek,
   weekday,
 } from '../utils/time.util.js';
@@ -24,7 +26,8 @@ import {
   cambioDeBoxConfirmado,
 } from '../utils/mail-templates.util.js';
 import { money } from '../utils/money.util.js';
-import { isRented } from '../utils/machine.util.js';
+import { isRented, rentedTotal } from '../utils/machine.util.js';
+import { countedFrom, daysText } from '../utils/refund-policy.util.js';
 import { answered, awaitsAnswer } from '../utils/reservation.util.js';
 import {
   ABANDONED_WINDOW_HOURS,
@@ -43,8 +46,26 @@ const noDeposit = (message) => new AppError(409, 'DEPOSIT_NOT_ALLOWED', message)
 /** La página se queda con el precio nuevo del turno (sin las máquinas) y lo muestra antes de cobrar. */
 const priceChanged = (what, price) =>
   new AppError(409, 'PRICE_CHANGED', `${what} Revisalo y elegí de nuevo cuánto pagar.`, { price });
+/** La página destilda los términos: los que había aceptado eran otros. */
+const termsChanged = () =>
+  new AppError(
+    409,
+    'TERMS_CHANGED',
+    'Los términos y condiciones cambiaron. Volvé a leerlos y aceptalos para reservar.',
+  );
+/** La página saca ese día de la reserva. own: si el que lo tiene es un turno suyo; many: si iba con otros. */
+function slotTaken(date, { own, many }) {
+  const unpaid = own?.status === 'pendiente_pago' ? ' y falta pagarlo' : '';
+  const rest = many ? 'Lo sacamos de la reserva: revisá el monto antes de pagar.' : 'Elegí otro.';
+  const message = own
+    ? `El turno del ${fmtDate(date)} ya es tuyo: está en Mis reservas${unpaid}.`
+    : `El horario del ${fmtDate(date)} ya no está disponible. ${rest}`;
+  return new AppError(409, 'SLOT_TAKEN', message, { date });
+}
 /** ¿Se le mostró otra cosa? Un peso de diferencia puede ser del redondeo. */
 const differs = (shown, now) => shown !== undefined && Math.abs(shown - now) > 1;
+/** ¿Son las mismas fechas, o las mismas máquinas? En cualquier orden, sin repetidas. */
+const sameSet = (a, b) => a.length === b.length && new Set([...a, ...b].map(String)).size === a.length;
 
 /** Las semanas que faltan para que cada día de la semana de dates sea un turno fijo entero (FIXED_WEEKS). */
 function missingWeeks(dates) {
@@ -85,9 +106,16 @@ export function createBookingsService({
   /** Máquinas pedidas: activas, sin repetir; devuelve lo que se guarda en la reserva. */
   async function machinesFor(machineIds = []) {
     if (!machineIds.length) return [];
-    const found = await catalogDao.findMachines([...new Set(machineIds)]);
-    if (found.length !== new Set(machineIds).size)
-      throw badRequest('Alguno de los equipos ya no está disponible.');
+    const ids = [...new Set(machineIds)];
+    const found = await catalogDao.findMachines(ids);
+    const gone = ids.find((id) => !found.some((m) => String(m._id) === id));
+    if (gone) {
+      const name = (await catalogDao.findMachine(gone))?.name;
+      // Con un 409 la página vuelve a pedir los equipos, y ese ya no está.
+      throw conflict(
+        `${name ? `El equipo «${name}»` : 'Un equipo de los que elegiste'} ya no se alquila y lo sacamos de la reserva. Revisá el monto antes de pagar.`,
+      );
+    }
     return found.map((m) => ({ machine: m._id, name: m.name, pricePerHour: m.pricePerHour }));
   }
 
@@ -95,7 +123,8 @@ export function createBookingsService({
    * Desde cuántos turnos juntos se puede dejar seña (depositFrom): con menos, se paga el total. Por ejemplo 4: quien
    * fija el turno 4 semanas deja la seña y quien reserva uno suelto lo paga entero. 1 = siempre; null = nunca.
    * En un turno fijo, las semanas que se saltean porque ese horario está ocupado o cerrado también cuentan: no las dejó
-   * afuera ella. Pero uno solo es siempre un turno suelto.
+   * afuera ella. Las que todavía no se pueden reservar, no: esos turnos no los va a tener. Y uno solo es siempre un turno
+   * suelto.
    */
   async function assertDepositFrom(settings, { boxId, dates, start, end, payType }) {
     const from = settings.depositFrom;
@@ -105,9 +134,9 @@ export function createBookingsService({
     if (dates.length > 1) {
       const last = lastBookableDate(settings);
       const isFree = async (date) =>
-        date <= last && isSlotFree(await availabilityService.dayInput(boxId, date, { settings }), start, end);
+        isSlotFree(await availabilityService.dayInput(boxId, date, { settings }), start, end);
       let skipped = 0;
-      for (const date of missingWeeks(dates)) if (!(await isFree(date))) skipped++;
+      for (const date of missingWeeks(dates)) if (date <= last && !(await isFree(date))) skipped++;
       if (dates.length + skipped >= from) return;
     }
     throw noDeposit(
@@ -156,7 +185,7 @@ export function createBookingsService({
         );
       throw conflict(
         count > 1
-          ? `Con seña podés tener hasta ${limit} turnos con saldo pendiente${owing.length ? ` (ya tenés ${owing.length})` : ''}. Para reservar estos ${count} juntos, pagá el total.`
+          ? `Con seña podés tener hasta ${limit} ${limit > 1 ? 'turnos' : 'turno'} con saldo pendiente${owing.length ? ` (ya tenés ${owing.length})` : ''}. Para reservar estos ${count} juntos, pagá el total.`
           : 'Llegaste al tope de turnos con saldo pendiente: pagá este turno completo o saldá uno antes.',
       );
     }
@@ -167,9 +196,17 @@ export function createBookingsService({
     const now = clock();
     const windowMs = ABANDONED_WINDOW_HOURS * 3600_000;
     const list = await reservationDao.findUnpaidHoldsSince(tenant._id, new Date(now - windowMs), now);
+    if (!list.length) return;
+    const checkouts = await checkoutDao.findForReservations(list.map((r) => r._id));
+    /** No pudo pagarla: Mercado Pago no dio el link, rechazó el pago o lo dejó en revisión. Esa no la dejó ella. */
+    const couldNotPay = (r) => {
+      const own = checkouts.filter((c) => c.reservations.some((id) => String(id) === String(r._id)));
+      return !own.some((c) => c.url) || own.some((c) => c.lastPaymentStatus);
+    };
     const abandoned = new Map(); // las que se hicieron juntas cuentan una sola vez
     for (const r of list) {
       if (r.status === 'cancelada' && r.cancel.at - r.heldFrom <= HOLD_GRACE_MINUTES * 60_000) continue;
+      if (couldNotPay(r)) continue;
       abandoned.set(r.groupId ?? String(r._id), r.heldFrom.getTime());
     }
     if (abandoned.size < MAX_ABANDONED_HOLDS) return;
@@ -179,6 +216,28 @@ export function createBookingsService({
     throw conflict(
       `Dejaste ${abandoned.size} reservas sin pagar hace poco. Vas a poder reservar de nuevo a las ${minToStr(until.min)}. Si necesitás el turno antes, escribile a la administración.`,
     );
+  }
+
+  /**
+   * La misma reserva, pedida de nuevo porque la respuesta se perdió (se quedó sin señal justo al confirmar): sigue con la
+   * que ya quedó guardada, en vez de decirle que el turno no está. Tiene que ser igual en todo, también en lo que se le
+   * mostró que iba a pagar.
+   */
+  async function findSameHeld(
+    tenant,
+    { boxId, dates, start, end, payType, machineIds = [], total, deposit },
+  ) {
+    const held = await reservationDao.findHeld(tenant._id, { boxId, start, end }, clock());
+    const isSame = (rs) => {
+      const [r] = rs;
+      const days = rs.map((x) => x.date);
+      const machines = r.machines.map((m) => m.machine);
+      if (r.payType !== payType || differs(total, r.total)) return false;
+      if (payType === 'sena' && differs(deposit, r.deposit)) return false;
+      return sameSet(days, dates) && sameSet(machines, [...new Set(machineIds)]);
+    };
+    // Las que se hicieron juntas van juntas.
+    return [...Map.groupBy(held, (r) => r.groupId ?? String(r._id)).values()].find(isSame);
   }
 
   async function assertPrivacy(tenant, settings) {
@@ -191,9 +250,8 @@ export function createBookingsService({
    * El precio sale del servidor (el del box, más las máquinas). El turno queda
    * retenido payWindowMin minutos hasta que se pague por Mercado Pago.
    */
-  async function book(
-    tenant,
-    {
+  async function book(tenant, input) {
+    const {
       boxId,
       dates,
       start,
@@ -205,12 +263,17 @@ export function createBookingsService({
       machineIds = [],
       total,
       deposit,
-    },
-  ) {
-    const settings = await settingsService.get();
-    if (termsVersion !== settings.termsVersion) {
-      throw conflict('Los términos y condiciones cambiaron. Volvé a leerlos y aceptalos para reservar.');
+    } = input;
+    const held = await findSameHeld(tenant, input);
+    if (held) {
+      const [r] = held;
+      return {
+        reservations: held.map(toDto),
+        amountDue: (payType === 'total' ? r.total : r.deposit) * held.length,
+      };
     }
+    const settings = await settingsService.get();
+    if (termsVersion !== settings.termsVersion) throw termsChanged();
     await assertPrivacy(tenant, settings);
     const box = await availabilityService.activeBox(boxId);
     assertWithinHorizon(settings, dates);
@@ -238,9 +301,12 @@ export function createBookingsService({
 
     const created = await availabilityDao.withBoxDayLocks(locks, async (session) => {
       for (const date of dates) {
-        const input = await availabilityService.dayInput(boxId, date, { session, settings });
-        if (!isSlotFree(input, start, end)) {
-          throw conflict(`El horario del ${fmtDate(date)} ya no está disponible. Elegí otro.`);
+        const day = await availabilityService.dayInput(boxId, date, { session, settings });
+        if (!isSlotFree(day, start, end)) {
+          const own = day.reservations.find(
+            (r) => String(r.tenant) === String(tenant._id) && overlap(r, { start, end }),
+          );
+          throw slotTaken(date, { own, many: dates.length > 1 });
         }
         await machinesService.assertFree(machines, { date, start, end }, { session, settings });
       }
@@ -342,13 +408,36 @@ export function createBookingsService({
     return toDto(r);
   }
 
-  /** Lo que sale ese turno (mismas horas y máquinas) en un box, con los precios de hoy. */
+  /** ¿Vuelve al box que había elegido la profesional? (La pasaron por un imprevisto y todavía no respondió.) */
+  const isComingBack = (r, boxId) =>
+    awaitsAnswer(r) &&
+    String(r.boxChange.from.box) === String(boxId) &&
+    String(r.box._id ?? r.box) !== String(boxId);
+
+  /**
+   * La seña de ese turno si pasa a salir total: la misma parte del precio que era antes. Las máquinas alquiladas por
+   * horas no cuentan: no llevan seña.
+   */
+  function depositAt(r, total) {
+    const rented = rentedTotal(r);
+    const before = r.total - rented;
+    return Number.isFinite(r.deposit) && before > 0
+      ? Math.round((r.deposit * (total - rented)) / before)
+      : r.deposit;
+  }
+
+  /**
+   * Lo que sale ese turno (mismas horas y máquinas) en un box, con los precios de hoy, y su seña. Si vuelve al que
+   * había elegido la profesional, lo que le salía.
+   */
   function priceInBox(r, box, tenant, settings) {
+    if (isComingBack(r, box._id)) {
+      const { total, pricePerHour, deposit } = r.boxChange.from;
+      return { total, pricePerHour, deposit: deposit ?? r.deposit };
+    }
     const pricePerHour = priceFor(tenant, settings, box);
-    return {
-      pricePerHour,
-      total: quote(settings, r.start, r.end, { pricePerHour, machines: r.machines }).total,
-    };
+    const { total } = quote(settings, r.start, r.end, { pricePerHour, machines: r.machines });
+    return { total, pricePerHour, deposit: depositAt(r, total) };
   }
 
   /** Cuánto saldría una reserva en cada box: { [boxId]: total }. */
@@ -369,14 +458,17 @@ export function createBookingsService({
    * El precio nuevo al pasar la administradora un turno a otro box (null si queda el que tenía):
    *  - box más barato: el turno baja a ese precio y lo que ya pagó de más se devuelve (refund);
    *  - box más caro: no se le cobra de más, salvo que ella mande el precio nuevo porque el cambio lo
-   *    pidió la profesional.
+   *    pidió la profesional;
+   *  - el que había elegido la profesional, si la pasaron por un imprevisto y no respondió: vuelve al precio que
+   *    tenía, la mueva quien la mueva.
    * Se calcula acá y newTotal tiene que coincidir: así nunca se mueve plata que ella no vio.
    */
   async function newPrice(viewer, r, box, settings, newTotal) {
     const sent = newTotal !== undefined;
+    const comingBack = isComingBack(r, box._id);
     if (viewer.role !== 'admin') {
       if (sent) throw forbidden('El precio del turno lo cambia la administración.');
-      return null;
+      if (!comingBack) return null;
     }
     if (String(r.box._id ?? r.box) === String(box._id)) {
       if (sent) throw badRequest('El precio solo cambia al pasar el turno a otro consultorio.');
@@ -385,27 +477,16 @@ export function createBookingsService({
     const price = priceInBox(r, box, await userDao.findById(r.tenant._id), settings);
     if (sent && price.total !== newTotal)
       throw conflict('El precio de ese consultorio cambió mientras elegías. Revisalo de nuevo.');
-    if (!sent && price.total < r.total)
-      throw conflict(
-        `En ${box.name} ese turno sale menos (${money(price.total)}). Actualizá la página y elegilo de nuevo.`,
-      );
-    if (!sent || price.total === r.total) return null;
+    if (!sent && !comingBack) {
+      if (price.total < r.total)
+        throw conflict(
+          `En ${box.name} ese turno sale menos (${money(price.total)}). Actualizá la página y elegilo de nuevo.`,
+        );
+      return null;
+    }
+    if (price.total === r.total) return null;
     const refund = Math.max(0, r.paid - price.total);
     return { ...price, paidBefore: r.paid, paid: r.paid - refund, refund };
-  }
-
-  /** El turno que había elegido la profesional, si la pasaron de box y vuelve a ese al precio que tenía. */
-  function backToHerBox(r, boxId) {
-    const { from } = r.boxChange;
-    const alreadyThere = String(r.box._id ?? r.box) === String(boxId);
-    if (alreadyThere || String(from.box) !== String(boxId) || from.total === r.total) return null;
-    return {
-      total: from.total,
-      pricePerHour: from.pricePerHour,
-      paidBefore: r.paid,
-      paid: r.paid,
-      refund: 0,
-    };
   }
 
   /**
@@ -430,6 +511,7 @@ export function createBookingsService({
           end: r.end,
           total: r.total,
           pricePerHour: r.pricePerHour,
+          deposit: r.deposit,
         };
     if (String(from.box) === String(to.box) && from.date === to.date && from.start === to.start) return null;
     return { status: 'pendiente', from, at: clock() };
@@ -443,7 +525,9 @@ export function createBookingsService({
    * altura del turno (si la tenía las dos últimas horas, sigue siendo las dos últimas).
    * Si la pasaron de box por un imprevisto y no le sirve (ver boxChangeAfter), la profesional lo mueve sin
    * esos límites, en el box nuevo o en el que había elegido (salvo ese mismo día, que es el del problema).
-   * Para la devolución, los días se cuentan desde la fecha más temprana que tuvo por cambios de ella.
+   * Para la devolución, los días se cuentan desde la fecha más temprana que tuvo por cambios de ella. Si la
+   * administradora se lo adelanta sin que lo haya pedido, no pierde la anticipación que tenía, ni para la devolución ni
+   * para cambiarlo de día: se cuenta desde la fecha de antes (noticeFrom), hasta que el turno se vuelva a mover.
    */
   async function reschedule(viewer, id, { boxId, date, start, end, newTotal, requested }) {
     const r = await getFor(viewer, id);
@@ -463,6 +547,7 @@ export function createBookingsService({
       throw badRequest('Es el mismo día y horario que ya tenés.');
     }
     if (isPast(date, start, now)) throw badRequest('Ese horario ya pasó.');
+    const had = r.noticeFrom?.date ? r.noticeFrom : r; // la fecha que tenía, si la administradora se lo adelantó
     if (answering) assertWithinHorizon(settings, [date]);
     if (!isAdmin && !answering) {
       const max = settings.rescheduleMax ?? 0;
@@ -473,8 +558,10 @@ export function createBookingsService({
         );
       }
       const days = settings.rescheduleDaysBefore ?? 0;
-      if (daysUntil(r.date, r.start, now) < days) {
-        throw badRequest(`Ya es tarde para cambiar ese turno de día: se puede hasta ${days} días antes.`);
+      if (daysUntil(had.date, had.start, now) < days) {
+        throw badRequest(
+          `Ya es tarde para cambiar ese turno de día: se puede hasta ${daysText(days)} antes.`,
+        );
       }
       assertWithinHorizon(settings, [date]);
     }
@@ -490,11 +577,11 @@ export function createBookingsService({
       );
     }
     const box = await availabilityService.activeBox(boxId);
-    let price = await newPrice(viewer, r, box, settings, newTotal);
-    if (answering) price = backToHerBox(r, boxId);
-    // Si paga más, es porque lo pidió ella: por un imprevisto nunca se le cobra de más.
-    const wanted = requested ?? (newTotal !== undefined && newTotal > r.total);
-    if (price?.total > r.total && isAdmin && !wanted)
+    const price = await newPrice(viewer, r, box, settings, newTotal);
+    const comingBack = isComingBack(r, boxId);
+    // Si paga más, es porque lo pidió ella (o vuelve a lo que había elegido): por un imprevisto nunca se le cobra de más.
+    const wanted = requested ?? (newTotal !== undefined && newTotal > r.total && !comingBack);
+    if (price?.total > r.total && isAdmin && !wanted && !comingBack)
       throw badRequest('Si el cambio es por un imprevisto, no se le cobra de más.');
     const machines = (r.machines ?? []).map((m) => ({
       machine: m.machine,
@@ -514,11 +601,11 @@ export function createBookingsService({
     ];
     const from = { box: fromBox, date: r.date, start: r.start, end: r.end };
     const to = { box: boxId, date, start, end };
-    const prevPolicy = r.policyFrom?.date
-      ? { date: r.policyFrom.date, start: r.policyFrom.start }
-      : { date: r.date, start: r.start };
-    const earlier = (a, b) => (a.date < b.date || (a.date === b.date && a.start <= b.start) ? a : b);
-    const policyFrom = isAdmin || answering ? r.policyFrom : earlier(prevPolicy, { date, start });
+    const isBefore = (a, b) => a.date < b.date || (a.date === b.date && a.start < b.start);
+    const counted = countedFrom(r);
+    const policyFrom =
+      isAdmin || answering ? r.policyFrom : isBefore(to, counted) ? { date, start } : counted;
+    const noticeFrom = isAdmin && !wanted && isBefore(to, had) ? { date: had.date, start: had.start } : null;
     const boxChange = boxChangeAfter(r, to, { isAdmin, requested: wanted });
 
     let refunds = [];
@@ -530,7 +617,7 @@ export function createBookingsService({
         throw conflict(`El horario del ${fmtDate(date)} ya no está disponible. Elegí otro.`);
       await machinesService.assertFree(machines, { date, start, end }, { session, settings, moving: r._id });
       undone =
-        answering && price ? await refundsService.undoBoxChange(r._id, price.total - r.total, session) : 0;
+        comingBack && price ? await refundsService.undoBoxChange(r._id, price.total - r.total, session) : 0;
       const saved = await reservationDao.moveTo(
         r._id,
         from,
@@ -546,6 +633,7 @@ export function createBookingsService({
         },
         {
           policyFrom,
+          noticeFrom,
           countIt: !isAdmin && !answering,
           price: price && { ...price, paid: price.paid + undone },
           boxChange,

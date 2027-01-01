@@ -6,11 +6,19 @@ import { photoUpload } from '../middlewares/upload.middleware.js';
 import { idParams, isoDate, minute, photoIdField } from '../validations/common.validation.js';
 import { CACHE, sendImage } from '../utils/send-image.util.js';
 
-const money = z.number({ error: 'Ingresá el precio por hora.' }).int().min(0).max(10_000_000);
+const money = z
+  .number({ error: 'Ingresá el precio por hora.' })
+  .int('El precio por hora va sin centavos.')
+  .min(0)
+  .max(10_000_000, 'Revisá el precio por hora.');
 const machineBody = z
   .object({
-    name: z.string({ error: 'Poné un nombre.' }).trim().min(1, 'Poné un nombre.').max(60),
-    desc: z.string().trim().max(500),
+    name: z
+      .string({ error: 'Poné un nombre.' })
+      .trim()
+      .min(1, 'Poné un nombre.')
+      .max(60, 'Acortá el nombre: entran hasta 60 letras.'),
+    desc: z.string().trim().max(500, 'Acortá la descripción: entran hasta 500 letras.'),
     pricePerHour: money,
     order: z.number().int().min(0).max(1000),
     active: z.boolean(),

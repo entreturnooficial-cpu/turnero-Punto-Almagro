@@ -2,7 +2,13 @@ import { Router } from 'express';
 import { validate } from '../middlewares/validate.middleware.js';
 import { requireAuth, requireRole, requireApproved } from '../middlewares/auth.middleware.js';
 import { idParams } from '../validations/common.validation.js';
-import { agendaRangeQuery, blockBody, windowBody, undoQuery } from '../validations/agenda.validation.js';
+import {
+  agendaRangeQuery,
+  blockBody,
+  blockDayBody,
+  windowBody,
+  undoQuery,
+} from '../validations/agenda.validation.js';
 
 /** /api/agenda: agenda, bloqueos y ratos libres. */
 export function agendaController({ availabilityService }) {
@@ -25,12 +31,22 @@ export function agendaController({ availabilityService }) {
     requireRole('admin'),
     validate({ params: idParams, query: undoQuery }),
     async (req, res) => {
-      const { restored } = await availabilityService.removeBlock(req.valid.params.id, {
+      const { block, restored, free } = await availabilityService.removeBlock(req.valid.params.id, {
         undo: req.valid.query.undo === 'true',
         scope: req.valid.query.scope,
         date: req.valid.query.date,
       });
-      res.json({ restoredWindows: restored });
+      res.json({ block, restoredWindows: restored, free });
+    },
+  );
+
+  /** Deshacer "Liberar solo este día": el bloqueo semanal vuelve a ocupar ese día. */
+  router.post(
+    '/blocks/:id/days',
+    requireRole('admin'),
+    validate({ params: idParams, body: blockDayBody }),
+    async (req, res) => {
+      res.json({ block: await availabilityService.blockDayAgain(req.valid.params.id, req.valid.body.date) });
     },
   );
 

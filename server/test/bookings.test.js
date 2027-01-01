@@ -140,8 +140,10 @@ describe('reservas', () => {
     const results = await Promise.all(
       agents.map((a) => a.post('/api/bookings').send(body({ start: H(12), end: H(16) }))),
     );
-    const statuses = results.map((r) => r.status).sort();
-    expect(statuses).toEqual([201, 409, 409, 409, 409]);
+    expect(results.every((r) => [201, 409].includes(r.status))).toBe(true);
+    // Si la misma persona la pide dos veces, la segunda puede seguir con la que ya le quedó guardada.
+    const won = results.filter((r) => r.status === 201).map((r) => r.body.reservations[0].id);
+    expect(new Set(won).size).toBe(1);
     expect(await Reservation.countDocuments({ box: b2, date: '2026-11-26', start: H(12) })).toBe(1);
   });
 
@@ -273,10 +275,12 @@ describe('cancelaciones', () => {
     });
 
     const mail = ctx.mailer.to('martin@demo.com')[0];
-    expect(mail.subject).toBe('Reserva cancelada · Jue 3/12');
+    expect(mail.subject).toBe('Reserva cancelada · Jue 3/12, 16 a 20 h');
     expect(mail.text).toContain('Box 1 · Jueves 3 de diciembre · 16:00 a 20:00');
     expect(mail.text).toContain('Te vamos a devolver $40.000.');
-    expect(ctx.mailer.to('yanina@demo.com')[0].subject).toBe('Cancelación: Martín Ruiz');
+    expect(ctx.mailer.to('yanina@demo.com')[0].subject).toBe(
+      'Cancelación: Martín Ruiz · Jue 3/12, 16 a 20 h',
+    );
 
     const laura = await loginAs(ctx.app, 'laura');
     const ag = await laura.get('/api/agenda?from=2026-12-03&to=2026-12-03');
@@ -379,7 +383,7 @@ describe('ficha del inquilino', () => {
     expect(res.status).toBe(200);
     // confirmadas: 40.000 + 40.000 + seña de 20.000; cancelada: 40.000 - 20.000 devueltos
     expect(res.body.paid).toBe(120000);
-    expect(res.body.hours).toBe(12);
+    expect(res.body.hours).toBe(4); // las del turno que ya pasó: los otros dos todavía no los usó
     expect(res.body.cancelled).toBe(1);
     expect(res.body.upcoming.map((r) => r.date)).toEqual(['2026-12-01', '2026-12-02']);
     const laura = await loginAs(ctx.app, 'laura');

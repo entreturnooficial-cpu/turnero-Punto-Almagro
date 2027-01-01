@@ -6,6 +6,7 @@ export const DEFAULT_SETTINGS = {
   closeMin: 20 * 60,
   openDays: [1, 2, 3, 4, 5, 6], // lunes a sábado
   openHolidays: [], // los feriados están cerrados, salvo los que elija la administradora
+  closures: [],
   closedDates: [],
   depositPct: 50,
   cancelDays: 7,
@@ -27,6 +28,8 @@ export const DEFAULT_SETTINGS = {
   rescheduleDaysBefore: 3,
   machineMinHours: 1, // lo mínimo que se alquila una máquina por horas
   machinesMove: true, // ¿se puede pasar una máquina de un box a otro en el medio de un turno?
+  whatsapp: '',
+  contactEmail: '',
   privacyText: null, // se completa con PRIVACY_TEMPLATE la primera vez
   privacyVersion: 1,
   billing: { cuit: '', businessName: '', address: '', pointOfSale: null },

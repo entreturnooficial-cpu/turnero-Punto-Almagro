@@ -85,7 +85,7 @@ export class ErrorArca extends Error {
 }
 
 const invalido = (mensaje) => new ErrorArca('dato_invalido', mensaje);
-const rara = (mensaje) => new ErrorArca('respuesta_rara', mensaje, true);
+const rara = (mensaje) => new ErrorArca('respuesta_rara', `${mensaje}. Probá de nuevo en unos minutos`, true);
 
 // ---------------------------------------------------------------------------------------------------------------
 // XML (las respuestas de ARCA son chicas y siempre iguales; se leen con expresiones simples y se valida lo que importa)
@@ -255,17 +255,15 @@ async function soap(url, accion, sobre, fetchFn) {
       signal: AbortSignal.timeout(ESPERA_MS),
     });
     if (Number(resp.headers.get('content-length') ?? 0) > MAX_RESPUESTA)
-      throw rara('Respuesta demasiado grande');
+      throw rara('ARCA contestó algo demasiado largo');
     cuerpo = await resp.text();
   } catch (e) {
     if (e instanceof ErrorArca) throw e;
-    throw new ErrorArca(
-      'sin_respuesta',
-      `ARCA no respondió: ${e instanceof Error ? e.name : 'falla de red'}`,
-      true,
-    );
+    const error = new ErrorArca('sin_respuesta', 'ARCA no respondió. Probá de nuevo en unos minutos', true);
+    error.cause = e; // el motivo técnico queda para el registro: este mensaje lo lee la administradora
+    throw error;
   }
-  if (cuerpo.length > MAX_RESPUESTA) throw rara('Respuesta demasiado grande');
+  if (cuerpo.length > MAX_RESPUESTA) throw rara('ARCA contestó algo demasiado largo');
   const falla = texto(cuerpo, 'faultstring');
   if (falla !== null) {
     const codigo = (texto(cuerpo, 'faultcode') ?? 'falla').replace(/^[\w.-]+:/, '');
@@ -273,7 +271,11 @@ async function soap(url, accion, sobre, fetchFn) {
   }
   if (!resp.ok) {
     // Un 5xx sin explicación puede venir de un intermediario: no se sabe si el pedido llegó.
-    throw new ErrorArca(`http_${resp.status}`, `ARCA respondió ${resp.status}`, resp.status >= 500);
+    throw new ErrorArca(
+      `http_${resp.status}`,
+      `ARCA está con problemas (error ${resp.status}). Probá de nuevo en unos minutos`,
+      resp.status >= 500,
+    );
   }
   return cuerpo;
 }
@@ -308,6 +310,8 @@ export function armarTRA(servicio, ahora = new Date()) {
   );
 }
 
+const ILEGIBLE = 'No se pudo leer el certificado de ARCA. Avisale a Entreturno';
+
 /** Firma el TRA (CMS/PKCS#7 con el contenido adentro) y lo devuelve en base64, como lo pide el WSAA. */
 // deno-lint-ignore no-explicit-any
 export function firmarTRA(forge, tra, certificadoPem, clavePem, ahora = new Date()) {
@@ -320,15 +324,17 @@ export function firmarTRA(forge, tra, certificadoPem, clavePem, ahora = new Date
     clave = forge.pki.privateKeyFromPem(clavePem);
   } catch {
     // sin el detalle de la librería: no tiene que viajar nada de la clave en un mensaje
-    throw new ErrorArca('certificado_invalido', 'No se pudo leer el certificado o la clave');
+    throw new ErrorArca('certificado_invalido', ILEGIBLE);
   }
-  if (!clave?.n || !certificado?.publicKey?.n)
-    throw new ErrorArca('certificado_invalido', 'No se pudo leer el certificado o la clave');
+  if (!clave?.n || !certificado?.publicKey?.n) throw new ErrorArca('certificado_invalido', ILEGIBLE);
   if (!certificado.publicKey.n.equals(clave.n) || !certificado.publicKey.e.equals(clave.e)) {
-    throw new ErrorArca('clave_no_corresponde', 'La clave privada no corresponde a ese certificado');
+    throw new ErrorArca(
+      'clave_no_corresponde',
+      'La clave de ARCA no corresponde a su certificado. Avisale a Entreturno',
+    );
   }
   if (ahora > certificado.validity.notAfter)
-    throw new ErrorArca('certificado_vencido', 'El certificado de ARCA está vencido');
+    throw new ErrorArca('certificado_vencido', 'El certificado de ARCA está vencido. Avisale a Entreturno');
   const p7 = forge.pkcs7.createSignedData();
   p7.content = forge.util.createBuffer(tra, 'utf8');
   p7.addCertificate(certificado);
@@ -355,13 +361,13 @@ export async function pedirTicket(ambiente, cms, fetchFn = fetch) {
     `<wsaa:loginCms><wsaa:in0>${cms}</wsaa:in0></wsaa:loginCms></soapenv:Body></soapenv:Envelope>`;
   const resp = await soap(DIRECCIONES[ambiente].wsaa, '""', sobre, fetchFn);
   const ret = etiqueta(resp, 'loginCmsReturn');
-  if (ret === null) throw rara('El WSAA no devolvió el ticket');
+  if (ret === null) throw rara('ARCA no dio el permiso de acceso');
   const ticket = desescaparXml(ret);
   const token = texto(ticket, 'token');
   const sign = texto(ticket, 'sign');
   const vence = texto(ticket, 'expirationTime');
   if (!token || !sign || !vence || Number.isNaN(Date.parse(vence)))
-    throw rara('El ticket del WSAA vino incompleto');
+    throw rara('El permiso de acceso de ARCA vino incompleto');
   return { token, sign, vence: new Date(vence).toISOString() };
 }
 
@@ -400,7 +406,7 @@ export async function obtenerTicket(o) {
     }
     throw new ErrorArca(
       'ticket_perdido',
-      'ARCA ya entregó un ticket que no quedó guardado: hay que esperar a que venza (hasta 12 horas)',
+      'ARCA ya dio un permiso de acceso que no quedó guardado, y no da otro hasta que venza. Probá de nuevo en 12 horas',
     );
   }
   for (let intento = 1; ; intento++) {
@@ -411,7 +417,7 @@ export async function obtenerTicket(o) {
       if (intento >= 3) {
         throw new ErrorArca(
           'ticket_sin_guardar',
-          'ARCA dio el ticket pero no se pudo guardar: hasta que venza (hasta 12 horas) no va a dar otro',
+          'ARCA dio el permiso de acceso pero no se pudo guardar, y no da otro hasta que venza. Probá de nuevo en 12 horas',
         );
       }
       await dormir(500);
@@ -587,7 +593,7 @@ export async function puntosVenta(ambiente, cred, fetchFn = fetch) {
   if (soloCodigo602(avisos(r, 'Errors', 'Err'))) return []; // 602: sin resultados
   exigirSinErrores(r);
   if (etiqueta(r, 'FEParamGetPtosVentaResult') === null)
-    throw rara('Respuesta de puntos de venta incompleta');
+    throw rara('ARCA no terminó de contestar los puntos de venta');
   return etiquetas(r, 'PtoVenta').map((x) => ({
     numero: Number(texto(x, 'Nro')),
     tipo: texto(x, 'EmisionTipo') ?? '',
@@ -792,7 +798,7 @@ export async function emitirComprobante(o) {
     if (desfasado && intento < 3) continue; // otro tomó el número: se pide el último de nuevo
     return { ...r, recuperado: false };
   }
-  throw new ErrorArca('sin_numero', 'No se pudo conseguir el número que sigue después de 3 intentos');
+  throw new ErrorArca('sin_numero', 'ARCA no dio el número que sigue. Probá de nuevo en unos minutos');
 }
 
 // ---------------------------------------------------------------------------------------------------------------

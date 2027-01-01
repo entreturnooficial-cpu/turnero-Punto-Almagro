@@ -1,4 +1,8 @@
+import { z } from 'zod';
 import { badRequest } from '../handlers/errors/custom-error.js';
+import { spanishMessage } from '../utils/zod-messages.util.js';
+
+z.config({ customError: spanishMessage });
 
 /**
  * Valida req.params / req.query / req.body con esquemas zod y deja el resultado limpio en req.valid.

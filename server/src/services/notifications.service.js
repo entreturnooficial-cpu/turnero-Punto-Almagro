@@ -1,29 +1,53 @@
 import { notificationDao } from '../DAO/mongo/notification-mongo.dao.js';
 import { userDao } from '../DAO/mongo/user-mongo.dao.js';
+import { waLink } from '../utils/whatsapp.util.js';
+
+const HOUR_MS = 3600_000;
+
+/** El link para entrar a una cuenta (confirmar el mail, elegir otra contraseña): no tiene que verlo nadie más. */
+const ACCESS_LINK = /([?&]token=)[\w-]+/g;
+
+/**
+ * Cómo le contesta a la administradora quien recibe un mail: { email, whatsapp (el link, que ya dice quién es y de qué mail
+ * habla) }. null si no cargó ninguno, o si el mail es para ella.
+ */
+function replyFor(user, subject, { email, whatsapp } = {}) {
+  if (user.role === 'admin' || !(email || whatsapp)) return null;
+  const text = `Hola, soy ${user.name}. Te escribo por el mail «${subject}».`;
+  return { email, whatsapp: whatsapp && waLink(whatsapp, text) };
+}
 
 /**
  * Avisa a un usuario dentro de la app y por mail (igual que notify() de la demo).
- * Cada mail queda registrado (también los simulados y los que fallan).
+ * Cada mail queda registrado (también los simulados y los que fallan). notify dice si el mail salió.
  */
 export function createNotificationsService({ mailer, logger, brandingService }) {
-  async function notify(user, subject, body, look) {
+  /** again: puede ser otro intento, porque el mail no había salido. En la campanita queda una sola vez. */
+  async function notify(user, subject, body, look, { again = false } = {}) {
     const u = user?.email ? user : await userDao.findById(user);
-    if (!u) return;
-    await notificationDao.create(u._id, subject);
-    // Si no se pudo averiguar el logo propio, el mail sale igual, con el de siempre.
-    const logo = await brandingService.mailLogo().catch(() => null);
-    const result = await mailer.send({ to: u.email, subject, text: body, look, ...(logo && { logo }) });
+    if (!u) return false;
+    const since = new Date(Date.now() - 12 * HOUR_MS);
+    if (!again || !(await notificationDao.existsSince(u._id, subject, since)))
+      await notificationDao.create(u._id, subject);
+    // Si no se pudo averiguar lo propio, el mail sale igual, con el logo de siempre.
+    const { logo, contact } = await brandingService.forMails().catch(() => ({}));
+    const logged = body.replace(ACCESS_LINK, '$1…');
+    // Una respuesta lleva citado el mail entero: el que trae ese link no se ofrece contestarlo, solo el WhatsApp.
+    const reply = replyFor(u, subject, logged === body ? contact : { ...contact, email: '' });
+    const mail = { to: u.email, subject, text: body, look, ...(logo && { logo }), ...(reply && { reply }) };
+    const result = await mailer.send(mail);
     await notificationDao
       .logEmail({
         user: u._id,
         to: u.email,
         subject,
-        body,
+        body: logged,
         provider: result.provider,
         status: result.ok ? 'enviado' : 'error',
         error: result.error,
       })
       .catch((err) => logger.error({ err }, 'No se pudo registrar el mail'));
+    return result.ok;
   }
 
   /**

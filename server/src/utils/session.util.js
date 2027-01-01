@@ -2,6 +2,7 @@ import jwt from 'jsonwebtoken';
 
 export const SESSION_COOKIE = 'onzari_session';
 const SESSION_DAYS = 7;
+const HALF_MS = (SESSION_DAYS * 24 * 60 * 60 * 1000) / 2;
 
 export function signSession(env, user) {
   return jwt.sign({ sub: String(user._id), v: user.tokenVersion ?? 0 }, env.JWT_SECRET, {
@@ -17,6 +18,9 @@ export function verifySession(env, token) {
     return null;
   }
 }
+
+/** ¿Le queda menos de la mitad? Se renueva mientras se usa: así no se corta justo en medio de algo. */
+export const isAging = (payload) => payload.exp * 1000 - Date.now() < HALF_MS;
 
 function cookieOptions(env) {
   return {

@@ -29,7 +29,14 @@ export async function disconnectDb() {
 /**
  * Crea las colecciones e índices de todos los modelos registrados. Hace falta antes de usar
  * transacciones: MongoDB no deja crear colecciones o índices en medio de una.
+ * Si un índice único no se puede crear porque en la base ya hay datos repetidos, queda en el registro y la API arranca
+ * igual: sin él se pierde esa protección, pero sin la API no anda nada.
  */
-export async function initModels() {
-  await Promise.all(Object.values(mongoose.models).map((m) => m.init()));
+export async function initModels(logger = console) {
+  const init = (model) =>
+    model.init().catch((err) => {
+      if (err?.code !== 11000) throw err;
+      logger.error({ err, model: model.modelName }, 'No se pudo crear un índice: hay datos repetidos');
+    });
+  await Promise.all(Object.values(mongoose.models).map(init));
 }

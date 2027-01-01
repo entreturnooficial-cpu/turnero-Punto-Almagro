@@ -26,7 +26,7 @@ export function usersController({ usersService }) {
   });
 
   router.patch('/:id/status', validate({ params: idParams, body: userStatusBody }), async (req, res) => {
-    res.json({ user: await usersService.setStatus(req.valid.params.id, req.valid.body.status) });
+    res.json(await usersService.setStatus(req.valid.params.id, req.valid.body.status));
   });
 
   return router;

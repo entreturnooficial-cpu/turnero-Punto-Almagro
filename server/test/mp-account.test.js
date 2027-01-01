@@ -253,9 +253,7 @@ describe('cifrado de los pases', () => {
     const box = encrypt('APP_USR-secreto', key);
     expect(decrypt(box, key)).toBe('APP_USR-secreto');
     const [v, iv, tag, data] = box.split('.');
-    const tampered = [v, iv, tag, data.slice(0, -2) + (data.endsWith('A') ? 'B' : 'A') + data.slice(-1)].join(
-      '.',
-    );
+    const tampered = [v, iv, tag, (data.startsWith('A') ? 'B' : 'A') + data.slice(1)].join('.');
     expect(() => decrypt(tampered, key)).toThrow();
     expect(() => decrypt(box, parseKey('cd'.repeat(32)))).toThrow();
   });

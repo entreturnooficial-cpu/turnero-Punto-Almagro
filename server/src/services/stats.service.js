@@ -17,7 +17,7 @@ export function createStatsService({ settingsService, availabilityService, booki
 
     const [
       settings,
-      boxes,
+      allBoxes,
       monthRes,
       weekRes,
       blocks,
@@ -30,7 +30,7 @@ export function createStatsService({ settingsService, availabilityService, booki
       awaiting,
     ] = await Promise.all([
       settingsService.get(),
-      boxDao.findAll(),
+      boxDao.findAll({ includeInactive: true }),
       reservationDao.findInDateRange(`${ym}-01`, `${ym}-31`),
       reservationDao.findInDateRange(week, weekEnd),
       availabilityDao.findBlocksInRange(week, weekEnd),
@@ -43,10 +43,16 @@ export function createStatsService({ settingsService, availabilityService, booki
       reservationDao.findAwaitingAnswer(now.date),
     ]);
 
-    const byBox = boxes.map((box) => ({
-      box,
-      income: monthRes.filter((r) => String(r.box) === String(box._id)).reduce((a, r) => a + netIncome(r), 0),
-    }));
+    // Lo que se cobró en el mes cuenta aunque después se haya desactivado el box: en ese caso también se muestra.
+    const boxes = allBoxes.filter((box) => box.active);
+    const byBox = allBoxes
+      .map((box) => ({
+        box,
+        income: monthRes
+          .filter((r) => String(r.box) === String(box._id))
+          .reduce((a, r) => a + netIncome(r), 0),
+      }))
+      .filter(({ box, income }) => box.active || income > 0);
 
     // Ocupación de la semana: horas reservadas sobre horas ofrecidas (libres + reservadas).
     let offered = 0;

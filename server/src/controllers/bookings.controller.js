@@ -5,6 +5,7 @@ import { idParams } from '../validations/common.validation.js';
 import {
   bookBody,
   adminBookBody,
+  cancelBody,
   listBookingsQuery,
   rescheduleBody,
   confirmBoxChangeBody,
@@ -60,11 +61,16 @@ export function bookingsController({ bookingsService, cancellationsService, paym
   });
 
   /** Cambiar un turno de día (la profesional, con las reglas del consultorio; la administradora, cualquiera). */
-  router.post('/:id/reschedule', validate({ params: idParams, body: rescheduleBody }), async (req, res) => {
-    res.json({
-      reservation: await bookingsService.reschedule(req.user, req.valid.params.id, req.valid.body),
-    });
-  });
+  router.post(
+    '/:id/reschedule',
+    requireApproved,
+    validate({ params: idParams, body: rescheduleBody }),
+    async (req, res) => {
+      res.json({
+        reservation: await bookingsService.reschedule(req.user, req.valid.params.id, req.valid.body),
+      });
+    },
+  );
 
   /** La profesional acepta el box al que la pasaron por un imprevisto. */
   router.post(
@@ -130,8 +136,8 @@ export function bookingsController({ bookingsService, cancellationsService, paym
     res.json(await cancellationsService.preview(req.user, req.valid.params.id));
   });
 
-  router.post('/:id/cancel', validate({ params: idParams }), async (req, res) => {
-    res.json(await cancellationsService.cancel(req.user, req.valid.params.id));
+  router.post('/:id/cancel', validate({ params: idParams, body: cancelBody }), async (req, res) => {
+    res.json(await cancellationsService.cancel(req.user, req.valid.params.id, req.valid.body));
   });
 
   router.post('/:id/refunded', requireRole('admin'), validate({ params: idParams }), async (req, res) => {
