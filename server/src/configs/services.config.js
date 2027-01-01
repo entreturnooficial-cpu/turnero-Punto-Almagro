@@ -40,8 +40,8 @@ export function createServices({
   mpFactory = (accessToken) => createMercadoPagoClient({ accessToken }),
   arca = {},
 }) {
-  const settingsService = createSettingsService();
-  const brandingService = createBrandingService({ env, storage, settingsService });
+  const settingsService = createSettingsService({ clock });
+  const brandingService = createBrandingService({ env, storage, settingsService, clock });
   const notifier = createNotificationsService({ mailer, logger, brandingService });
   const mpAccountService = createMpAccountService({
     env,

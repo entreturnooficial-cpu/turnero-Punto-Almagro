@@ -13,7 +13,7 @@ import {
 } from '../../../shared/utils/format.js';
 import { boxStyle } from '../../boxes/index.js';
 import { useSwipe } from '../../../shared/hooks/useSwipe.js';
-import { dayInfo, isHoliday } from '../utils/day-info.js';
+import { dayInfo, reasonOf } from '../utils/day-info.js';
 import { whenText } from '../utils/one-box.js';
 import { CalTop } from './CalTop.jsx';
 
@@ -99,7 +99,7 @@ export function DayCalendar({
           <p>
             <strong>Este día está cerrado.</strong>
           </p>
-          {isHoliday(dayData) && <p className="muted">{dayData.closedReason}</p>}
+          {reasonOf(dayData) && <p className="muted">{reasonOf(dayData)}</p>}
           <button
             type="button"
             className="btn btn-ghost btn-sm"
@@ -227,10 +227,10 @@ export function DayCalendar({
           <Icon name="right" size={18} />
         </button>
       </div>
-      {/* Un feriado con turnos (reservados antes o publicados aparte): se avisa arriba de la grilla. */}
-      {isHoliday(dayData) && Object.values(dayData.boxes).some((items) => items.length > 0) && (
+      {/* Un día cerrado con turnos (reservados antes o publicados aparte): se avisa arriba de la grilla. */}
+      {reasonOf(dayData) && Object.values(dayData.boxes).some((items) => items.length > 0) && (
         <p className="muted small holiday-note">
-          {dayData.closedReason}. Solo se atienden los horarios que figuran acá.
+          {reasonOf(dayData).replace(/([^.!?…])$/, '$1.')} Solo se atienden los horarios que figuran acá.
         </p>
       )}
       {grid}

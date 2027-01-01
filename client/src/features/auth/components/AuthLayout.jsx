@@ -1,5 +1,7 @@
 import { Outlet } from 'react-router';
 import { coverPhotos, logoUrl, useBranding } from '../../../shared/branding/useBranding.js';
+import { ClosingSign } from '../../../shared/closing/ClosingSign.jsx';
+import { isOn } from '../../../shared/closing/closing.js';
 import { WhatsAppLink } from '../../../shared/contact/WhatsAppLink.jsx';
 import { Hero } from './Hero.jsx';
 import '../styles/auth.css';
@@ -77,6 +79,11 @@ export function AuthLayout() {
       </Hero>
       <main className="auth-panel">
         <div className="auth-card">
+          {isOn(branding.notice) && (
+            <div className="closing-card">
+              <ClosingSign notice={branding.notice} />
+            </div>
+          )}
           <Outlet />
           {branding.whatsapp && (
             <p className="auth-help">

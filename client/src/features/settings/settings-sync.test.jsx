@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockApi, renderApp } from '../../test/renderApp.jsx';
 import { boxes, machines } from '../../test/fixtures.js';
@@ -50,6 +50,91 @@ describe('Ajustes abierto en dos lados', () => {
     await user.tab();
     expect(sent(fetch, 'PATCH', '/boxes/b1')).toEqual([]);
     expect(db.boxes[0]).toMatchObject({ pricePerHour: 32000, desc: 'Camilla nueva.' });
+  });
+
+  it('dejar el precio general como propio no pisa el que le puso recién desde el celular', async () => {
+    const { db, fetch, user } = await open();
+    const box = within(screen.getByRole('listitem', { name: 'Box 2' })); // este todavía no tiene uno propio
+    db.boxes = db.boxes.map((b) => (b.id === 'b2' ? { ...b, pricePerHour: 30000 } : b));
+    const price = box.getByLabelText('Precio por hora ($)');
+    expect(price).toHaveValue('10000');
+    await user.click(price);
+    await user.tab();
+    expect(await screen.findByText('Guardado: $30.000 la hora.')).toBeInTheDocument();
+    expect(sent(fetch, 'PATCH', '/boxes/b2')).toEqual([]);
+    await waitFor(() => expect(price).toHaveValue('30000'));
+  });
+
+  it('si puso mal el precio y lo corrige enseguida al general, vale la corrección', async () => {
+    const patches = [];
+    const { db, user } = await open({
+      'PATCH /boxes/b2': async (b) => {
+        patches.push(b);
+        await new Promise((done) => setTimeout(done, 150)); // como por internet
+        db.boxes = db.boxes.map((x) => (x.id === 'b2' ? { ...x, ...b } : x));
+        return [200, { box: db.boxes[1] }];
+      },
+    });
+    const price = within(screen.getByRole('listitem', { name: 'Box 2' })).getByLabelText(
+      'Precio por hora ($)',
+    );
+    for (const value of ['52000', '10000']) {
+      await user.clear(price);
+      await user.type(price, `${value}{Enter}`);
+    }
+    await waitFor(() => expect(db.boxes[1].pricePerHour).toBe(10000));
+    expect(patches).toEqual([{ pricePerHour: 52000 }, { pricePerHour: 10000 }]);
+    await waitFor(() => expect(price).toHaveValue('10000'));
+  });
+
+  it.each([
+    ['el general', 'Box 2', '10000'],
+    ['el que tenía', 'Box 1', '25000'],
+  ])('lo guardado que llega mientras corrige no le pisa %s', async (_name, name, back) => {
+    const patches = [];
+    const save = (i) => (b) => {
+      patches.push(b);
+      return [200, { box: { ...db.boxes[i], ...b } }]; // la lista todavía trae el de antes
+    };
+    const { db, refetch, user } = await open({ 'PATCH /boxes/b1': save(0), 'PATCH /boxes/b2': save(1) });
+    const price = within(screen.getByRole('listitem', { name })).getByLabelText('Precio por hora ($)');
+    await user.clear(price);
+    await user.type(price, '52000{Enter}');
+    expect(await screen.findByText('Guardado: $52.000 la hora.')).toBeInTheDocument();
+    await user.clear(price);
+    await user.type(price, back); // todavía no salió del campo, y recién ahora llega lo que se guardó
+    db.boxes = db.boxes.map((b) => (b.name === name ? { ...b, pricePerHour: 52000 } : b));
+    await act(refetch);
+    expect(price).toHaveValue(back);
+    await user.type(price, '{Enter}');
+    await waitFor(() => expect(patches).toEqual([{ pricePerHour: 52000 }, { pricePerHour: Number(back) }]));
+  });
+
+  it('pasar a otra ventana con el cursor en el precio general no lo confirma', async () => {
+    const { fetch, user } = await open();
+    const price = within(screen.getByRole('listitem', { name: 'Box 2' })).getByLabelText(
+      'Precio por hora ($)',
+    );
+    await user.click(price);
+    fireEvent.blur(price); // el navegador avisa así; el cursor sigue en el campo
+    expect(price).toHaveFocus();
+    await new Promise((done) => setTimeout(done, 50));
+    expect(sent(fetch, 'PATCH', '/boxes/b2')).toEqual([]);
+  });
+
+  it('con el cursor en el precio general, el primer toque en «Activar» no se pierde', async () => {
+    const patches = [];
+    const { user } = await open({
+      'PATCH /boxes/b2': async (b) => {
+        patches.push(b);
+        await new Promise((done) => setTimeout(done, 60)); // como por internet
+        return [200, { box: { ...boxes[1], ...b } }];
+      },
+    });
+    const box = within(screen.getByRole('listitem', { name: 'Box 2' }));
+    await user.click(box.getByLabelText('Precio por hora ($)'));
+    await user.click(box.getByRole('button', { name: 'Desactivar' }));
+    await waitFor(() => expect(patches).toEqual([{ pricePerHour: 10000 }, { active: false }]));
   });
 
   it('lo que cambió en otro lado se ve, menos en el campo que se está escribiendo', async () => {

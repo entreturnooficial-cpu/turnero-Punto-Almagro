@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { SLOT_HOURS_OPTIONS, PAY_WINDOW_OPTIONS } from '../utils/constants/settings.constants.js';
 import { MAX_DATES } from '../utils/constants/reservation.constants.js';
 import { isValidCuit } from '../utils/cuit.util.js';
+import { daysBetween } from '../utils/time.util.js';
 import { waNumber } from '../utils/whatsapp.util.js';
 import { emailField, isoDate } from './common.validation.js';
 
@@ -29,6 +30,29 @@ const dates = z
   .array(isoDate)
   .max(400, 'Son demasiadas fechas.')
   .transform((d) => [...new Set(d)].sort());
+
+const MAX_CLOSED = 200; // días seguidos: alcanza para una licencia, y frena un año mal puesto
+
+/** Unos días cerrados y el cartel que leen las profesionales, en un solo renglón ('' = ninguno). */
+export const closureBody = z
+  .object({
+    from: isoDate,
+    to: isoDate,
+    message: z
+      .string()
+      .transform((text) => text.replace(/\s+/g, ' ').trim())
+      .pipe(z.string().max(120, 'Acortá el cartel: entran hasta 120 letras.'))
+      .default(''),
+  })
+  .strict()
+  .refine((x) => x.to >= x.from, {
+    message: 'El último día tiene que ser el mismo que el primero o uno posterior.',
+    path: ['to'],
+  })
+  .refine((x) => daysBetween(x.from, x.to) < MAX_CLOSED, {
+    message: `Revisá las fechas: se cierran hasta ${MAX_CLOSED} días seguidos.`,
+    path: ['to'],
+  });
 
 export const settingsPatchBody = z
   .object({

@@ -1,8 +1,11 @@
 import crypto from 'node:crypto';
 import { settingsDao } from '../DAO/mongo/settings-mongo.dao.js';
 import { legalDao } from '../DAO/mongo/catalog-mongo.dao.js';
-import { badRequest } from '../handlers/errors/custom-error.js';
+import { badRequest, conflict, notFound } from '../handlers/errors/custom-error.js';
 import { DEFAULT_SETTINGS, PRIVACY_TEMPLATE } from '../utils/constants/settings.constants.js';
+import { addDays, localNow } from '../utils/time.util.js';
+
+const MAX_AHEAD = 730; // hasta cuántos días adelante se puede cerrar
 
 export const textHash = (text) =>
   crypto
@@ -10,7 +13,7 @@ export const textHash = (text) =>
     .update(String(text ?? ''))
     .digest('hex');
 
-export function createSettingsService() {
+export function createSettingsService({ clock = () => new Date() } = {}) {
   /**
    * Devuelve los ajustes. La primera vez los crea; si se agregaron ajustes nuevos al sistema,
    * les pone su valor inicial (así una base vieja sigue andando).
@@ -61,6 +64,37 @@ export function createSettingsService() {
     return settingsDao.update(changes);
   }
 
+  /* ---------- Días cerrados ---------- */
+
+  function assertClosable({ from, to }) {
+    const today = localNow(clock()).date;
+    if (to < today) throw badRequest('Esos días ya pasaron.');
+    if (from > addDays(today, MAX_AHEAD))
+      throw badRequest('Revisá el año: se puede cerrar hasta dos años adelante.');
+  }
+
+  /** Cierra unos días: { from, to, message }. Lo que ya estaba reservado sigue en pie. */
+  async function addClosure(closure) {
+    assertClosable(closure);
+    await get(); // la primera vez los crea
+    return settingsDao.addClosure(closure);
+  }
+
+  async function updateClosure(id, closure) {
+    assertClosable(closure);
+    const same = (x) => x.from === closure.from && x.to === closure.to && String(x._id) !== id;
+    if ((await get()).closures.some(same)) throw conflict('Esos mismos días ya los cerraste.');
+    const updated = await settingsDao.updateClosure(id, closure);
+    if (!updated) throw notFound('Esos días ya estaban abiertos: cerralos de nuevo.');
+    return updated;
+  }
+
+  /** Vuelve a abrir esos días. Si ya estaban abiertos (dos toques seguidos), queda igual. */
+  async function removeClosure(id) {
+    await get();
+    return settingsDao.removeClosure(id);
+  }
+
   /** El texto de una versión del reglamento (la vigente sale de los ajustes). */
   async function termsText(version) {
     const s = await get();
@@ -74,5 +108,5 @@ export function createSettingsService() {
     return { version: s.privacyVersion, text: s.privacyText, hash: textHash(s.privacyText) };
   }
 
-  return { get, update, termsText, privacy };
+  return { get, update, addClosure, updateClosure, removeClosure, termsText, privacy };
 }

@@ -1,5 +1,5 @@
 import { Link, useBeforeUnload, useBlocker } from 'react-router';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ErrorState, FormError, PageLoader } from '../../../shared/ui/feedback.jsx';
 import { ConfirmDialog } from '../../../shared/ui/Modal.jsx';
@@ -13,7 +13,9 @@ import { BrandingPanel } from '../components/BrandingPanel.jsx';
 import { LinkPanel } from '../components/LinkPanel.jsx';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { PREVIEW_URL } from '../../../shared/preview.js';
+import { ClosuresPanel } from '../components/ClosuresPanel.jsx';
 import { HolidaysField } from '../components/HolidaysField.jsx';
+import { SetupList } from '../components/SetupList.jsx';
 import { MpAccountPanel } from '../components/MpAccountPanel.jsx';
 import { BoxesPanel } from '../components/BoxesPanel.jsx';
 import { MachinesPanel } from '../components/CatalogPanels.jsx';
@@ -76,7 +78,6 @@ function toForm(s) {
     close: minToStr(s.closeMin % DAY), // a las 24 el campo lo muestra como 00:00
     openDays: s.openDays,
     openHolidays: s.openHolidays ?? [],
-    closedDates: s.closedDates ?? [],
     depositPct: String(s.depositPct),
     cancelDays: String(s.cancelDays),
     lateRefundPct: String(s.lateRefundPct),
@@ -145,7 +146,6 @@ function toPatch(f, saved) {
       closeMin,
       openDays: f.openDays,
       openHolidays: f.openHolidays,
-      closedDates: f.closedDates,
       depositPct,
       cancelDays: num(f.cancelDays),
       lateRefundPct,
@@ -183,11 +183,11 @@ function changesIn({ billing, ...patch }, saved) {
   return { ...diff(patch, before), ...(Object.keys(changed).length > 0 && { billing: changed }) };
 }
 
-const DAY_LISTS = ['openDays', 'openHolidays', 'closedDates'];
+const DAY_LISTS = ['openDays', 'openHolidays'];
 
 /**
  * Guarda lo que cambió. Las listas de días se juntan con lo que haya en ese momento, agregando y sacando lo que se tocó acá:
- * si se cerró otra fecha desde el celular, no se vuelve a abrir.
+ * si se abrió otro feriado desde el celular, no se vuelve a cerrar.
  */
 async function saveChanges({ patch, saved }) {
   const lists = DAY_LISTS.filter((k) => k in patch);
@@ -253,7 +253,7 @@ function ContactFields({ f, set, link }) {
   );
 }
 
-/** Destildar un día no cancela lo que ya está reservado: se avisa, como al cerrar una fecha. */
+/** Destildar un día no cancela lo que ya está reservado: se avisa, como al cerrar unos días. */
 function StillBooked({ days }) {
   const booked = Object.entries(useHolidays().data?.booked ?? {});
   return days.map((d) => {
@@ -269,7 +269,8 @@ function StillBooked({ days }) {
   });
 }
 
-function SettingsForm({ settings }) {
+/** closing: eligió días para cerrar (ClosuresPanel) y todavía no tocó el botón. Se pregunta acá: la página usa un solo freno. */
+function SettingsForm({ settings, closing }) {
   const latest = useMemo(() => toForm(settings), [settings]);
   const [saved, setSaved] = useState(latest);
   const [f, setF] = useState(latest);
@@ -289,10 +290,11 @@ function SettingsForm({ settings }) {
       ),
     );
   }
+  const loses = unsaved || closing;
   const leaving = useBlocker(
-    ({ currentLocation, nextLocation }) => unsaved && currentLocation.pathname !== nextLocation.pathname,
+    ({ currentLocation, nextLocation }) => loses && currentLocation.pathname !== nextLocation.pathname,
   );
-  useBeforeUnload((e) => unsaved && e.preventDefault());
+  useBeforeUnload((e) => loses && e.preventDefault());
   const toast = useToast();
   const refresh = useRefreshAll();
   const arca = useQuery({ queryKey: ['invoices', 'arca'], queryFn: invoicesApi.arca });
@@ -307,6 +309,13 @@ function SettingsForm({ settings }) {
     }
   };
   const [checkTerms, setCheckTerms] = useState(false);
+  // Si se terminó de guardar mientras se lo preguntaba, ya no pierde nada: sigue adonde iba, salvo que haya que revisar los
+  // términos.
+  useEffect(() => {
+    if (leaving.state !== 'blocked' || loses) return;
+    if (checkTerms) leaving.reset();
+    else leaving.proceed();
+  }, [leaving, loses, checkTerms]);
   const termsRef = useRef(null);
   const qc = useQueryClient();
   const save = useMutation({
@@ -340,7 +349,7 @@ function SettingsForm({ settings }) {
   const field = (label, k, props = {}) => (
     <label className="field">
       <span>{label}</span>
-      <input value={f[k]} onChange={set(k)} {...props} />
+      <input name={k} value={f[k]} onChange={set(k)} {...props} />
     </label>
   );
 
@@ -382,8 +391,7 @@ function SettingsForm({ settings }) {
       </fieldset>
       <HolidaysField
         openHolidays={f.openHolidays}
-        closedDates={f.closedDates}
-        saved={saved.closedDates}
+        closures={settings.closures}
         onChange={(change) => setF((x) => ({ ...x, ...change }))}
       />
 
@@ -534,7 +542,13 @@ function SettingsForm({ settings }) {
           Completá tus datos como responsable (nombre, domicilio y mail). Si lo cambiás, las profesionales lo
           vuelven a aceptar antes de reservar. Conviene que lo revise una abogada.
         </span>
-        <textarea rows={9} value={f.privacyText} onChange={set('privacyText')} maxLength={20000} />
+        <textarea
+          name="privacyText"
+          rows={9}
+          value={f.privacyText}
+          onChange={set('privacyText')}
+          maxLength={20000}
+        />
       </label>
 
       <h2 className="card-title">Facturación (ARCA)</h2>
@@ -612,7 +626,11 @@ function SettingsForm({ settings }) {
         onClose={() => leaving.reset()}
         onBack={false}
       >
-        <p>Hiciste cambios y todavía no los guardaste.</p>
+        <p>
+          {unsaved
+            ? 'Hiciste cambios y todavía no los guardaste.'
+            : 'Lo que elegiste en «Días cerrados» todavía no quedó guardado.'}
+        </p>
       </ConfirmDialog>
       <ConfirmDialog
         open={checkTerms}
@@ -635,11 +653,12 @@ function SettingsForm({ settings }) {
   );
 }
 
-/** Ajustes: el link, cómo se ve la página, los boxes, los horarios, los precios, las reglas y Mercado Pago. */
+/** Ajustes: lo que falta completar, el link, cómo se ve la página, los boxes, los días cerrados, las reglas y Mercado Pago. */
 export function SettingsPage() {
   useTitle('Ajustes');
   const settings = useSettings(FRESH);
   const boxes = useBoxes(FRESH);
+  const [closing, setClosing] = useState(false);
   const ready = settings.data && boxes.data;
   const error = settings.error ?? boxes.error;
   return (
@@ -648,8 +667,7 @@ export function SettingsPage() {
         <div>
           <h1>Ajustes</h1>
           <p className="muted">
-            Los consultorios se guardan solos. El contacto, los horarios, la seña y las reglas, cuando tocás
-            «Guardar cambios».
+            Los consultorios y las fotos se guardan solos. Lo demás, cuando tocás su botón.
           </p>
         </div>
         <div className="head-actions">
@@ -670,12 +688,14 @@ export function SettingsPage() {
         />
       )}
       <div className="settings-panels">
+        {ready && <SetupList settings={settings.data} boxes={boxes.data} />}
         <LinkPanel />
         <MpAccountPanel />
         <BrandingPanel />
         {ready && <BoxesPanel boxes={boxes.data} price={settings.data.pricePerHour} />}
         {ready && <MachinesPanel />}
-        {ready && <SettingsForm settings={settings.data} />}
+        {ready && <ClosuresPanel settings={settings.data} onPending={setClosing} />}
+        {ready && <SettingsForm settings={settings.data} closing={closing} />}
       </div>
     </>
   );

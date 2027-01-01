@@ -8,6 +8,7 @@ import { AccountMenu, useSession } from '../../features/auth/index.js';
 import { useStats } from '../../features/stats/index.js';
 import { NotificationBell } from '../../features/notifications/index.js';
 import { navFor } from '../navigation.js';
+import { ClosingStrip } from './ClosingStrip.jsx';
 import { PreviewBar } from './PreviewBar.jsx';
 
 /**
@@ -67,6 +68,10 @@ export function AppShell() {
           </div>
         </div>
       </header>
+
+      {user.role !== 'admin' && /^\/(agenda|cuenta)(\/|$)/.test(pathname) && (
+        <ClosingStrip approved={user.status === 'aprobado'} />
+      )}
 
       <main className="container enter" key={pathname}>
         <ToTop />

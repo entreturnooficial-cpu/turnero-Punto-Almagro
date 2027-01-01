@@ -1,0 +1,61 @@
+/* Ajustes → lo que falta completar. Va primero, también antes que Mercado Pago sin conectar (mp-notice.css). */
+.setup-list {
+  order: -2;
+}
+.setup-list .card-title {
+  margin-bottom: 2px;
+}
+.setup-list ul {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.setup-list li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.setup-list li > div {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.setup-list li p {
+  color: var(--muted);
+}
+.setup-list .is-must p {
+  color: var(--danger);
+  font-weight: 600;
+}
+.setup-list .btn {
+  flex: none;
+}
+.setup-list > .link-btn {
+  padding-block: 6px;
+}
+.setup-dot {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border: 2px solid var(--muted);
+  border-radius: 50%;
+  opacity: 0.55;
+}
+.is-must .setup-dot {
+  border-color: var(--danger);
+  opacity: 1;
+}
+.setup-done {
+  display: flex;
+  gap: 10px;
+  padding: 12px 0 4px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+.setup-done .ico {
+  flex: none;
+  color: var(--ok);
+}

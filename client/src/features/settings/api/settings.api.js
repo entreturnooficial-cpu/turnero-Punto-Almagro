@@ -18,4 +18,10 @@ export const adminSettingsApi = {
   makeCoverFirst: (id) => api.post(`/branding/covers/${id}/first`),
   removeCover: (id) => api.delete(`/branding/covers/${id}`),
   update: (patch) => api.patch('/settings', patch).then((r) => r.settings),
+  /** Cierra unos días, o cambia unos que ya estaban cerrados (id): { from, to, message }. */
+  saveClosure: ({ id, ...closure }) =>
+    (id ? api.patch(`/settings/closures/${id}`, closure) : api.post('/settings/closures', closure)).then(
+      (r) => r.settings,
+    ),
+  removeClosure: (id) => api.delete(`/settings/closures/${id}`).then((r) => r.settings),
 };

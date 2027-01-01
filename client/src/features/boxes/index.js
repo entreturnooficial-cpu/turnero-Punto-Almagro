@@ -2,4 +2,4 @@
 export { useBoxes, boxStyle, BOXES_KEY } from './hooks/useBoxes.js';
 export { equipment } from './utils/equipment.js';
 export { BoxInfoDialog } from './components/BoxInfoDialog.jsx';
-export { adminBoxesApi } from './api/boxes.api.js';
+export { adminBoxesApi, boxesApi } from './api/boxes.api.js';

@@ -540,6 +540,11 @@
   color: inherit;
   font-weight: 600;
 }
+/* «Cerrado» puede ser más ancho que la columna (en 1280px): toma un poco de la separación, y no se parte en dos renglones. */
+.free-day.is-shut .free-n {
+  margin-inline: -3px;
+  white-space: nowrap;
+}
 .free-day small {
   font-size: inherit;
   white-space: nowrap;

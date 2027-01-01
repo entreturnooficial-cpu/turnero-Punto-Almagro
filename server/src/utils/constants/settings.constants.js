@@ -6,6 +6,7 @@ export const DEFAULT_SETTINGS = {
   closeMin: 20 * 60,
   openDays: [1, 2, 3, 4, 5, 6], // lunes a sábado
   openHolidays: [], // los feriados están cerrados, salvo los que elija la administradora
+  closures: [],
   closedDates: [],
   depositPct: 50,
   cancelDays: 7,

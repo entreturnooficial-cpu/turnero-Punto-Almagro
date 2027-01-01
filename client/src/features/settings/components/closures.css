@@ -1,0 +1,49 @@
+/* Ajustes → Días cerrados. */
+.closures {
+  scroll-margin-top: 76px; /* al volver de la agenda baja hasta acá: que el título no quede debajo de la barra */
+}
+.closure-dates {
+  max-width: 480px;
+}
+.closure-dates > p {
+  grid-column: 1 / -1;
+  margin-top: -4px;
+}
+.closure-preview {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+.closure-preview .closing-strip {
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.closure-preview .closing-strip > .closing-sign {
+  padding-inline: 16px;
+}
+.closure-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.closure-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.closure-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 18px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.closure-list li > div {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.closure-list p {
+  margin-top: 6px;
+}

@@ -5,9 +5,10 @@ export const SETTINGS_KEY = ['settings'];
 
 /**
  * Para la página de Ajustes: se pide de nuevo al entrar, al volver a la pestaña y cada minuto, porque se puede haber
- * cambiado algo desde el celular.
+ * cambiado algo desde el celular. Lo último se recuerda media hora: si se fue a resolver un turno, al volver está todo en su
+ * lugar y no aparece de a poco, corriendo lo que mira.
  */
-export const FRESH = { staleTime: 0, refetchInterval: 60_000 };
+export const FRESH = { staleTime: 0, refetchInterval: 60_000, gcTime: 30 * 60_000 };
 
 /** Ajustes del consultorio: precio, horario, seña, política de cancelación, reglas y términos. options: de react-query. */
 export function useSettings(options) {

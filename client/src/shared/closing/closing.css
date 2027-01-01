@@ -1,0 +1,54 @@
+/* El cartel de los días que cierra la administradora: en la agenda va de lado a lado; en la entrada, dentro de la tarjeta. */
+.closing-sign {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  overflow-wrap: anywhere; /* un mail o un link largo no ensancha la entrada */
+}
+.closing-sign > .ico {
+  flex: none;
+}
+.closing-sign > div {
+  min-width: 0;
+  line-height: 1.4;
+}
+.closing-sign p > span {
+  display: inline-block;
+  text-wrap: balance;
+}
+.closing-sign strong {
+  display: block;
+  font-size: 1.08rem;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.closing-strip {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.closing-strip > .closing-sign {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 12px var(--gutter-r) 13px var(--gutter-l);
+}
+.closing-card {
+  padding: 14px 16px;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+/* En una pantalla muy angosta, el lugar es para el texto. */
+@container app (max-width: 340px) {
+  .closing-strip .ico {
+    display: none;
+  }
+}
+/* En la compu entra en un renglón. */
+@container app (min-width: 900px) {
+  .closing-strip > .closing-sign > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 14px;
+  }
+}

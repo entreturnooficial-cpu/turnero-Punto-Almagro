@@ -6,7 +6,7 @@ import { useRefreshAll } from '../../../shared/hooks/useRefreshAll.js';
 import { ConfirmDialog } from '../../../shared/ui/Modal.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { money } from '../../../shared/utils/format.js';
-import { adminBoxesApi } from '../../boxes/index.js';
+import { adminBoxesApi, boxesApi } from '../../boxes/index.js';
 import { useSyncedText } from '../hooks/useSyncedText.js';
 import { isAmount, parseAmount } from '../utils/amount.js';
 import { PhotoControl } from './CatalogPanels.jsx';
@@ -32,7 +32,10 @@ const READ = {
 };
 const valueOf = (key, text) => READ[key](text)[0];
 
-/** Un box: sus fotos y sus datos. Cada dato se guarda al salir del campo; si está mal, lo dice y no lo borra. */
+/**
+ * Un box: sus fotos y sus datos. Cada dato se guarda al salir del campo; si está mal, lo dice y no lo borra. price: el que
+ * cobra; si es el general (todavía no tiene el suyo), al salir del campo queda como propio aunque no lo cambie.
+ */
 function BoxCard({ box, price, busy, onLeave }) {
   const toast = useToast();
   const refresh = useRefreshAll();
@@ -42,36 +45,49 @@ function BoxCard({ box, price, busy, onLeave }) {
     desc: box.desc ?? '',
     ideal: box.ideal ?? '',
   };
-  const [text, setText] = useSyncedText(saved, valueOf);
+  const [text, setText, edit] = useSyncedText(saved, valueOf);
   const [wrong, setWrong] = useState({}); // qué está mal en cada campo: se avisa hasta que se corrija
   const [refused, setRefused] = useState(''); // lo que no aceptó el servidor
   const [sent, setSent] = useState({}); // lo último que se mandó de cada dato, y sobre cuál: la lista tarda en traerlo
   const problem = Object.values(wrong).find(Boolean) || refused;
   const save = useMutation({
     scope: { id: `box-${box.id}` }, // de a uno: dos cambios seguidos no se pisan
-    mutationFn: (patch) => adminBoxesApi.update(box.id, patch),
-    onSuccess: (_box, patch) => {
+    /** untouched: dejó el precio general, sin escribir nada. No pisa el que le haya puesto recién desde el celular. */
+    mutationFn: async ({ patch, untouched }) => {
+      if (untouched) {
+        const now = (await boxesApi.list()).find((b) => b.id === box.id);
+        if (now?.pricePerHour) return now;
+      }
+      return adminBoxesApi.update(box.id, patch);
+    },
+    onSuccess: (now, { patch }) => {
       refresh();
       // El precio, como quedó: si se comió un cero, que salte a la vista.
-      toast(patch.pricePerHour ? `Guardado: ${money(patch.pricePerHour)} la hora.` : 'Guardado.');
+      toast(patch.pricePerHour ? `Guardado: ${money(now.pricePerHour)} la hora.` : 'Guardado.');
     },
-    onError: (err, patch) => {
+    onError: (err, { patch }) => {
       setSent((x) => Object.fromEntries(Object.entries(x).filter(([key]) => !(key in patch))));
       setRefused(err.message);
     },
   });
   const field = (key) => ({
+    name: key,
     value: text[key],
+    onFocus: () => edit(key),
     onChange: (e) => setText((x) => ({ ...x, [key]: e.target.value })),
-    onBlur: () => {
+    onBlur: (e) => {
+      // Si pasó a otra ventana el cursor sigue acá: no salió del campo, así que sin cambios no confirma nada.
+      if (document.activeElement === e.currentTarget && text[key] === saved[key]) return;
+      edit(null);
       const [value, bad] = READ[key](text[key]);
       setWrong((x) => ({ ...x, [key]: bad }));
       if (key === 'ideal') setText((x) => ({ ...x, ideal: value })); // que vea cómo queda
-      const last = sent[key]?.over === saved[key] ? sent[key].value : valueOf(key, saved[key]);
+      const before = key === 'pricePerHour' ? (box.pricePerHour ?? null) : valueOf(key, saved[key]);
+      const last = sent[key]?.over === saved[key] ? sent[key].value : before;
       if (bad || value === last) return;
       setSent((x) => ({ ...x, [key]: { value, over: saved[key] } }));
       setRefused('');
-      save.mutate({ [key]: value });
+      save.mutate({ patch: { [key]: value }, untouched: text[key] === saved[key] && !sent[key] });
     },
     // Enter guarda, menos en la descripción, que puede tener renglones.
     onKeyDown: (e) => {
@@ -83,7 +99,7 @@ function BoxCard({ box, price, busy, onLeave }) {
   const active = box.active !== false;
 
   return (
-    <li className={`box-card${active ? '' : ' off'}`} aria-label={box.name}>
+    <li className={`box-card${active ? '' : ' off'}`} id={`box-${box.id}`} aria-label={box.name}>
       <PhotoControl kind="boxes" item={box} />
       <label className="field">
         <span>Nombre</span>
@@ -110,10 +126,11 @@ function BoxCard({ box, price, busy, onLeave }) {
         <button
           type="button"
           className="inline-link"
-          disabled={busy || save.isPending}
+          // Mientras se guarda otro dato se puede tocar igual: van de a uno. Si no, al salir del precio se perdía el toque.
+          disabled={busy || (save.isPending && 'active' in save.variables.patch)}
           onClick={() => {
             setRefused('');
-            save.mutate({ active: !active });
+            save.mutate({ patch: { active: !active } });
           }}
         >
           {active ? 'Desactivar' : 'Activar'}

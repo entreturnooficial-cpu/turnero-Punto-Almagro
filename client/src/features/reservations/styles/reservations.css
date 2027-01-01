@@ -169,6 +169,9 @@
 .move-price {
   margin-top: 14px;
 }
+.move-later {
+  margin-top: 10px;
+}
 .move-day strong {
   display: block;
   font-size: 0.9rem;

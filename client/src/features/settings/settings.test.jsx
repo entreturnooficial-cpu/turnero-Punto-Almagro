@@ -110,7 +110,7 @@ describe('ajustes', () => {
     );
   });
 
-  it('abre un feriado y cierra otro día, avisando si ya hay reservas', async () => {
+  it('abre un feriado, avisando si ya hay reservas', async () => {
     const fetch = mockApi(adminApi({ 'PATCH /settings': (b) => [200, { settings: { ...settings, ...b } }] }));
     renderApp('/admin/ajustes');
     const user = userEvent.setup();
@@ -118,16 +118,9 @@ describe('ajustes', () => {
     expect(closed).not.toBeChecked();
     expect(screen.getByText('Hay 2 reservas ese día: siguen en pie.')).toBeInTheDocument();
     await user.click(screen.getByRole('checkbox', { name: /Navidad/ })); // lo abre
-
-    fireEvent.change(screen.getByLabelText('Cerrar otro día'), { target: { value: '2026-12-07' } });
-    await user.click(screen.getByRole('button', { name: 'Agregar' }));
-    expect(screen.getByText('Hay 1 reserva ese día: sigue en pie.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
     expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
-    expect(patchBody(fetch, '/settings')).toMatchObject({
-      openHolidays: ['2026-12-25'],
-      closedDates: ['2026-12-07'],
-    });
+    expect(patchBody(fetch, '/settings')).toEqual({ openHolidays: ['2026-12-25'] });
   });
 
   describe('boxes', () => {
@@ -209,7 +202,10 @@ describe('ajustes', () => {
     });
 
     it('un dato mal escrito se avisa en ese consultorio, no se guarda y no se borra', async () => {
-      const { fetch, card, user } = await openBoxes();
+      const { fetch, card, user } = await openBoxes(
+        {},
+        boxes.map((b) => ({ ...b, pricePerHour: 10000 })),
+      );
       const price = card('Box 1').getByLabelText('Precio por hora ($)');
       await user.clear(price);
       await user.type(price, '25.00'); // le falta un cero: no son $25
@@ -303,9 +299,9 @@ describe('ajustes', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Pagos' })).toBeInTheDocument();
   });
 
-  it('una fecha que se cerró desde el celular no se vuelve a abrir, y de la facturación va solo lo que cambió', async () => {
+  it('un feriado que se abrió desde el celular no se vuelve a cerrar, y de la facturación va solo lo que cambió', async () => {
     const billing = { cuit: '20123456786', businessName: 'Uno', address: 'Calle 1', pointOfSale: 4 };
-    let saved = { ...settings, closedDates: ['2026-12-10'], billing };
+    let saved = { ...settings, openHolidays: [], billing };
     const fetch = mockApi(
       adminApi({
         'GET /settings': () => [200, { settings: saved }],
@@ -315,13 +311,13 @@ describe('ajustes', () => {
     renderApp('/admin/ajustes');
     const user = userEvent.setup();
     const address = await screen.findByLabelText('Domicilio comercial');
-    saved = { ...saved, closedDates: ['2026-12-10', '2026-12-16'] }; // mientras tanto, desde el celular
-    fireEvent.change(screen.getByLabelText('Cerrar otro día'), { target: { value: '2026-12-21' } });
+    saved = { ...saved, openHolidays: ['2026-12-25'] }; // mientras tanto, desde el celular
+    await user.click(await screen.findByRole('checkbox', { name: /Inmaculada Concepción/ }));
     await user.type(address, '23');
     await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
     expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
     expect(patchBody(fetch, '/settings')).toEqual({
-      closedDates: ['2026-12-10', '2026-12-16', '2026-12-21'],
+      openHolidays: ['2026-12-08', '2026-12-25'],
       billing: { address: 'Calle 123' },
     });
   });

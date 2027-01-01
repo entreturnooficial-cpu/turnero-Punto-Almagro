@@ -77,6 +77,8 @@ describe('cambiar de día', () => {
     const dialog = screen.getByRole('dialog', { name: 'Cambiar de día' });
     expect(await within(dialog).findByText(/22 de diciembre · mismo día/)).toBeInTheDocument();
     expect(asked).toEqual([['2026-12-22', '2027-01-11']]);
+    const later = 'Más adelante todavía no se puede: cada lunes se habilita una semana más.';
+    expect(within(dialog).queryByText(later)).not.toBeInTheDocument(); // quedan días para pedir
 
     await user.click(within(dialog).getByRole('button', { name: 'Ver días anteriores' }));
     expect(await within(dialog).findByText(/15 de diciembre/)).toBeInTheDocument();
@@ -98,6 +100,7 @@ describe('cambiar de día', () => {
     expect(asked.at(-1)).toEqual(['2027-01-12', '2027-02-01']);
     expect(within(dialog).queryByText(/16 de enero/)).not.toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Ver más días' })).not.toBeInTheDocument();
+    expect(within(dialog).getByText(later)).toBeInTheDocument();
   });
 
   it('si ya usó los cambios permitidos no ofrece cambiarlo', async () => {

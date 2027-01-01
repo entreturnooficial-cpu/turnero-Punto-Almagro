@@ -19,7 +19,7 @@
   white-space: nowrap;
 }
 
-/* Feriados y otros días cerrados. */
+/* Feriados. */
 .holidays ul {
   margin: 0;
   padding: 0;
@@ -37,12 +37,6 @@
   align-items: center;
   gap: 8px;
   cursor: pointer;
-}
-.holiday-add {
-  display: flex;
-  align-items: flex-end;
-  gap: 10px;
-  flex-wrap: wrap;
 }
 /* Los paneles, uno debajo del otro y todos con la misma separación. */
 .settings-panels {

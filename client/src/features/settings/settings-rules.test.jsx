@@ -40,9 +40,7 @@ describe('ajustes: lo que se guarda y lo que hay que saber', () => {
   it('arriba dice qué se guarda solo y qué necesita el botón', async () => {
     await open();
     expect(
-      screen.getByText(
-        'Los consultorios se guardan solos. El contacto, los horarios, la seña y las reglas, cuando tocás «Guardar cambios».',
-      ),
+      screen.getByText('Los consultorios y las fotos se guardan solos. Lo demás, cuando tocás su botón.'),
     ).toBeInTheDocument();
   });
 
@@ -127,62 +125,18 @@ describe('ajustes: lo que se guarda y lo que hay que saber', () => {
   });
 
   describe('los días', () => {
-    it('elegir un día para cerrar alcanza: se agrega sin tocar «Agregar», al salir del campo o con Enter', async () => {
-      const { patches, user, type, save } = await open();
-      const date = screen.getByLabelText('Cerrar otro día');
-      const closed = () =>
-        screen.queryAllByRole('button', { name: /^Volver a abrir/ }).map((b) => b.ariaLabel);
-      await user.click(date);
-      type('Cerrar otro día', '2027-01-15');
-      await user.tab();
-      expect(closed()).toEqual(['Volver a abrir el Vie 15/1/2027']);
-      expect(date).toHaveValue('');
-      await user.click(date);
-      type('Cerrar otro día', '2027-01-20');
-      await user.keyboard('{Enter}');
-      expect(date).toHaveValue('');
-      expect(patches).toEqual([]); // Enter agrega el día, no guarda el formulario
-      type('Cerrar otro día', '2027-01-20'); // repetido: queda una vez
-      await user.tab();
-      await save();
-      await waitFor(() => expect(patches).toEqual([{ closedDates: ['2027-01-15', '2027-01-20'] }]));
-    });
-
-    it('elegido el día, «Guardar cambios» ya lo guarda; si antes se corrige, vale el último', async () => {
-      const { patches, type, save } = await open({ closedDates: ['2027-01-15'] });
-      for (const value of [
-        '2027-01-15',
-        '2027-01-16',
-        '0002-01-16',
-        '2027-01-18',
-        '2026-11-01',
-        '2027-01-19',
-      ])
-        type('Cerrar otro día', value); // como al ir escribiendo: uno ya cerrado, a medio escribir, uno que ya pasó…
-      await save();
-      await waitFor(() => expect(patches).toEqual([{ closedDates: ['2027-01-15', '2027-01-19'] }]));
-      // Sin haber salido del campo, elige otro más: se suma, no reemplaza al que ya se guardó.
-      expect(screen.getByLabelText('Cerrar otro día')).toHaveValue('2027-01-19');
-      await waitFor(() => expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeDisabled());
-      type('Cerrar otro día', '2027-01-20');
-      await save();
-      await waitFor(() =>
-        expect(patches[1]).toEqual({ closedDates: ['2027-01-15', '2027-01-19', '2027-01-20'] }),
-      );
-    });
-
     it('destildar un día dice cuántas reservas quedan en pie', async () => {
       // 28/11, 5/12 y 12/12 son sábados; el 4/12, viernes.
       const booked = { '2026-11-28': 2, '2026-12-05': 1, '2026-12-12': 2, '2026-12-04': 1 };
       const { user } = await open({}, { 'GET /settings/holidays': () => [200, { holidays: [], booked }] });
       const day = (name) => user.click(screen.getByRole('checkbox', { name }));
-      expect(screen.queryByText(/en pie/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/^Hay .* en pie/)).not.toBeInTheDocument();
       await day('Sáb');
       expect(screen.getByText('Hay 5 reservas los sábados: siguen en pie.')).toBeInTheDocument();
       await day('Vie');
       expect(screen.getByText('Hay 1 reserva un viernes: sigue en pie.')).toBeInTheDocument();
       await day('Lun'); // sin reservas: no hay nada que avisar
-      expect(screen.getAllByText(/en pie/)).toHaveLength(2);
+      expect(screen.getAllByText(/^Hay .* en pie/)).toHaveLength(2);
       await day('Sáb');
       expect(screen.queryByText(/sábados/)).not.toBeInTheDocument();
     });

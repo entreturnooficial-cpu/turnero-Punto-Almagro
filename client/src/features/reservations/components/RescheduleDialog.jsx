@@ -254,6 +254,12 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false, mov
           </button>
         )}
       </div>
+      {/* Lo que sigue todavía no se puede reservar: si no se dice, parece que no hay más lugar. */}
+      {!isAdmin && agenda.data && !agenda.hasNextPage && (
+        <p className="small muted move-later">
+          Más adelante todavía no se puede: cada lunes se habilita una semana más.
+        </p>
+      )}
       <div ref={bottom} className="move-bottom">
         {otherBox && prices.isPending && <Spinner label="Buscando el precio…" />}
         {otherBox && prices.error && <ErrorState error={prices.error} onRetry={prices.refetch} />}

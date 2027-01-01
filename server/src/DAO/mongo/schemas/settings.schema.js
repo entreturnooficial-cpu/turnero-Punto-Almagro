@@ -11,7 +11,9 @@ export const settingsSchema = new mongoose.Schema(
     closeMin: Number,
     openDays: [Number],
     openHolidays: [String], // feriados en los que igual se atiende ('AAAA-MM-DD')
-    closedDates: [String], // otros días cerrados: puentes, vacaciones ('AAAA-MM-DD')
+    // Los días que cierra ella: vacaciones, un puente. message: el cartel que leen las profesionales ('' = ninguno)
+    closures: [new mongoose.Schema({ from: String, to: String, message: { type: String, default: '' } })],
+    closedDates: [String], // los que se cerraban de a uno, antes de closures: siguen cerrados ('AAAA-MM-DD')
     depositPct: Number,
     cancelDays: Number,
     lateRefundPct: Number,
@@ -61,6 +63,7 @@ settingsSchema.set('toJSON', {
     delete ret.depositCap; // el tope de la seña: ya no se usa, pero queda en la base
     delete ret.branding; // se pide aparte, en /api/public/branding
     ret.whatsappLink = waNumber(ret.whatsapp) ?? ''; // el número para el link, para probarlo en Ajustes
+    ret.closures = ret.closures.map(({ _id, ...closure }) => ({ id: String(_id), ...closure }));
     return ret;
   },
 });

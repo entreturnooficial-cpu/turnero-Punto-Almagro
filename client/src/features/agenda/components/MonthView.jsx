@@ -29,14 +29,14 @@ const eventsOf = (data, boxes, eventOf) =>
 
 function MonthDay({ date, month, data, boxes, eventOf, onOpen }) {
   const t = today();
-  const { free, text, closed } = dayInfo(data);
+  const { free, text, shut } = dayInfo(data);
   const events = eventsOf(data, boxes, eventOf);
   const cls = [
     'mo-day',
     date.slice(0, 7) !== month && 'out',
     date === t && 'is-today',
     date < t && 'past',
-    closed && 'closed',
+    shut && 'closed',
   ]
     .filter(Boolean)
     .join(' ');

@@ -68,11 +68,19 @@ export function holidaysBetween(from, to) {
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
 
+/** Los días seguidos que cerró la administradora y que tienen esa fecha. Si hay más de uno, el que lleva cartel. */
+function closureOn({ closures = [] }, date) {
+  const here = closures.filter((x) => x.from <= date && date <= x.to);
+  return here.find((x) => x.message) ?? here[0];
+}
+
 /**
- * Por qué está cerrado un día que por la semana estaría abierto: 'Feriado: Navidad', o 'Cerrado' si lo cerró
- * la administradora. null si ese día se atiende (también un feriado que ella decidió abrir).
+ * Por qué está cerrado un día que por la semana estaría abierto: 'Feriado: Navidad', el cartel que puso la administradora
+ * si lo cerró ella, o 'Cerrado' si no puso ninguno. null si ese día se atiende (también un feriado que ella decidió abrir).
  */
 export function closedReason(settings, date) {
+  const closure = closureOn(settings, date);
+  if (closure) return closure.message || 'Cerrado';
   if (settings.closedDates?.includes(date)) return 'Cerrado';
   const name = holidayName(date);
   return name && !settings.openHolidays?.includes(date) ? `Feriado: ${name}` : null;

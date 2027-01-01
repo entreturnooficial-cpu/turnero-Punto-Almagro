@@ -75,31 +75,40 @@ export function createAvailabilityService({ settingsService, clock = () => new D
     const days = [];
     for (let i = 0; i <= span; i++) {
       const date = addDays(from, i);
+      const open = isOpenDay(settings, date);
       const byBox = {};
       for (const box of boxes) {
         const k = key(box._id, date);
         const boxPrice = priceForBox(box, settings.pricePerHour, agreedPrice);
+        const published = wByDay.get(k) ?? [];
         const items = buildDayItems({
           settings,
           date,
           reservations: rByDay.get(k) ?? [],
           blocks: bByDay.get(k) ?? [],
-          windows: wByDay.get(k) ?? [],
+          windows: published,
           now: current,
           gaps: isAdmin,
         });
-        byBox[box._id] = items.map((it) => {
+        // En un día cerrado, un turno de otra no es un horario «ocupado»: aunque lo cancele, no se va a poder reservar. Sí
+        // lo es un rato que se había publicado aparte (los que tapó un bloqueo semanal son los de su primer día).
+        const isOffered = ({ ref, ...it }) => {
+          const covered = ref.recurring && ref.fromDate !== date ? [] : (ref.replacedWindows ?? []);
+          return open || [...published, ...covered].some((w) => overlap(w, it));
+        };
+        byBox[box._id] = items.flatMap((it) => {
           const v = new AgendaItemDto(it, viewer, settings, {
             pricePerHour: boxPrice,
             locked: !isAdmin && date > lastBookable,
           });
-          if (v.kind === 'ocupado' && waiting.has(`${k}|${v.start}|${v.end}`)) v.waiting = true;
-          return v;
+          if (v.kind !== 'ocupado') return v;
+          if (waiting.has(`${k}|${v.start}|${v.end}`)) v.waiting = true;
+          return isOffered(it) ? v : [];
         });
       }
       days.push({
         date,
-        open: isOpenDay(settings, date),
+        open,
         closedReason: closedReason(settings, date),
         boxes: byBox,
       });
@@ -108,16 +117,37 @@ export function createAvailabilityService({ settingsService, clock = () => new D
   }
 
   /**
-   * Para Ajustes: los feriados del próximo año y cuántas reservas activas hay en cada fecha (cerrar un día no
-   * cancela las que ya están: ella las tiene que ver para cambiarlas o cancelarlas).
+   * Para Ajustes: los feriados del próximo año y, en cada fecha, cuántas reservas activas hay (booked) y cuántos horarios
+   * extra publicados que nadie reservó (published). Cerrar un día no cancela las reservas ni saca esos horarios: ella los
+   * tiene que ver para resolverlos. No cuenta lo de hoy que ya empezó: eso no se cambia ni se cancela.
    */
   async function holidays() {
-    const from = now().date;
+    const current = now();
+    const from = current.date;
     const to = addDays(from, 365);
-    const booked = {};
-    for (const r of await reservationDao.findActiveInRange(from, to, clock()))
-      booked[r.date] = (booked[r.date] ?? 0) + 1;
-    return { holidays: holidaysBetween(from, to), booked };
+    const [boxes, reservations, blocks, windows] = await Promise.all([
+      boxDao.findAll(),
+      reservationDao.findActiveInRange(from, to, clock()),
+      availabilityDao.findBlocksInRange(from, to),
+      availabilityDao.findWindowsInRange(from, to),
+    ]);
+    const perDay = (list) => {
+      const count = {};
+      for (const { date } of list) count[date] = (count[date] ?? 0) + 1;
+      return count;
+    };
+    const active = new Set(boxes.map((b) => String(b._id)));
+    const isTaken = (w) =>
+      [...reservations, ...blocks].some(
+        (x) => x.date === w.date && String(x.box) === String(w.box) && overlap(x, w),
+      );
+    return {
+      holidays: holidaysBetween(from, to),
+      booked: perDay(reservations.filter((r) => !isPast(r.date, r.start, current))),
+      published: perDay(
+        windows.filter((w) => active.has(String(w.box)) && !isPast(w.date, w.start, current) && !isTaken(w)),
+      ),
+    };
   }
 
   async function activeBox(boxId) {

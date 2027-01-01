@@ -105,6 +105,12 @@
         transform: translateY(150px);
       }
     }
+    /* Con el cartel de los días cerrados, o la barra de «Verla como profesional», la foto empieza más abajo: al hundirse
+       dejaría una franja vacía arriba. */
+    .closing-strip:has(.closing-sign) ~ main .room-sink,
+    .preview-bar ~ main .room-sink {
+      animation: none;
+    }
   }
 }
 
@@ -430,9 +436,13 @@ html[data-vt='cross'] .room-wall {
   color: var(--muted);
 }
 
-/* Llena la pantalla aunque haya poco: así un link a un día llega hasta acá, y al cambiar de semana no salta. */
+/*
+ * Llena la pantalla aunque haya poco: así un link a un día llega hasta acá, y al cambiar de semana no salta. Es todo el alto
+ * menos la barra (63px) y lo que queda detrás de ella (46px), haya o no un cartel arriba.
+ */
 .room-turns {
-  min-height: calc(var(--free, 0px) - 46px);
+  min-height: calc(100vh - 109px);
+  min-height: calc(100dvh - 109px);
   padding-top: 40px;
   scroll-margin-top: 46px;
 }

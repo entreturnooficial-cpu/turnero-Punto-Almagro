@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto';
 import { settingsDao } from '../DAO/mongo/settings-mongo.dao.js';
 import { detectFileType } from '../adapters/storage.adapter.js';
 import { badRequest, notFound } from '../handlers/errors/custom-error.js';
+import { noticeOn } from '../utils/closures.util.js';
 import { imageSize } from '../utils/image-size.util.js';
 import { photoId, photoList } from '../utils/photo.util.js';
+import { localNow } from '../utils/time.util.js';
 import { waNumber } from '../utils/whatsapp.util.js';
 import { photoAlbum } from './photos.service.js';
 
@@ -13,17 +15,24 @@ import { photoAlbum } from './photos.service.js';
  *  - logo: va arriba de la página y de los mails. Sin logo, el de Punto Almagro.
  *  - covers: las fotos de la pantalla para ingresar, con lo que se ve en cada una. Sin fotos, queda el dibujo.
  */
-export function createBrandingService({ env, storage, settingsService }) {
+export function createBrandingService({ env, storage, settingsService, clock = () => new Date() }) {
   const current = async () => (await settingsService.get()).branding ?? {};
 
-  /** Lo que ve cualquiera, también sin entrar. whatsapp: el número para escribirle a ella, o '' si no lo cargó. */
-  const publicInfo = ({ branding: { color, logo, covers, cover } = {}, whatsapp }) => ({
-    url: env.CLIENT_URL,
-    color: color ?? '',
-    logo: logo?.key ? { version: photoId(logo), width: logo.width, height: logo.height } : null,
-    covers: photoList(covers, cover).map((c) => ({ id: photoId(c), title: c.title ?? '' })),
-    whatsapp: waNumber(whatsapp) ?? '',
-  });
+  /**
+   * Lo que ve cualquiera, también sin entrar. whatsapp: el número para escribirle a ella, o '' si no lo cargó. notice: el
+   * cartel de los días que cierra, o null (utils/closures.util.js).
+   */
+  function publicInfo(settings) {
+    const { color, logo, covers, cover } = settings.branding ?? {};
+    return {
+      url: env.CLIENT_URL,
+      color: color ?? '',
+      logo: logo?.key ? { version: photoId(logo), width: logo.width, height: logo.height } : null,
+      covers: photoList(covers, cover).map((c) => ({ id: photoId(c), title: c.title ?? '' })),
+      whatsapp: waNumber(settings.whatsapp) ?? '',
+      notice: noticeOn(settings, localNow(clock()).date),
+    };
+  }
   /** Guarda un cambio y devuelve cómo quedó todo. */
   const save = async (change) => {
     const patch = Object.fromEntries(Object.entries(change).map(([k, v]) => [`branding.${k}`, v]));
