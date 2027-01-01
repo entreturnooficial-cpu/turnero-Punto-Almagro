@@ -31,7 +31,7 @@
 .doors-foot > .mp-notice ~ p {
   display: none; /* «No hay solicitudes…»: con el aviso, algo para hacer hay */
 }
-@container app (max-width: 860px) {
+@container app (max-width: 900px) {
   .doors-page:has(.mp-notice) > .doors-foot {
     padding-bottom: 12px;
   }

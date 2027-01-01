@@ -65,7 +65,7 @@
 
 .doors-page {
   --side: clamp(20px, 2.8vw, 56px);
-  --foot: 4.75rem;
+  --foot: calc(4.75rem + var(--tabs));
 }
 /*
  * Llena lo que queda; si no alcanza para lo que dice (--need: hooks/useDoorsFit.js), crece. La altura va escrita: si la
@@ -674,7 +674,7 @@
   align-items: center;
   gap: 12px;
   min-height: var(--foot); /* lo que va acá llega después: la portada no salta */
-  padding: 10px var(--side);
+  padding: 10px var(--side) calc(10px + var(--tabs)); /* arriba de las pestañas, no atrás */
 }
 .doors-foot > * {
   margin: 0;
@@ -1244,10 +1244,10 @@ html[data-vt='cross'][data-vt-side='left'] {
 }
 @media (max-height: 780px) {
   .doors-page {
-    --foot: 4.1rem;
+    --foot: calc(4.1rem + var(--tabs));
   }
   .doors-foot {
-    padding-block: 6px;
+    padding-block: 6px calc(6px + var(--tabs));
   }
   .door-content {
     gap: 14px;
@@ -1482,6 +1482,7 @@ html[data-vt='cross'][data-vt-side='left'] {
     gap: 3px;
   }
   .doors-foot {
+    align-items: flex-start; /* pegado a las puertas: más abajo, las pestañas lo tapaban */
     min-height: 4.75rem;
     padding: 14px 16px 0;
   }
@@ -1537,13 +1538,13 @@ html[data-vt='cross'][data-vt-side='left'] {
 @container app (max-width: 720px) {
   .doors-page,
   .room {
-    --tabs: calc(66px + env(safe-area-inset-bottom, 0px));
+    --tabs: calc(74px + env(safe-area-inset-bottom, 0px));
   }
 }
 /* Con las seis secciones de la administradora, las pestañas van abajo también en tablet (base.css). */
 @container app (max-width: 900px) {
   .container:has(~ .tabbar > :nth-child(6)) :is(.doors-page, .room) {
-    --tabs: calc(66px + env(safe-area-inset-bottom, 0px));
+    --tabs: calc(74px + env(safe-area-inset-bottom, 0px));
   }
 }
 
