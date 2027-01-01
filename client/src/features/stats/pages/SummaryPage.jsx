@@ -5,6 +5,7 @@ import { ErrorState, PageLoader } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { fmtDateShort, money, shortRange } from '../../../shared/utils/format.js';
 import { ReservationDetailDialog } from '../../reservations/index.js';
+import { MpNotice } from '../../settings/index.js';
 import { useSendReminders, useStats } from '../hooks/useStats.js';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
 
@@ -106,6 +107,7 @@ export function SummaryPage() {
         </div>
       </section>
 
+      <MpNotice />
       {stats.isPending && <PageLoader />}
       {stats.error && <ErrorState error={stats.error} onRetry={stats.refetch} />}
       {st && (

@@ -32,6 +32,14 @@ describe('sin Mercado Pago nadie puede reservar: se le avisa a la administradora
     expect(await screen.findByRole('link', { name: /1 solicitud nueva/ })).toBeInTheDocument();
   });
 
+  it('también en el Resumen', async () => {
+    withMp(OFF);
+    renderApp('/admin/resumen');
+    expect(
+      await screen.findByText('Nadie puede reservar hasta que conectes tu Mercado Pago.'),
+    ).toBeInTheDocument();
+  });
+
   it('también si la conexión se cayó', async () => {
     withMp(DOWN);
     renderApp('/admin/agenda');
