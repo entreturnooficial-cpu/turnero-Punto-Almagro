@@ -7,16 +7,27 @@ import { priceForBox, quote } from '../../../settings/index.js';
 import { useTenants } from '../../../tenants/index.js';
 import { useAdminBook } from '../../hooks/useAdminAgenda.js';
 
-/** Reservar un horario libre para un profesional (por ejemplo, alguien que pagó en efectivo). */
+const MANY = 8; // con más, buscar a alguien en la lista lleva un rato: se puede escribir el nombre
+
+/** Sin tildes ni mayúsculas, para buscar. */
+const plain = (text) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/**
+ * Reservar un horario libre para un profesional (por ejemplo, alguien que pagó en efectivo). Arranca sin nadie elegido y
+ * sin decir cuánto cobró: le sale un mail y queda anotada la plata, así que un toque apurado no puede alcanzar.
+ */
 export function AdminBookDialog({ slot, settings, onClose, onDone }) {
   const formId = useId();
   const tenants = useTenants('aprobado');
   const book = useAdminBook();
   const [tenantId, setTenantId] = useState('');
-  const [charge, setCharge] = useState('total');
-  const list = tenants.data ?? [];
-  const chosen = tenantId || list[0]?.id;
-  const who = list.find((u) => u.id === chosen);
+  const [charge, setCharge] = useState(null);
+  const [search, setSearch] = useState('');
+  const list = [...(tenants.data ?? [])].sort((a, b) => a.name.localeCompare(b.name, 'es'));
+  const wanted = plain(search.trim());
+  const shown = list.filter((u) => plain(u.name).includes(wanted));
+  // Solo vale quien se ve elegido: si al buscar dejó de estar en la lista, no.
+  const who = shown.find((u) => u.id === tenantId);
   // El precio es el arreglado con quien reserva o, si no hay, el del box. El servidor cobra lo mismo.
   const q = quote(settings, slot.start, slot.end, {
     pricePerHour: priceForBox(slot.box, settings.pricePerHour, who?.agreedPrice),
@@ -26,7 +37,7 @@ export function AdminBookDialog({ slot, settings, onClose, onDone }) {
     e.preventDefault();
     book.mutate(
       {
-        tenantId: chosen,
+        tenantId: who.id,
         boxId: slot.box.id,
         date: slot.date,
         start: slot.start,
@@ -34,7 +45,7 @@ export function AdminBookDialog({ slot, settings, onClose, onDone }) {
         charge,
         method: 'efectivo',
       },
-      { onSuccess: () => onDone(list.find((u) => u.id === chosen)) },
+      { onSuccess: () => onDone(who) },
     );
   };
 
@@ -52,7 +63,7 @@ export function AdminBookDialog({ slot, settings, onClose, onDone }) {
             type="submit"
             form={formId}
             className="btn btn-primary"
-            disabled={!chosen || book.isPending}
+            disabled={!who || !charge || book.isPending}
           >
             {book.isPending && <span className="spinner" aria-hidden="true" />}
             Reservar
@@ -68,17 +79,33 @@ export function AdminBookDialog({ slot, settings, onClose, onDone }) {
         {tenants.isPending ? (
           <Spinner label="Cargando profesionales…" />
         ) : list.length ? (
-          <label className="field">
-            <span>Profesional</span>
-            <select value={chosen} onChange={(e) => setTenantId(e.target.value)}>
-              {list.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name}
-                  {u.profession ? ` · ${u.profession}` : ''}
+          <>
+            {list.length > MANY && (
+              <label className="field">
+                <span>Buscar por nombre</span>
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  autoComplete="off"
+                />
+              </label>
+            )}
+            <label className="field">
+              <span>Profesional</span>
+              <select value={who?.id ?? ''} onChange={(e) => setTenantId(e.target.value)}>
+                <option value="">
+                  {shown.length ? `Elegí a quién${wanted && ` (${shown.length})`}` : 'Nadie con ese nombre'}
                 </option>
-              ))}
-            </select>
-          </label>
+                {shown.map((u) => (
+                  <option key={u.id} value={u.id}>
+                    {u.name}
+                    {u.profession ? ` · ${u.profession}` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
         ) : (
           <p className="empty">Todavía no hay profesionales aprobados.</p>
         )}
