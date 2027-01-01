@@ -53,3 +53,27 @@
 .settings-panels > * {
   margin-block: 0;
 }
+
+/* Con algo sin guardar, el botón queda siempre a la vista: el formulario es largo y está al final. */
+.settings .form-actions.unsaved {
+  position: sticky;
+  bottom: 14px;
+  z-index: 6;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 12px 10px 16px;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.settings .form-actions p {
+  font-weight: 600;
+}
+@container app (max-width: 720px) {
+  .settings .form-actions.unsaved {
+    bottom: calc(76px + env(safe-area-inset-bottom, 0px)); /* arriba de las pestañas */
+  }
+}

@@ -33,13 +33,8 @@ describe('ajustes', () => {
     await user.click(screen.getByRole('checkbox', { name: 'Sáb' })); // lo saca
     await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
     expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
-    expect(patchBody(fetch, '/settings')).toMatchObject({
-      openDays: [1, 2, 3, 4, 5],
-      openMin: 480,
-      closeMin: 1200,
-    });
-    expect(patchBody(fetch, '/settings')).not.toHaveProperty('pricePerHour');
-    expect(patchBody(fetch, '/settings')).not.toHaveProperty('cbu');
+    // Solo lo que cambió: si mandara todo, pisaría lo que se haya tocado en otra pestaña.
+    expect(patchBody(fetch, '/settings')).toEqual({ openDays: [1, 2, 3, 4, 5] });
     expect(screen.queryByLabelText('CBU o CVU')).not.toBeInTheDocument();
   });
 
@@ -64,7 +59,7 @@ describe('ajustes', () => {
     fireEvent.change(screen.getByLabelText('Cierra'), { target: { value: '00:00' } });
     await save();
     await waitFor(() => expect(patches).toHaveLength(1));
-    expect(patches[0]).toMatchObject({ openMin: 480, closeMin: 1440 });
+    expect(patches[0]).toEqual({ closeMin: 1440 });
   });
 
   it('guarda el mínimo para alquilar una máquina y si se mueve de un consultorio a otro', async () => {
@@ -280,10 +275,54 @@ describe('ajustes', () => {
       }),
     );
     renderApp('/admin/ajustes');
-    await userEvent.setup().click(await screen.findByRole('button', { name: 'Guardar cambios' }));
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('checkbox', { name: 'Sáb' }));
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'El horario de atención es más corto que un turno.',
     );
+  });
+
+  it('avisa que falta guardar, y pregunta antes de irse a otra sección', async () => {
+    mockApi(adminApi());
+    const { router } = renderApp('/admin/ajustes');
+    const user = userEvent.setup();
+    const save = await screen.findByRole('button', { name: 'Guardar cambios' });
+    expect(save).toBeDisabled(); // no hay nada para guardar
+    expect(screen.queryByText('Tenés cambios sin guardar.')).not.toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('¿Cuándo se puede dejar seña?'), '4');
+    expect(screen.getByText('Tenés cambios sin guardar.')).toBeInTheDocument();
+    expect(save).toBeEnabled();
+    await user.click(screen.getAllByRole('link', { name: 'Pagos' })[0]);
+    const ask = await screen.findByRole('dialog', { name: '¿Salir sin guardar?' });
+    await user.click(within(ask).getByRole('button', { name: 'Seguir acá' }));
+    expect(router.state.location.pathname).toBe('/admin/ajustes');
+    expect(screen.getByLabelText('¿Cuándo se puede dejar seña?')).toHaveValue('4');
+    await user.click(screen.getAllByRole('link', { name: 'Pagos' })[0]);
+    await user.click(await screen.findByRole('button', { name: 'Salir sin guardar' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'Pagos' })).toBeInTheDocument();
+  });
+
+  it('si se cambió algo en otro lado, lo pone al día y no lo pisa', async () => {
+    let saved = { ...settings, cancelDays: 7, depositPct: 30 };
+    const fetch = mockApi(
+      adminApi({
+        'GET /settings': () => [200, { settings: saved }],
+        'PATCH /settings': (b) => [200, { settings: (saved = { ...saved, ...b }) }],
+      }),
+    );
+    const { qc } = renderApp('/admin/ajustes');
+    const user = userEvent.setup();
+    const days = await screen.findByLabelText('Anticipación para devolución total (días)');
+    fireEvent.change(days, { target: { value: '5' } });
+    saved = { ...saved, depositPct: 50 }; // desde el celular
+    await qc.invalidateQueries({ queryKey: ['settings'] });
+    await waitFor(() => expect(screen.getByLabelText('Seña (%)')).toHaveValue(50));
+    expect(days).toHaveValue(5); // lo que estaba escribiendo sigue
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
+    expect(patchBody(fetch, '/settings')).toEqual({ cancelDays: 5 });
+    await waitFor(() => expect(screen.queryByText('Tenés cambios sin guardar.')).not.toBeInTheDocument());
   });
 });
 

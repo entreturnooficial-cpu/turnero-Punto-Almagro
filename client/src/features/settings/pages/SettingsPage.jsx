@@ -1,7 +1,8 @@
-import { Link } from 'react-router';
-import { useState } from 'react';
+import { Link, useBeforeUnload, useBlocker } from 'react-router';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ErrorState, FormError, PageLoader } from '../../../shared/ui/feedback.jsx';
+import { ConfirmDialog } from '../../../shared/ui/Modal.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { useRefreshAll } from '../../../shared/hooks/useRefreshAll.js';
 import { DAYS_SHORT, minToStr, strToMin } from '../../../shared/utils/format.js';
@@ -125,9 +126,31 @@ function toPatch(f) {
   };
 }
 
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/** Lo que cambió respecto de lo guardado: así no se pisa lo que se haya tocado en otra pestaña o desde el celular. */
+function changesIn(patch, saved) {
+  const before = toPatch(saved).patch ?? {};
+  return Object.fromEntries(Object.entries(patch).filter(([k, v]) => !same(v, before[k])));
+}
+
 function SettingsForm({ settings }) {
-  const [f, setF] = useState(() => toForm(settings));
+  const latest = useMemo(() => toForm(settings), [settings]);
+  const [saved, setSaved] = useState(latest);
+  const [f, setF] = useState(latest);
   const [problem, setProblem] = useState(null);
+  const unsaved = Object.keys(f).some((k) => !same(f[k], saved[k]));
+  if (saved !== latest) {
+    // Se guardó acá o en otro lado: se pone al día lo que en este formulario no se tocó.
+    setSaved(latest);
+    setF((x) =>
+      Object.fromEntries(Object.entries(x).map(([k, v]) => [k, same(v, saved[k]) ? latest[k] : v])),
+    );
+  }
+  const leaving = useBlocker(
+    ({ currentLocation, nextLocation }) => unsaved && currentLocation.pathname !== nextLocation.pathname,
+  );
+  useBeforeUnload((e) => unsaved && e.preventDefault());
   const toast = useToast();
   const refresh = useRefreshAll();
   const arca = useQuery({ queryKey: ['invoices', 'arca'], queryFn: invoicesApi.arca });
@@ -161,7 +184,7 @@ function SettingsForm({ settings }) {
     const { error, patch } = toPatch(f);
     setProblem(error ?? null);
     if (error) return;
-    save.mutate(patch);
+    save.mutate(changesIn(patch, saved));
   };
 
   const field = (label, k, props = {}) => (
@@ -412,12 +435,24 @@ function SettingsForm({ settings }) {
       </div>
 
       <FormError>{problem ?? save.error?.message}</FormError>
-      <div className="form-actions">
-        <button type="submit" className="btn btn-primary" disabled={save.isPending}>
+      <div className={`form-actions${unsaved ? ' unsaved' : ''}`}>
+        {unsaved && <p role="status">Tenés cambios sin guardar.</p>}
+        <button type="submit" className="btn btn-primary" disabled={!unsaved || save.isPending}>
           {save.isPending && <span className="spinner" aria-hidden="true" />}
           Guardar cambios
         </button>
       </div>
+      <ConfirmDialog
+        open={leaving.state === 'blocked'}
+        danger
+        title="¿Salir sin guardar?"
+        okLabel="Salir sin guardar"
+        cancelLabel="Seguir acá"
+        onOk={() => leaving.proceed()}
+        onClose={() => leaving.reset()}
+      >
+        <p>Hiciste cambios en los horarios, la seña o las reglas y todavía no los guardaste.</p>
+      </ConfirmDialog>
     </form>
   );
 }
