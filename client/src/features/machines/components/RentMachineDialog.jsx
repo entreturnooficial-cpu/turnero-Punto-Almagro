@@ -42,7 +42,8 @@ export function RentMachineDialog({ machine, onClose }) {
     rent.mutate(
       { turnId: turn.id, machineId: machine.id, ...picked },
       {
-        onSuccess: (checkout) => openCheckout(checkout, navigate),
+        // Lo que se alquila no aparece en Mis reservas hasta que se paga: si vuelve sin pagar, queda acá.
+        onSuccess: (checkout) => openCheckout(checkout, navigate, { back: null }),
         // Lo más probable es que otra profesional la haya tomado recién: que se vea.
         onError: () => {
           setPicked(null);
