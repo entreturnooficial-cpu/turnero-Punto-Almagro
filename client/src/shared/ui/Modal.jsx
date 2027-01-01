@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import { createPortal } from 'react-dom';
+import { useBlocker } from 'react-router';
 import { Icon } from './Icon.jsx';
 
 /** Modales abiertos, del más viejo al más nuevo: solo el de arriba atiende Escape y Tab. */
@@ -11,14 +12,30 @@ const DOUBLE = 500;
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
+/** Con la ventana abierta, el «atrás» del celular la cierra (o vuelve un paso): no se va de la página. */
+function BackCloses({ onBack }) {
+  const blocker = useBlocker(({ historyAction }) => historyAction === 'POP');
+  const backRef = useRef(onBack);
+  useEffect(() => {
+    backRef.current = onBack;
+  });
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return;
+    blocker.reset();
+    backRef.current?.();
+  }, [blocker]);
+  return null;
+}
+
 /**
  * Ventana modal (en el celular se abre como hoja desde abajo). Cierra con Escape o tocando afuera,
- * y mantiene el foco adentro mientras está abierta.
+ * y mantiene el foco adentro mientras está abierta. onBack: qué hace «atrás», si no es cerrarla.
  */
 export function Modal({
   open,
   title,
   onClose,
+  onBack = onClose,
   children,
   footer,
   wide = false,
@@ -86,6 +103,7 @@ export function Modal({
         e.target === e.currentTarget && performance.now() - openedAt.current > DOUBLE && onClose?.()
       }
     >
+      <BackCloses onBack={onBack} />
       <div
         ref={ref}
         className={`modal${wide ? ' wide' : ''} ${className}`.trim()}

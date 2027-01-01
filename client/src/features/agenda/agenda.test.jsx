@@ -1,8 +1,8 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockApi, renderApp } from '../../test/renderApp.jsx';
-import { NOW, agendaFor, boxes, tenantApi } from '../../test/fixtures.js';
+import { NOW, agendaFor, boxes, reservation, tenantApi } from '../../test/fixtures.js';
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
@@ -314,5 +314,64 @@ describe('la agenda llena', () => {
       .setup()
       .click(await screen.findByRole('button', { name: 'Próximo turno libre: Hoy, 8 a 12 h' }));
     expect(await screen.findByRole('heading', { level: 2, name: /Miércoles 25/ })).toBeInTheDocument();
+  });
+});
+
+describe('la agenda en el celular', () => {
+  it('con una ventana abierta, «atrás» la cierra y no se va; desde un día del mes, vuelve al mes', async () => {
+    mockApi(tenantApi());
+    const { router } = renderApp('/agenda');
+    const user = userEvent.setup();
+    const where = () => router.state.location.pathname + router.state.location.search;
+    await user.click(await screen.findByRole('link', { name: 'Box 1: ver turnos' }));
+    await user.click(
+      await screen.findByRole('button', { name: /^Reservar Box 1 el Miércoles 25 .* de 08:00/ }),
+    );
+    await screen.findByRole('dialog', { name: 'Reservar turno' });
+    const before = where();
+    await act(() => router.navigate(-1));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(where()).toBe(before);
+
+    await user.click(screen.getByRole('button', { name: 'Mes' }));
+    const month = where();
+    await user.click(await screen.findByRole('button', { name: /^Viernes 27 de noviembre/ }));
+    expect(await screen.findByRole('heading', { level: 2, name: /Viernes 27/ })).toBeInTheDocument();
+    await act(() => router.navigate(-1));
+    await waitFor(() => expect(where()).toBe(month));
+    await act(() => router.navigate(-1));
+    await waitFor(() => expect(where()).toBe('/agenda'));
+  });
+
+  it('si la deja abierta y vuelve otro día, no se queda en una semana que ya pasó', async () => {
+    const late = new Date('2026-11-26T00:30:00Z'); // el miércoles 25 a las 21:30: hoy ya no queda nada
+    vi.setSystemTime(late);
+    const past = (items) => items.map((it) => (it.kind === 'libre' ? { ...it, past: true } : it));
+    let today = '2026-11-25';
+    mockApi(
+      tenantApi({
+        'GET /agenda': (_b, q) => {
+          const a = agendaFor(q);
+          const over = (d) => (d.date <= today ? { ...d, boxes: { b1: past(d.boxes.b1), b2: [] } } : d);
+          return [200, { ...a, days: a.days.map(over) }];
+        },
+      }),
+    );
+    const { router, qc } = renderApp('/agenda/b1');
+    await waitFor(() => expect(router.state.location.search).toBe('?dia=2026-11-26&vista=semana'));
+    today = '2026-12-01'; // vuelve el martes siguiente, también a la noche
+    vi.setSystemTime(new Date('2026-12-02T00:30:00Z'));
+    await act(() => qc.invalidateQueries());
+    await waitFor(() => expect(router.state.location.search).toBe('?dia=2026-12-02&vista=semana'));
+  });
+
+  it('el turno que falta pagar se ve antes que el próximo', async () => {
+    const holdUntil = new Date(NOW.getTime() + 10 * 60_000).toISOString();
+    const unpaid = reservation({ id: 'r9', date: '2026-12-10', status: 'pendiente_pago', holdUntil });
+    mockApi(tenantApi({ 'GET /bookings/mine': () => [200, { reservations: [reservation(), unpaid] }] }));
+    renderApp('/agenda');
+    const chip = await screen.findByRole('link', { name: /Falta pagarlo: te lo guardamos hasta las/ });
+    expect(chip).toHaveTextContent('Box 2 · Jue 10/12 · 8 a 12 h');
+    expect(screen.queryByText(/Tu próximo turno/)).not.toBeInTheDocument();
   });
 });

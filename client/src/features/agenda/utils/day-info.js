@@ -14,7 +14,9 @@ export function dayInfo(data) {
   const total = items.filter((it) => it.kind !== 'hueco').length;
   const closed = total === 0;
   const past = data.date < today();
-  const over = past || items.every((it) => isPast(data.date, it.end));
+  // Terminado: lo que queda del día es un turno que ya empezó y no tomó nadie.
+  const left = items.filter((it) => !isPast(data.date, it.end));
+  const over = past || left.every((it) => it.kind === 'libre' && it.past);
 
   let text = `${free} ${free === 1 ? 'libre' : 'libres'}`;
   if (closed) text = isHoliday(data) ? 'Feriado' : 'Cerrado';

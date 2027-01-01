@@ -30,7 +30,7 @@ const ICONS = {
   phone: '<rect x="7" y="2.5" width="10" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
   refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 5v6h-6"/>',
   bellplus:
-    '<path d="M6 16V11a6 6 0 0 1 9-5.2M18 11v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0M19 3v5M16.5 5.5h5"/>',
+    '<path d="M15 5.8A6 6 0 0 0 6 11v5l-1.5 2h15L18 16v-5"/><path d="M10 20.5a2 2 0 0 0 4 0M19 3v5M16.5 5.5h5"/>',
   gcal: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4M12 13v5M9.5 15.5h5"/>',
   sparkle:
     '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',

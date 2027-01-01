@@ -557,7 +557,10 @@
 .free-stack {
   display: flex;
   flex-direction: column-reverse;
-  gap: 3px;
+  gap: min(
+    3px,
+    calc(10px / var(--n))
+  ); /* con turnos de una hora son doce: si no, no queda lugar para las barras */
   height: 46px;
 }
 .free-stack i {

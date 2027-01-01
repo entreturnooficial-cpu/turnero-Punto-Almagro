@@ -1,3 +1,4 @@
+import { Spinner } from '../../../shared/ui/feedback.jsx';
 import {
   DAYS_SHORT,
   addDays,
@@ -72,7 +73,17 @@ function MonthDay({ date, month, data, boxes, eventOf, onOpen }) {
           <span> {free === 1 ? 'libre' : 'libres'}</span>
         </span>
       ) : (
-        date >= t && <span className="mo-note">{text}</span>
+        date >= t && (
+          <>
+            <span className="mo-note">{text}</span>
+            {/* En el celular no entra «Completo»: sin nada, parecía que faltaba cargar. */}
+            {text === 'Completo' && (
+              <span className="mo-free is-none" aria-hidden="true">
+                <b>0</b>
+              </span>
+            )}
+          </>
+        )
       )}
     </button>
   );
@@ -86,6 +97,7 @@ export function MonthView({ agenda, nav, eventOf, isFetching = false }) {
   const month = nav.day.slice(0, 7);
   const { from, to } = monthRange(nav.day);
   const byDate = Object.fromEntries((agenda?.days ?? []).map((d) => [d.date, d]));
+  const loaded = Boolean(byDate[from] && byDate[to]);
   const swipe = useSwipe(nav.shiftMonth);
 
   return (
@@ -96,7 +108,12 @@ export function MonthView({ agenda, nav, eventOf, isFetching = false }) {
         away={month !== today().slice(0, 7)}
         onShift={nav.shiftMonth}
       />
-      <div className="mo">
+      {loaded ? null : (
+        <div className="tl-empty">
+          <Spinner label="Cargando el mes…" />
+        </div>
+      )}
+      <div className="mo" hidden={!loaded}>
         {[1, 2, 3, 4, 5, 6, 0].map((d) => (
           <span key={d} className="mo-dow" aria-hidden="true">
             {DAYS_SHORT[d]}

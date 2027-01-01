@@ -410,16 +410,18 @@ html[data-vt='cross'] .room-wall {
   padding: 0;
   list-style: none;
 }
+/* El ícono, a la altura del primer renglón, aunque el texto ocupe tres. */
 .room-gear li {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   gap: 8px;
   font-size: 1rem;
   font-weight: 600;
   line-height: 1.3;
 }
 .room-gear li .ico {
-  align-self: center;
+  flex: none;
+  margin-top: 0.1em;
   color: var(--accent);
 }
 .room-gear p {
@@ -612,6 +614,10 @@ html[data-vt='cross'] .room-wall {
   }
   .solo-turn.is-tiny button.chip-free::after {
     display: none;
+  }
+  .solo-turn.is-half .chip {
+    padding-block: 0;
+    font-size: 0.76rem;
   }
 }
 @container app (min-width: 861px) and (max-width: 1240px) {
@@ -806,6 +812,7 @@ html[data-vt='cross'] .room-wall {
     inset: auto;
     gap: 0;
     max-width: none;
+    min-height: 88px; /* lo que mide con miniaturas: con una sola foto, la placa la pisaba */
     margin-top: calc(-52px - var(--air));
     padding: 0 16px 0 calc(16px - var(--air));
   }
@@ -898,6 +905,17 @@ html[data-vt='cross'] .room-wall {
   .solo-week.ahead .solo-day.past {
     display: none;
   }
+  .solo-week.is-dense {
+    gap: 12px;
+  }
+  .is-dense .solo-day ~ .solo-day {
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+  .is-dense .solo-day .solo-date {
+    justify-content: flex-start;
+    padding-top: 8px;
+  }
   .solo-day {
     display: grid;
     grid-template-columns: 44px minmax(0, 1fr);
@@ -927,7 +945,7 @@ html[data-vt='cross'] .room-wall {
   }
   .solo-turn {
     position: static;
-    flex: var(--len) 1 76px;
+    flex: var(--len) 1 4.75rem; /* en rem: con la letra agrandada, entran menos por renglón y el precio se lee entero */
     min-width: 0;
     height: auto;
     min-height: 58px;
@@ -971,7 +989,7 @@ html[data-vt='cross'] .room-wall {
 }
 @container app (max-width: 350px) {
   .solo-turn {
-    flex-basis: 60px;
+    flex-basis: 3.75rem;
   }
   .solo-turn .chip {
     padding: 6px 4px;

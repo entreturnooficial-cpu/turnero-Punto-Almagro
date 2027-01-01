@@ -41,10 +41,10 @@ export function useAgendaNav(first, storageKey) {
 
   /**
    * home: la vista que se abre cuando la URL no dice nada. Solo se anota lo que haga falta para no caer en esa.
-   * auto: el día lo eligió la página, no la persona.
+   * auto: el día lo eligió la página, no la persona. push: con «atrás» se vuelve a lo que se estaba mirando.
    */
   const go = useCallback(
-    (nextDay, nextView, home, auto = false) => {
+    (nextDay, nextView, home, auto = false, push = false) => {
       setDir(nextDay > day ? 1 : nextDay < day ? -1 : 0);
       setParams(
         (p) => {
@@ -56,7 +56,7 @@ export function useAgendaNav(first, storageKey) {
           else next.set('vista', nextView);
           return next;
         },
-        { replace: true, state: auto ? { auto } : null },
+        { replace: !push, state: auto ? { auto } : null },
       );
     },
     [day, setParams],
@@ -64,7 +64,7 @@ export function useAgendaNav(first, storageKey) {
 
   const goTo = useCallback((date, auto) => go(date, view, saved, auto), [go, view, saved]);
   /** Desde la semana o el mes: abrir ese día. No cambia la vista guardada. */
-  const openDay = useCallback((date) => go(date, 'dia', saved), [go, saved]);
+  const openDay = useCallback((date) => go(date, 'dia', saved, false, true), [go, saved]);
 
   const setView = (next) => {
     if (!storageKey) return go(day, next, first);
@@ -103,7 +103,8 @@ export function useAgendaNav(first, storageKey) {
   // explicit: el día vino en la URL (si no, la página puede elegir uno mejor que hoy).
   // asked: el día o la vista. chosen: el día lo eligió la persona.
   const asked = explicit || isView(askedView);
-  const chosen = explicit && !state?.auto;
+  const auto = explicit && Boolean(state?.auto);
+  const chosen = explicit && !auto;
   // Lo que hay que agregarle al link a otro box para que se abra igual: el mismo día y la misma vista.
   const same = [chosen && `dia=${day}`, isView(askedView) && `vista=${askedView}`].filter(Boolean).join('&');
   return {
@@ -112,6 +113,7 @@ export function useAgendaNav(first, storageKey) {
     view,
     dir,
     explicit,
+    auto,
     asked,
     same: same && `?${same}`,
     goTo,

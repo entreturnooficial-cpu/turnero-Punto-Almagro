@@ -43,7 +43,7 @@ export function WeekBars({ days = [] }) {
                   <span>{d.text}</span>
                 </span>
               ) : (
-                <span className="free-stack">
+                <span className="free-stack" style={{ '--n': d.total }}>
                   {Array.from({ length: d.total }, (_, k) => (
                     <i key={k} className={k < d.free ? 'on' : ''} />
                   ))}

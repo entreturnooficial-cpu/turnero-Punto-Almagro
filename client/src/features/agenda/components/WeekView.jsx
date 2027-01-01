@@ -20,9 +20,10 @@ const FIT_PHONE = 3;
 
 /**
  * Cuánto lugar necesita un turno en la compu según lo que dura: hora y precio en dos renglones; uno corto, con menos
- * margen; uno muy corto, todo en un renglón. min: el alto en píxeles.
+ * margen; uno muy corto, todo en un renglón; media hora, en uno más bajo. min: el alto en píxeles.
  */
 const FITS = [
+  { upTo: 0.9, cls: ' is-tiny is-half', min: 25 },
   { upTo: 1.5, cls: ' is-tiny', min: 34 },
   { upTo: 2.4, cls: ' is-short', min: 54 },
   { upTo: Infinity, cls: '', min: 62 },
@@ -39,14 +40,19 @@ function SoloWeek({ days, byDate, box, nav, ahead, renderChip }) {
   const t = today();
   const skipPast = ahead && days.at(-1) >= t;
   const all = days.flatMap((d) => byDate[d].boxes[box.id] ?? []);
-  const from = Math.floor(Math.min(480, ...all.map((it) => it.start)) / 60) * 60;
-  const to = Math.ceil(Math.max(1200, ...all.map((it) => it.end)) / 60) * 60;
+  // De qué hora a qué hora se dibuja: lo que se atiende esa semana. Si está toda cerrada, de 8 a 20.
+  const from = all.length ? Math.floor(Math.min(...all.map((it) => it.start)) / 60) * 60 : 480;
+  const to = all.length
+    ? Math.max(from + 360, Math.ceil(Math.max(...all.map((it) => it.end)) / 60) * 60)
+    : 1200;
   const starts = [...new Set(all.map((it) => it.start))];
   const lenOf = (it) => (it.end - it.start) / 60;
-  const hour = Math.max(HOUR, ...all.map((it) => fitOf(lenOf(it)).min / Math.max(1, lenOf(it))));
+  const hour = Math.max(HOUR, ...all.map((it) => fitOf(lenOf(it)).min / lenOf(it)));
+  // En el celular, con más de tres por día no entran en un renglón: los días se separan más para no confundirlos.
+  const dense = days.some((d) => (byDate[d].boxes[box.id] ?? []).length > 3);
   return (
     <div
-      className={`solo-week${skipPast ? ' ahead' : ''}`}
+      className={`solo-week${skipPast ? ' ahead' : ''}${dense ? ' is-dense' : ''}`}
       style={{ '--hours': (to - from) / 60, '--hour': `${Math.ceil(hour)}px` }}
     >
       <div className="solo-times" aria-hidden="true">

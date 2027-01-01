@@ -56,14 +56,16 @@ export function TenantAgendaPage() {
   useTitle(box?.name ?? 'Reservar');
 
   // Al entrar, si hoy ya no quedan horarios libres, abrir en el primer día que tenga. En el mes no hace falta, y si ya
-  // eligió un día o vuelve a «Hoy» se queda donde pidió.
+  // eligió un día o vuelve a «Hoy» se queda donde pidió. Si el día lo había elegido la página y ya pasó (la dejó abierta
+  // y volvió otro día), se elige de nuevo.
   const picked = useRef(false);
+  const stale = nav.auto && nav.day < today();
   useEffect(() => {
-    if (nav.explicit) picked.current = true;
+    if (nav.explicit) picked.current = !stale;
     if (picked.current || nav.view === 'mes' || next === undefined) return;
     picked.current = true;
-    if (next && next.date !== today()) nav.goTo(next.date, true);
-  }, [next, nav]);
+    if (stale || (next && next.date !== today())) nav.goTo(next?.date ?? today(), true);
+  }, [next, nav, stale]);
 
   // Lo que hace cada bloque al tocarlo, igual en el día y en la semana.
   const actions = {
@@ -171,7 +173,11 @@ export function TenantAgendaPage() {
           onClose={() => setBooking(null)}
         />
       )}
-      <WaitlistDialog slot={waiting} onClose={() => setWaiting(null)} />
+      <WaitlistDialog
+        key={waiting && `${waiting.box.id}-${waiting.date}-${waiting.start}`}
+        slot={waiting}
+        onClose={() => setWaiting(null)}
+      />
     </BoxShow>
   );
 }

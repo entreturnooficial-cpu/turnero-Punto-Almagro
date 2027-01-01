@@ -148,6 +148,10 @@ button.chip:hover {
 }
 
 /* ============ Mes ============ */
+.mo[hidden],
+.mo-free.is-none {
+  display: none;
+}
 .mo {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -371,5 +375,10 @@ button.chip:hover {
     border-radius: 99px;
     background: var(--accent-soft);
     text-align: center;
+  }
+  .mo-free.is-none {
+    display: block;
+    background: var(--busy);
+    color: var(--busy-text);
   }
 }
