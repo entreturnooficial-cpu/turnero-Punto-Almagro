@@ -36,9 +36,10 @@ export function TenantProfileDialog({ user, onClose, billingOnly = false }) {
         const why = {
           sin_autorizacion: 'Todavía no está habilitada la consulta a ARCA (la autoriza Entreturno).',
           apagado: 'La conexión con ARCA está apagada.',
+          sin_respuesta: 'ARCA no respondió.',
         };
         return setArcaNote(
-          `${why[r.error.codigo] ?? `ARCA no contestó: ${r.error.mensaje}.`} Cargalo a mano.`,
+          `${why[r.error.codigo] ?? `No se pudo consultar ARCA: ${r.error.mensaje}.`} Cargalo a mano.`,
         );
       }
       if (!r.found) return setArcaNote('ARCA no tiene a nadie con esa CUIT: revisala.');
@@ -64,12 +65,18 @@ export function TenantProfileDialog({ user, onClose, billingOnly = false }) {
           ? 'Completá la CUIT, la condición frente al IVA y el domicilio fiscal.'
           : 'Completá la CUIT y la condición frente al IVA.',
       );
+    // Lo que ya tenía se puede cambiar, pero no borrar: hace falta para la factura.
+    if (Object.keys(v).some((k) => user[k] && !v[k].trim()))
+      return setProblem(
+        'La CUIT, la condición frente al IVA y el domicilio se pueden cambiar, pero no dejar vacíos.',
+      );
     if (v.cuit && !isValidCuit(v.cuit)) return setProblem('Revisá la CUIT: el último número no coincide.');
     setProblem(null);
     const patch = {};
     if (v.cuit) patch.cuit = v.cuit;
     if (v.ivaCondition) patch.ivaCondition = v.ivaCondition;
     if (v.address.trim()) patch.address = v.address.trim();
+    if (!Object.keys(patch).length) return setProblem('Todavía no cargaste ningún dato.');
     save.mutate(patch);
   };
 

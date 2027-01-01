@@ -13,7 +13,7 @@ export function statsController({ statsService, jobsService }) {
 
   /** Botón "Enviar recordatorios de mañana" (no repite los que ya salieron). */
   router.post('/reminders', async (_req, res) => {
-    res.json({ sent: await jobsService.sendReminders() });
+    res.json(await jobsService.sendReminders());
   });
 
   return router;

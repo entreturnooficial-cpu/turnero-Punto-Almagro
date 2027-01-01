@@ -54,6 +54,16 @@ export const creditNoteAsInvoice = (invoice) => ({
   caeDue: invoice.creditNote.caeDue,
 });
 
+const SMALLEST = 7;
+/** Escribe un texto sin pasarse de su lugar: si no entra, achica la letra; si con la más chica tampoco, lo corta con «…». */
+function fit(doc, text, x, y, { size, width, height }) {
+  let s = size;
+  while (s > SMALLEST && doc.fontSize(s).heightOfString(text, { width }) > height) s -= 0.5;
+  doc.fontSize(s).text(text, x, y, { width, height, ellipsis: true }).fontSize(size);
+}
+
+const DETAIL_HEIGHT = 221; // lo que entra arriba del código QR: 22 renglones de 10
+
 export async function renderInvoicesPdf(items, { compress = true } = {}) {
   const doc = new PDFDocument({ size: 'A4', margin: 36, compress, autoFirstPage: false });
   const chunks = [];
@@ -110,11 +120,13 @@ export async function renderInvoicesPdf(items, { compress = true } = {}) {
       .fontSize(8)
       .text(isCreditNote ? 'COD. 013' : 'COD. 011', 267, top + 31, { width: 60, align: 'center' });
     doc.fontSize(10).text('ORIGINAL', 390, top + 8, { width: 155, align: 'right' });
-    doc.fontSize(14).text(p.businessName || '', 47, top + 62, { width: 205 });
-    doc
-      .font('Helvetica')
-      .fontSize(9)
-      .text(`Domicilio comercial: ${p.businessAddress || ''}`, 47, top + 100, { width: 205 });
+    fit(doc, p.businessName || '', 47, top + 62, { size: 14, width: 205, height: 36 });
+    doc.font('Helvetica');
+    fit(doc, `Domicilio comercial: ${p.businessAddress || ''}`, 47, top + 100, {
+      size: 9,
+      width: 205,
+      height: 36,
+    });
     doc.text('Condición frente al IVA: Responsable Monotributo', 47, top + 138, { width: 205 });
     doc
       .font('Helvetica-Bold')
@@ -155,18 +167,18 @@ export async function renderInvoicesPdf(items, { compress = true } = {}) {
             : `Documento: ${recipientNumber}`;
     doc.text(docLine, 45, y + 8);
     // Como figura en ARCA (se guarda al facturar); las facturas de antes, con el nombre de la cuenta.
-    doc.text(`Apellido y nombre: ${invoice.receptorName || p.tenantName || ''}`, 260, y + 8, { width: 285 });
+    fit(doc, `Apellido y nombre: ${invoice.receptorName || p.tenantName || ''}`, 260, y + 8, {
+      size: 9,
+      width: 285,
+      height: 21,
+    });
     doc.text(
       `Condición frente al IVA: ${conditions[c.condicionIva ?? c.CondicionIVAReceptorId] ?? conditions[tenant?.ivaCondition] ?? ''}`,
       45,
       y + 29,
     );
     doc.text('Condición de venta: Otra', 320, y + 29);
-    doc.text(`Domicilio: ${p.tenantAddress ?? ''}`, 45, y + 45, {
-      width: 505,
-      lineBreak: false,
-      ellipsis: true,
-    });
+    fit(doc, `Domicilio: ${p.tenantAddress ?? ''}`, 45, y + 45, { size: 9, width: 505, height: 17 });
     y += 72;
     doc.rect(36, y, 523, 22).fillAndStroke('#eeeeee', 'black').fillColor('black').font('Helvetica-Bold');
     doc.text('Detalle', 43, y + 6);
@@ -196,7 +208,11 @@ export async function renderInvoicesPdf(items, { compress = true } = {}) {
         })),
       ];
     });
-    if (lines.length > 22) {
+    // Un detalle que no entra en un renglón (varios equipos, nombres largos) sigue en el de abajo.
+    doc.font('Helvetica').fontSize(7);
+    const one = doc.currentLineHeight(true);
+    const heightOf = (line) => 10 + doc.heightOfString(line.label, { width: 240 }) - one;
+    if (lines.reduce((sum, line) => sum + heightOf(line), 0) > DETAIL_HEIGHT) {
       const grouped = new Map();
       for (const line of lines) {
         const group = grouped.get(line.group) ?? { label: line.group, hours: 0, amount: 0 };
@@ -225,16 +241,16 @@ export async function renderInvoicesPdf(items, { compress = true } = {}) {
           amount: total,
         },
       ];
-    doc.font('Helvetica').fontSize(7);
-    lines.forEach((line, index) => {
-      const lineY = y + 25 + index * 10;
-      doc.text(line.label, 43, lineY, { width: 240, lineBreak: false, ellipsis: true });
+    let lineY = y + 25;
+    for (const line of lines) {
+      doc.text(line.label, 43, lineY, { width: 240 });
       doc.text(Number(line.hours).toLocaleString('es-AR', { maximumFractionDigits: 2 }), 290, lineY);
       doc.text('horas', 350, lineY);
       doc.text(money(line.amount / (line.hours || 1)), 400, lineY, { width: 85, align: 'right' });
       doc.text(money(line.amount), 485, lineY, { width: 65, align: 'right' });
-    });
-    y += Math.max(100, 30 + lines.length * 10);
+      lineY += heightOf(line);
+    }
+    y = Math.max(y + 100, lineY + 5);
     doc.fontSize(9);
     doc.text(`Subtotal: ${money(total)}`, 320, y, { width: 230, align: 'right' });
     doc.text('Importe otros tributos: $ 0,00', 320, y + 19, { width: 230, align: 'right' });

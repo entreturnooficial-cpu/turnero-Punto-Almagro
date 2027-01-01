@@ -242,7 +242,7 @@ describe('ajustes', () => {
       });
       await user.click(panel.getByRole('button', { name: 'Agregar un consultorio' }));
       expect(
-        await screen.findByText('Agregaste Consultorio 3. Ponele sus fotos y su precio.'),
+        await screen.findByText('Agregaste Consultorio 3. Ponele su precio y sus fotos, y activalo.'),
       ).toBeInTheDocument();
       await user.click(card('Box 2').getByRole('button', { name: 'Sacar Box 2' }));
       expect(sent(fetch, 'DELETE', '/boxes/b2')).toHaveLength(0); // primero pregunta

@@ -8,6 +8,10 @@ const TENANT_SHORT = { path: 'tenant', select: 'name profession' };
 const active = (instant) => ({
   $or: [{ status: 'confirmada' }, { status: 'pendiente_pago', holdUntil: { $gt: instant } }],
 });
+/** Por delante: ocupa el horario y todavía no terminó (now = localNow(instant)). */
+const ahead = (now, instant) => ({
+  $and: [active(instant), { $or: [{ date: { $gt: now.date } }, { date: now.date, end: { $gte: now.min } }] }],
+});
 
 class ReservationMongoDao {
   /* ---------- Lecturas para la agenda ---------- */
@@ -60,9 +64,29 @@ class ReservationMongoDao {
     return Reservation.exists({ box: boxId });
   }
 
-  /** ¿Tiene reservas en pie de esa fecha en adelante? */
-  existsUpcomingForBox(boxId, from, instant) {
-    return Reservation.exists({ box: boxId, date: { $gte: from }, ...active(instant) });
+  /** Las reservas que un box tiene por delante, de la primera a la última. */
+  findAheadForBox(boxId, now, instant) {
+    return Reservation.find({ box: boxId, ...ahead(now, instant) })
+      .select('date start end')
+      .sort({ date: 1, start: 1 });
+  }
+
+  /** Cuántas reservas tiene por delante cada profesional. */
+  countAheadByTenant(now, instant) {
+    return Reservation.aggregate([
+      { $match: ahead(now, instant) },
+      { $group: { _id: '$tenant', count: { $sum: 1 } } },
+    ]);
+  }
+
+  /** Cuántas de las que están por delante llevan cada máquina (alquilada dos veces en un turno, cuenta una). */
+  countAheadByMachine(now, instant) {
+    return Reservation.aggregate([
+      { $match: ahead(now, instant) },
+      { $unwind: '$machines' },
+      { $group: { _id: '$machines.machine', turns: { $addToSet: '$_id' } } },
+      { $project: { count: { $size: '$turns' } } },
+    ]);
   }
 
   /* ---------- Altas ---------- */
@@ -249,6 +273,11 @@ class ReservationMongoDao {
       { _id: id, reminderSentAt: null },
       { $set: { reminderSentAt: instant } },
     );
+  }
+
+  /** El mail no salió: queda sin avisar, para poder mandarlo de nuevo. */
+  releaseReminder(id, instant) {
+    return Reservation.updateOne({ _id: id, reminderSentAt: instant }, { $set: { reminderSentAt: null } });
   }
 
   /* ---------- Reglas nuevas: bloqueos semanales, máquinas, saldos y cambios de día ---------- */

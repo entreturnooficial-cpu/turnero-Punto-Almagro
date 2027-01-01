@@ -4,6 +4,7 @@ import { useToast } from '../../../shared/ui/useToast.js';
 import { BRANDING_KEY, coverPhotos, logoUrl, useBranding } from '../../../shared/branding/useBranding.js';
 import { shrinkLogo } from '../../../shared/utils/shrinkPhoto.js';
 import { adminSettingsApi } from '../api/settings.api.js';
+import { useSyncedText } from '../hooks/useSyncedText.js';
 import { savedPhotos, uploadPhotos } from '../utils/uploadPhotos.js';
 import { LogoPicker } from './LogoPicker.jsx';
 import { PhotosEditor } from './PhotosEditor.jsx';
@@ -93,7 +94,7 @@ function LogoField({ src }) {
 
 /** Lo que se ve en una foto de la entrada. Se guarda al salir del campo. */
 function PhotoTitle({ title, onSave }) {
-  const [text, setText] = useState(title);
+  const [{ text }, setText] = useSyncedText({ text: title }, (_key, t) => t.trim());
   return (
     <label className="field">
       <span>Qué se ve</span>
@@ -102,7 +103,7 @@ function PhotoTitle({ title, onSave }) {
         maxLength={40}
         placeholder="Por ejemplo, Recepción"
         value={text}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => setText({ text: e.target.value })}
         onBlur={() => text.trim() !== title && onSave(text.trim())}
         onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       />

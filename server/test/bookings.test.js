@@ -379,7 +379,7 @@ describe('ficha del inquilino', () => {
     expect(res.status).toBe(200);
     // confirmadas: 40.000 + 40.000 + seña de 20.000; cancelada: 40.000 - 20.000 devueltos
     expect(res.body.paid).toBe(120000);
-    expect(res.body.hours).toBe(12);
+    expect(res.body.hours).toBe(4); // las del turno que ya pasó: los otros dos todavía no los usó
     expect(res.body.cancelled).toBe(1);
     expect(res.body.upcoming.map((r) => r.date)).toEqual(['2026-12-01', '2026-12-02']);
     const laura = await loginAs(ctx.app, 'laura');

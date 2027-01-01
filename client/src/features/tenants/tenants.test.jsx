@@ -89,6 +89,7 @@ describe('profesionales', () => {
   it('muestra la tabla con reservas activas, suspende y vuelve a habilitar', async () => {
     const fetch = mockApi(
       adminApi({
+        'GET /users': () => [200, { users: [{ ...tenants[0], activeReservations: 1 }, tenants[1]] }],
         'PATCH /users/u1/status': (b) => [200, { user: { ...tenants[0], ...b } }],
         'PATCH /users/u2/status': (b) => [200, { user: { ...tenants[1], ...b } }],
       }),

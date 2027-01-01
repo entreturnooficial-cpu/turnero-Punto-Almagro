@@ -35,6 +35,15 @@ export function createSettingsService() {
     if (next.closeMin - next.openMin < next.slotHours * 60) {
       throw badRequest('El horario de atención es más corto que un turno.');
     }
+    // Con una seña de 0 % se ofrecería pagar $ 0, y con 100 % daría lo mismo que el total: para eso está «Nunca». Una
+    // base que ya la tuviera así puede seguir cambiando lo demás.
+    const isNew = (k) => patch[k] !== undefined && patch[k] !== s[k];
+    const usable = next.depositFrom === null || (next.depositPct >= 1 && next.depositPct <= 99);
+    if (!usable && (isNew('depositPct') || isNew('depositFrom'))) {
+      throw badRequest(
+        'La seña va de 1 a 99 %. Si no querés que dejen seña, elegí «Nunca: se paga el total».',
+      );
+    }
     const changes = { ...patch };
     if (patch.billing)
       changes.billing = { ...(s.billing?.toObject?.() ?? s.billing ?? {}), ...patch.billing };

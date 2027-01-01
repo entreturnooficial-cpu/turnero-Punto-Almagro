@@ -38,7 +38,7 @@ export function useSetUserStatus() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, status }) => tenantsApi.setStatus(id, status),
-    onSuccess: (user) => {
+    onSuccess: ({ user }) => {
       refresh();
       if (waitsForAddress(user)) void followAddress(qc, user.id);
     },

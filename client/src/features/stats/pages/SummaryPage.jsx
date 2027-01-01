@@ -10,12 +10,29 @@ import { useTitle } from '../../../shared/hooks/useTitle.js';
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
+/** Cómo salieron los recordatorios: [mensaje, tipo de aviso]. */
+function remindersText({ sent, failed = 0 }) {
+  const done = `${sent === 1 ? 'Se envió' : 'Se enviaron'} ${plural(sent, 'recordatorio', 'recordatorios')}`;
+  if (failed && sent)
+    return [
+      `${done}, pero ${failed} no ${failed === 1 ? 'salió' : 'salieron'}. Probá de nuevo en un rato.`,
+      'error',
+    ];
+  if (failed)
+    return [
+      `No se pudo mandar ${failed === 1 ? 'el recordatorio' : `ninguno de los ${failed} recordatorios`}: falló el envío de mails. Probá de nuevo en un rato.`,
+      'error',
+    ];
+  if (sent) return [`${done}.`, 'ok'];
+  return ['No hay recordatorios para mandar: mañana no hay turnos confirmados o ya se avisaron.', 'info'];
+}
+
 function Kpi({ label, value, sub, to }) {
   const navigate = useNavigate();
   const inner = (
     <>
       <span>{label}</span>
-      <strong>{value}</strong>
+      <strong style={{ '--chars': String(value).length }}>{value}</strong>
       {sub && <small>{sub}</small>}
     </>
   );
@@ -57,12 +74,10 @@ export function SummaryPage() {
 
   const send = () =>
     reminders.mutate(undefined, {
-      onSuccess: (n) =>
-        n
-          ? toast(n === 1 ? 'Se envió 1 recordatorio.' : `Se enviaron ${n} recordatorios.`)
-          : toast('No hay recordatorios para mandar: mañana no hay turnos confirmados o ya se avisaron.', {
-              kind: 'info',
-            }),
+      onSuccess: (result) => {
+        const [text, kind] = remindersText(result);
+        toast(text, { kind });
+      },
       onError: (err) => toast(err.message, { kind: 'error' }),
     });
 
@@ -108,7 +123,7 @@ export function SummaryPage() {
               sub={
                 st.overdueDebt ? `${money(st.overdueDebt)} de turnos que ya pasaron` : 'De turnos confirmados'
               }
-              to="/admin/profesionales"
+              to="/admin/pagos"
             />
             <Kpi
               label="Ocupación de esta semana"
@@ -140,7 +155,10 @@ export function SummaryPage() {
                 <div key={x.box.id} className="bar-row" style={{ '--box': `var(--box${(i % 3) + 1})` }}>
                   <span>
                     <i className="box-dot" />
-                    {x.box.name}
+                    <span>
+                      {x.box.name}
+                      {x.box.active === false && <small className="muted"> Desactivado</small>}
+                    </span>
                   </span>
                   <div className="bar" role="img" aria-label={`${x.box.name}: ${money(x.income)}`}>
                     <i style={{ width: `${Math.round((x.income / max) * 100)}%` }} />

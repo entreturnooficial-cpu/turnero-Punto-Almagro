@@ -8,7 +8,7 @@ import { ErrorState, PageLoader } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
 import { useRefreshAll } from '../../../shared/hooks/useRefreshAll.js';
-import { MONTHS, addDays, hoursLabel, money, today } from '../../../shared/utils/format.js';
+import { MONTHS, addDays, fmtDateShort, hoursLabel, money, today } from '../../../shared/utils/format.js';
 import { downloadInvoicePdf, invoicesApi } from '../api/invoices.api.js';
 import { usageLines } from '../utils/usage.js';
 
@@ -72,10 +72,7 @@ const INVOICED = {
 
 const timeLabel = (minutes) =>
   `${Math.floor(minutes / 60)}${minutes % 60 ? `:${String(minutes % 60).padStart(2, '0')}` : ''}`;
-const itemDate = (date) =>
-  new Intl.DateTimeFormat('es-AR', { weekday: 'short', day: 'numeric', month: 'numeric', timeZone: 'UTC' })
-    .format(new Date(`${date}T12:00:00Z`))
-    .replace('.', '');
+const turnsText = (n) => (n === 1 ? '1 turno' : `${n} turnos`);
 
 const MODE = {
   apagado: ['Apagada', 'off'],
@@ -126,8 +123,28 @@ function InvoiceState({ row }) {
   );
 }
 
+/** Con un solo punto al final, traiga o no el suyo. */
+const sentence = (text) => `${String(text).replace(/[.\s]+$/, '')}.`;
+
+/** Por qué no salió la factura de esa profesional y qué hacer; nada, si salió o si no había qué facturar. */
+function runProblem(r, { tenant, name }) {
+  const hers = (list) => list.find((x) => x.tenantId === tenant);
+  if (hers(r.emitidas)) return null;
+  if (r.error) return sentence(r.error.mensaje);
+  const rejected = hers(r.rechazadas);
+  if (rejected)
+    return `ARCA rechazó la factura de ${name}: ${sentence(rejected.motivo)} Revisá eso y volvé a tocar «Facturar».`;
+  if (hers(r.inciertas))
+    return `ARCA no contestó y no se sabe si la factura de ${name} salió. En unos 3 minutos volvé a tocar «Facturar»: primero se lo pregunta, para no hacerla dos veces.`;
+  if (hers(r.revisar))
+    return `La factura de ${name} quedó para revisar: resolvela arriba, en «Para revisar con ARCA».`;
+  const skipped = hers(r.sinIntentar);
+  if (skipped) return `No se facturó a ${name}. ${sentence(skipped.motivo)}`;
+  const missing = hers(r.faltan);
+  return missing ? `No se facturó a ${name}: falta ${sentence(missing.missing)}` : null;
+}
+
 function runMessage(r) {
-  if (r.error) return r.error.mensaje;
   const parts = [];
   if (r.emitidas.length) parts.push(`${r.emitidas.length} emitida${r.emitidas.length === 1 ? '' : 's'}`);
   if (r.faltan.length) parts.push(`${r.faltan.length} con datos incompletos`);
@@ -193,9 +210,12 @@ function InvoiceConfirm({ row, from, to, mode, locked, busy, onOk, onClose }) {
           )}
           {items.length > 0 && (
             <p className="small muted">
-              {items.length} {items.length === 1 ? 'turno' : 'turnos'}{' '}
-              {period.startsWith('del ') ? period : `de ${period}`}.
+              {turnsText(items.length)} {period.startsWith('del ') ? period : `de ${period}`}.
             </p>
+          )}
+          {/* Se factura el turno entero, aunque deba una parte: que lo sepa antes de emitirla. */}
+          {!pending && row.unpaid > 0 && (
+            <p className="small warn-text">De esto, {money(row.unpaid)} todavía no se cobró.</p>
           )}
           {pending && (
             <p className="small warn-text">
@@ -246,7 +266,7 @@ function CreditNotesDue({ list, mode, busyId, onIssue }) {
               {due.cancelled > 0 && (
                 <div className="small warn-text">
                   {due.cancelled === 1 ? 'Se canceló 1' : `Se cancelaron ${due.cancelled}`} de{' '}
-                  {due.count === 1 ? '1 turno' : `${due.count} turnos`} ({money(due.cancelledAmount)}).
+                  {turnsText(due.count)} ({money(due.cancelledAmount)}).
                 </div>
               )}
               {NOTE_STATUS[due.status] && (
@@ -389,7 +409,7 @@ function ReviewDialog({ item, busy, onResolve, onClose }) {
     >
       {item && q.isFetching && <PageLoader />}
       {item && !q.isFetching && (q.error || r?.status === 'error') && (
-        <p className="warn-text">No se pudo consultar a ARCA: {q.error?.message ?? r.motivo}</p>
+        <p className="warn-text">No se pudo consultar a ARCA: {sentence(q.error?.message ?? r.motivo)}</p>
       )}
       {item && ready && (
         <div className="invoice-confirm">
@@ -451,12 +471,12 @@ function creditNoteMessage(r) {
   if (r.status === 'emitida') return 'Listo: la factura quedó anulada con la nota de crédito.';
   if (r.status === 'incierta')
     return 'ARCA no contestó y la nota de crédito quedó en duda: volvé a probar en unos minutos.';
-  if (r.status === 'rechazada') return `ARCA rechazó la nota de crédito: ${r.motivo}`;
-  return `No se pudo hacer la nota de crédito: ${r.motivo}`;
+  if (r.status === 'rechazada') return `ARCA rechazó la nota de crédito: ${sentence(r.motivo)}`;
+  return `No se pudo hacer la nota de crédito: ${sentence(r.motivo)}`;
 }
 
 /**
- * Facturación: una Factura C por profesional y por mes, con lo que pagó por sus turnos cumplidos.
+ * Facturación: una Factura C por profesional y por mes, con sus turnos cumplidos (enteros, aunque deba una parte).
  * El modo (apagado / prueba / real) lo define el servidor con ARCA_MODE.
  */
 export function InvoicesPage() {
@@ -484,8 +504,9 @@ export function InvoicesPage() {
   const run = useMutation({
     mutationFn: ({ from, to, tenant, expected }) => invoicesApi.run({ from, to, tenant, expected }),
     onSuccess: (r, value) => {
-      toast(runMessage(r), { kind: r.error ? 'error' : 'ok' });
+      const problem = runProblem(r, value);
       const issued = r.emitidas.find((item) => item.tenantId === value.tenant);
+      toast(problem ?? runMessage(r), { kind: problem ? 'error' : issued ? 'ok' : 'info' });
       if (issued)
         download(
           downloadInvoicePdf(`/invoices/${issued.id}/pdf`, invoiceFileName(value.name, value.from, value.to)),
@@ -508,7 +529,7 @@ export function InvoicesPage() {
     onSuccess: (r) =>
       toast(
         r.status !== 'ok'
-          ? `No se pudo resolver: ${r.motivo}`
+          ? `No se pudo resolver: ${sentence(r.motivo)}`
           : r.action === 'vincular'
             ? 'Listo: quedó emitida, con los datos de ARCA.'
             : 'Listo: quedó liberada. Ya la podés hacer de nuevo.',
@@ -528,7 +549,7 @@ export function InvoicesPage() {
           ? 'La facturación está apagada en el servidor.'
           : r.ok
             ? `Conexión con ARCA correcta. Último comprobante del punto de venta ${r.pointOfSale}: ${r.lastNumber}.`
-            : `ARCA respondió con un problema: ${r.error?.mensaje}`,
+            : `La conexión con ARCA no anda: ${sentence(r.error?.mensaje)}`,
         { kind: r.ok ? 'ok' : 'error' },
       ),
     onError: (err) => toast(err.message, { kind: 'error' }),
@@ -675,13 +696,13 @@ export function InvoicesPage() {
                           <strong>{r.tenant.name}</strong>
                           <details>
                             <summary>
-                              {(r.allItems ?? r.items ?? []).length} turnos ·{' '}
+                              {turnsText((r.allItems ?? r.items ?? []).length)} ·{' '}
                               {hoursLabel(Math.round((r.allHours ?? r.hours) * 60))}
                             </summary>
                             <ul>
                               {(r.allItems ?? r.items ?? []).map((item, index) => (
                                 <li key={index}>
-                                  {itemDate(item.date)} · {item.space} · {timeLabel(item.start)} a{' '}
+                                  {fmtDateShort(item.date)} · {item.space} · {timeLabel(item.start)} a{' '}
                                   {timeLabel(item.end)} · {money(item.amount)}
                                   {item.machines?.length ? ` · con ${item.machines.join(', ')}` : ''}
                                   {(item.rentals ?? []).map(
@@ -703,6 +724,9 @@ export function InvoicesPage() {
                           {money(r.allAmount ?? r.amount)}
                           {r.amount > 0 && r.amount !== (r.allAmount ?? r.amount) && (
                             <div className="small muted">Falta facturar {money(r.amount)}</div>
+                          )}
+                          {r.unpaid > 0 && (
+                            <div className="small warn-text">{money(r.unpaid)} sin cobrar</div>
                           )}
                         </td>
                         <td className="invoice-cell">
@@ -815,7 +839,7 @@ export function InvoicesPage() {
             </div>
           ) : (
             <p className="empty">
-              No hay turnos cobrados{' '}
+              No hay turnos{' '}
               {rangeLabel(from, to).startsWith('del ')
                 ? `entre el ${from.split('-').reverse().join('/')} y el ${to.split('-').reverse().join('/')}`
                 : `en ${rangeLabel(from, to)}`}

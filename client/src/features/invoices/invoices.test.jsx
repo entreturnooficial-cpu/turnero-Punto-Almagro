@@ -72,7 +72,7 @@ describe('facturación', () => {
     expect(screen.getByText('Todo facturado')).toBeInTheDocument();
     expect(screen.queryByText('Sin emitir')).not.toBeInTheDocument();
     // Los turnos ya facturados se siguen viendo, marcados, con su monto (no $0).
-    expect(screen.getByText(/1 turnos/)).toBeInTheDocument();
+    expect(screen.getByText(/1 turno ·/)).toBeInTheDocument();
     expect(screen.getByText(/Consultorio 1 .* ya facturado/)).toBeInTheDocument();
     expect(screen.getAllByText('$40.000').length).toBeGreaterThan(0);
     expect(screen.queryByText(/Falta facturar/)).not.toBeInTheDocument();
@@ -161,7 +161,7 @@ describe('facturación', () => {
     expect(within(total).getByText('$120.000')).toBeInTheDocument();
 
     expect(screen.queryByText('Facturar todo el mes')).not.toBeInTheDocument();
-    await user.click(screen.getByText(/1 turnos/));
+    await user.click(screen.getByText(/1 turno ·/));
     expect(screen.getByText(/Consultorio 1.*Sculp/)).toBeInTheDocument();
     await user.click(
       within(screen.getByText('Laura Gómez').closest('tr')).getByRole('button', { name: 'Facturar' }),

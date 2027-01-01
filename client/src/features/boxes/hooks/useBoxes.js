@@ -3,9 +3,9 @@ import { boxesApi } from '../api/boxes.api.js';
 
 export const BOXES_KEY = ['boxes'];
 
-/** Boxes activos, en el orden de la agenda. */
-export function useBoxes() {
-  return useQuery({ queryKey: BOXES_KEY, queryFn: boxesApi.list, staleTime: 5 * 60_000 });
+/** Boxes activos, en el orden de la agenda. options: las de react-query, para cambiar cuándo se vuelven a pedir. */
+export function useBoxes(options) {
+  return useQuery({ queryKey: BOXES_KEY, queryFn: boxesApi.list, staleTime: 5 * 60_000, ...options });
 }
 
 /**

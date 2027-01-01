@@ -36,15 +36,25 @@ export function createJobsService({
     return count;
   }
 
-  /** Recordatorio a quienes tienen turno confirmado mañana (sendReminders de la demo). */
+  /**
+   * Recordatorio a quienes tienen turno confirmado mañana (sendReminders de la demo). Devuelve cuántos salieron (sent)
+   * y cuántos no (failed): esos quedan sin avisar, así se pueden mandar de nuevo.
+   */
   async function sendReminders() {
     const tomorrow = addDays(availabilityService.now().date, 1);
     const list = await reservationDao.findNeedingReminder(tomorrow);
-    let count = 0;
+    const count = { sent: 0, failed: 0 };
     for (const r of list) {
-      if (!(await reservationDao.claimReminder(r._id, clock()))) continue;
-      await notifier.notify(r.tenant, ...T.recordatorioManana(r.tenant, r, awaitsAnswer(r) && answerLink));
-      count++;
+      const at = clock();
+      if (!(await reservationDao.claimReminder(r._id, at))) continue;
+      let sent = false;
+      try {
+        const mail = T.recordatorioManana(r.tenant, r, awaitsAnswer(r) && answerLink);
+        sent = await notifier.notify(r.tenant, ...mail, { again: true });
+      } finally {
+        if (!sent) await reservationDao.releaseReminder(r._id, at);
+      }
+      count[sent ? 'sent' : 'failed']++;
     }
     return count;
   }
