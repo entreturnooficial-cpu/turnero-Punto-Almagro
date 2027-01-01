@@ -69,8 +69,16 @@
   background: var(--surface);
   box-shadow: var(--shadow-lg);
 }
+.settings .form-actions {
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
 .settings .form-actions p {
   font-weight: 600;
+}
+.settings .form-actions .form-error {
+  flex: 1 0 100%;
+  margin: 0;
 }
 @container app (max-width: 720px) {
   .settings .form-actions.unsaved {

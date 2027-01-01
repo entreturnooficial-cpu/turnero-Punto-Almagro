@@ -5,34 +5,37 @@ import { useToast } from '../../../shared/ui/useToast.js';
 import { useRefreshAll } from '../../../shared/hooks/useRefreshAll.js';
 import { photosOf } from '../../../shared/utils/photos.js';
 import { catalogApi } from '../api/catalog.api.js';
+import { FRESH } from '../hooks/useSettings.js';
+import { useSyncedText } from '../hooks/useSyncedText.js';
 import { isAmount, parseAmount } from '../utils/amount.js';
 import { savedPhotos, uploadPhotos } from '../utils/uploadPhotos.js';
 import { PhotosEditor } from './PhotosEditor.jsx';
+
+/** Lo que vale lo escrito en un campo de la fila. */
+const valueOf = (key, text) => (key === 'pricePerHour' ? parseAmount(text) : text.trim());
 
 /**
  * Una fila editable (una máquina): nombre, precio por hora, texto y si está activa.
  * `item` vacío = alta nueva.
  */
 function CatalogRow({ item, textKey, textLabel, onSave, saving, onCancel }) {
-  const [v, setV] = useState({
+  const saved = {
     name: item?.name ?? '',
-    price: item ? String(item.pricePerHour) : '',
-    text: item?.[textKey] ?? '',
-  });
+    pricePerHour: item ? String(item.pricePerHour) : '',
+    [textKey]: item?.[textKey] ?? '',
+  };
+  const [v, setV] = useSyncedText(saved, valueOf);
   const [problem, setProblem] = useState(null);
   const set = (k) => (e) => setV((x) => ({ ...x, [k]: e.target.value }));
-  const dirty =
-    !item ||
-    v.name !== item.name ||
-    parseAmount(v.price) !== item.pricePerHour ||
-    v.text !== (item[textKey] ?? '');
+  const changed = Object.keys(v).filter((k) => !item || valueOf(k, v[k]) !== valueOf(k, saved[k]));
   const submit = (e) => {
     e.preventDefault();
-    const price = parseAmount(v.price);
     if (!v.name.trim()) return setProblem('Poné un nombre.');
-    if (!isAmount(price)) return setProblem('El precio por hora tiene que ser un número sin centavos.');
+    if (!isAmount(parseAmount(v.pricePerHour)))
+      return setProblem('El precio por hora tiene que ser un número sin centavos.');
     setProblem(null);
-    onSave({ name: v.name.trim(), pricePerHour: price, [textKey]: v.text.trim() });
+    // Solo lo que cambió: lo demás se puede haber tocado en otro lado.
+    onSave(Object.fromEntries(changed.map((k) => [k, valueOf(k, v[k])])));
   };
   return (
     <form className="catalog-row" noValidate onSubmit={submit}>
@@ -42,11 +45,16 @@ function CatalogRow({ item, textKey, textLabel, onSave, saving, onCancel }) {
       </label>
       <label className="field">
         <span>Precio por hora</span>
-        <input type="text" inputMode="numeric" value={v.price} onChange={set('price')} />
+        <input type="text" inputMode="numeric" value={v.pricePerHour} onChange={set('pricePerHour')} />
       </label>
       <label className="field catalog-text">
         <span>{textLabel}</span>
-        <input type="text" value={v.text} onChange={set('text')} maxLength={textKey === 'desc' ? 500 : 200} />
+        <input
+          type="text"
+          value={v[textKey]}
+          onChange={set(textKey)}
+          maxLength={textKey === 'desc' ? 500 : 200}
+        />
       </label>
       <div className="catalog-actions">
         {onCancel && (
@@ -54,7 +62,7 @@ function CatalogRow({ item, textKey, textLabel, onSave, saving, onCancel }) {
             Cancelar
           </button>
         )}
-        <button type="submit" className="btn btn-primary btn-sm" disabled={!dirty || saving}>
+        <button type="submit" className="btn btn-primary btn-sm" disabled={!changed.length || saving}>
           {item ? 'Guardar' : 'Agregar'}
         </button>
       </div>
@@ -86,7 +94,7 @@ function CatalogPanel({
   const toast = useToast();
   const refresh = useRefreshAll();
   const [adding, setAdding] = useState(false);
-  const q = useQuery({ queryKey, queryFn: list });
+  const q = useQuery({ queryKey, queryFn: list, ...FRESH });
   const after = (msg) => {
     qc.invalidateQueries({ queryKey });
     refresh();
@@ -117,7 +125,7 @@ function CatalogPanel({
       </div>
       <p className="muted small">{intro}</p>
       {q.isPending && <Spinner label="Cargando…" />}
-      {q.error && <ErrorState error={q.error} onRetry={q.refetch} />}
+      {q.error && !q.data && <ErrorState error={q.error} onRetry={q.refetch} />}
       {q.data?.map((it) => (
         <div key={it.id} className={`catalog-item${it.active ? '' : ' off'}`}>
           <CatalogRow
@@ -135,9 +143,16 @@ function CatalogPanel({
               disabled={edit.isPending}
               onClick={() => edit.mutate({ id: it.id, patch: { active: !it.active } })}
             >
-              {it.active ? 'Desactivar' : 'Volver a activar'}
+              {it.active ? 'Desactivar' : 'Activar'}
             </button>
             {!it.active && <span className="small muted">Desactivad{o}: no aparece para reservar.</span>}
+            {it.booked > 0 && (
+              <span className="small warn-text">
+                {it.booked === 1
+                  ? 'Hay 1 reserva que lo tiene: sigue en pie.'
+                  : `Hay ${it.booked} reservas que lo tienen: siguen en pie.`}
+              </span>
+            )}
           </div>
         </div>
       ))}

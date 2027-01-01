@@ -104,7 +104,7 @@ export function createServices({
     statsService: createStatsService({ settingsService, availabilityService, bookingsService, clock }),
     mpAccountService,
     refundsService,
-    catalogService: createCatalogService({ storage }),
+    catalogService: createCatalogService({ storage, clock }),
     invoicesService,
     backupService,
     jobsService: createJobsService({

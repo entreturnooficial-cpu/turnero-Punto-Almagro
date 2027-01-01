@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { FormError } from '../../../shared/ui/feedback.jsx';
 import { Icon } from '../../../shared/ui/Icon.jsx';
@@ -7,6 +7,7 @@ import { ConfirmDialog } from '../../../shared/ui/Modal.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { money } from '../../../shared/utils/format.js';
 import { adminBoxesApi } from '../../boxes/index.js';
+import { useSyncedText } from '../hooks/useSyncedText.js';
 import { isAmount, parseAmount } from '../utils/amount.js';
 import { PhotoControl } from './CatalogPanels.jsx';
 import './boxes.css';
@@ -29,20 +30,22 @@ const READ = {
     return [n, !(isAmount(n) && n > 0) && 'Poné cuánto sale la hora: un número sin centavos.'];
   },
 };
+const valueOf = (key, text) => READ[key](text)[0];
 
 /** Un box: sus fotos y sus datos. Cada dato se guarda al salir del campo; si está mal, lo dice y no lo borra. */
 function BoxCard({ box, price, busy, onLeave }) {
   const toast = useToast();
   const refresh = useRefreshAll();
-  const [text, setText] = useState({
+  const saved = {
     name: box.name,
     pricePerHour: String(price),
     desc: box.desc ?? '',
     ideal: box.ideal ?? '',
-  });
+  };
+  const [text, setText] = useSyncedText(saved, valueOf);
   const [wrong, setWrong] = useState({}); // qué está mal en cada campo: se avisa hasta que se corrija
   const [refused, setRefused] = useState(''); // lo que no aceptó el servidor
-  const sent = useRef({}); // lo último que se mandó de cada dato: la lista tarda en traerlo
+  const [sent, setSent] = useState({}); // lo último que se mandó de cada dato, y sobre cuál: la lista tarda en traerlo
   const problem = Object.values(wrong).find(Boolean) || refused;
   const save = useMutation({
     scope: { id: `box-${box.id}` }, // de a uno: dos cambios seguidos no se pisan
@@ -53,16 +56,10 @@ function BoxCard({ box, price, busy, onLeave }) {
       toast(patch.pricePerHour ? `Guardado: ${money(patch.pricePerHour)} la hora.` : 'Guardado.');
     },
     onError: (err, patch) => {
-      for (const key of Object.keys(patch)) delete sent.current[key];
+      setSent((x) => Object.fromEntries(Object.entries(x).filter(([key]) => !(key in patch))));
       setRefused(err.message);
     },
   });
-  const saved = {
-    name: box.name,
-    pricePerHour: price,
-    desc: box.desc ?? '',
-    ideal: box.ideal ?? '',
-  };
   const field = (key) => ({
     value: text[key],
     onChange: (e) => setText((x) => ({ ...x, [key]: e.target.value })),
@@ -70,8 +67,9 @@ function BoxCard({ box, price, busy, onLeave }) {
       const [value, bad] = READ[key](text[key]);
       setWrong((x) => ({ ...x, [key]: bad }));
       if (key === 'ideal') setText((x) => ({ ...x, ideal: value })); // que vea cómo queda
-      if (bad || value === (sent.current[key] ?? saved[key])) return;
-      sent.current[key] = value;
+      const last = sent[key]?.over === saved[key] ? sent[key].value : valueOf(key, saved[key]);
+      if (bad || value === last) return;
+      setSent((x) => ({ ...x, [key]: { value, over: saved[key] } }));
       setRefused('');
       save.mutate({ [key]: value });
     },
@@ -118,7 +116,7 @@ function BoxCard({ box, price, busy, onLeave }) {
             save.mutate({ active: !active });
           }}
         >
-          {active ? 'Desactivar' : 'Volver a activar'}
+          {active ? 'Desactivar' : 'Activar'}
         </button>
         {onLeave && (
           <button
@@ -133,7 +131,9 @@ function BoxCard({ box, price, busy, onLeave }) {
         )}
       </div>
       {/* Abajo de todo: si aparece un aviso, los botones no se corren justo cuando se los toca. */}
-      {!active && <p className="small muted">Desactivado: no aparece para reservar.</p>}
+      {!active && (
+        <p className="small muted">Desactivado: no aparece para reservar hasta que toques «Activar».</p>
+      )}
       <FormError>{problem}</FormError>
     </li>
   );
@@ -156,7 +156,7 @@ export function BoxesPanel({ boxes, price }) {
   });
   const add = useMutation({
     mutationFn: adminBoxesApi.create,
-    ...options((b) => `Agregaste ${b.name}. Ponele sus fotos y su precio.`),
+    ...options((b) => `Agregaste ${b.name}. Ponele su precio y sus fotos, y activalo.`),
   });
   const remove = useMutation({
     mutationFn: (b) => adminBoxesApi.remove(b.id),
@@ -200,7 +200,8 @@ export function BoxesPanel({ boxes, price }) {
             type="button"
             className="box-card-new"
             disabled={busy}
-            onClick={() => add.mutate({ name: nextName() })}
+            // Desactivado: si no, se podía reservar y pagar antes de que ella lo completara.
+            onClick={() => add.mutate({ name: nextName(), active: false })}
           >
             <Icon name="plus" size={22} />
             Agregar un consultorio

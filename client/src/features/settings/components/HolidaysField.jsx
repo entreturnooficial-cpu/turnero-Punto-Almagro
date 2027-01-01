@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { addDays, fmtDateShort, today } from '../../../shared/utils/format.js';
-import { adminSettingsApi } from '../api/settings.api.js';
+import { useHolidays } from '../hooks/useSettings.js';
 
 /** «Mar 8/12», y con el año si no es el actual. */
 const dayLabel = (date) =>
@@ -19,11 +18,13 @@ function Booked({ n }) {
 
 /**
  * Ajustes → feriados y días cerrados. Los feriados nacionales salen solos y están cerrados; ella marca los que
- * atiende igual y agrega otros días (puentes, vacaciones). Se guarda con el resto del formulario.
+ * atiende igual y agrega otros días (puentes, vacaciones). Se guarda con el resto del formulario (saved: los cerrados
+ * que ya están guardados).
  */
-export function HolidaysField({ openHolidays, closedDates, onChange }) {
-  const q = useQuery({ queryKey: ['settings', 'holidays'], queryFn: adminSettingsApi.holidays });
+export function HolidaysField({ openHolidays, closedDates, saved, onChange }) {
+  const q = useHolidays();
   const [date, setDate] = useState('');
+  const [added, setAdded] = useState(null); // el que entró en la lista por lo que hay en el campo: si se corrige, se cambia
   const holidays = q.data?.holidays ?? [];
   const booked = q.data?.booked ?? {};
   const extra = closedDates.filter((d) => d >= today());
@@ -34,10 +35,18 @@ export function HolidaysField({ openHolidays, closedDates, onChange }) {
         ? openHolidays.filter((x) => x !== d)
         : [...openHolidays, d].sort(),
     });
-  const add = () => {
-    if (date && date >= today() && !closedDates.includes(date))
-      onChange({ closedDates: [...closedDates, date].sort() });
+  /** Con elegirlo alcanza: quien guardaba sin tocar «Agregar» creía que ese día había quedado cerrado. */
+  const choose = (next) => {
+    const others = closedDates.filter((d) => d !== added || saved.includes(d));
+    const isNew = next >= today() && !others.includes(next);
+    setDate(next);
+    setAdded(isNew ? next : null);
+    if (isNew || added) onChange({ closedDates: isNew ? [...others, next].sort() : others });
+  };
+  /** Al salir del campo, con Enter o con «Agregar», queda vacío para elegir otro. */
+  const done = () => {
     setDate('');
+    setAdded(null);
   };
 
   return (
@@ -76,10 +85,16 @@ export function HolidaysField({ openHolidays, closedDates, onChange }) {
             value={date}
             min={today()}
             max={addDays(today(), 730)}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={(e) => choose(e.target.value)}
+            onBlur={done}
+            onKeyDown={(e) => {
+              if (e.key !== 'Enter') return;
+              e.preventDefault(); // que no guarde el formulario
+              done();
+            }}
           />
         </label>
-        <button type="button" className="btn btn-ghost" onClick={add} disabled={!date}>
+        <button type="button" className="btn btn-ghost" onClick={done} disabled={!date}>
           Agregar
         </button>
       </div>

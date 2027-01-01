@@ -1,14 +1,14 @@
 import { Link, useBeforeUnload, useBlocker } from 'react-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { ErrorState, FormError, PageLoader } from '../../../shared/ui/feedback.jsx';
 import { ConfirmDialog } from '../../../shared/ui/Modal.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { useRefreshAll } from '../../../shared/hooks/useRefreshAll.js';
-import { DAYS_SHORT, minToStr, strToMin } from '../../../shared/utils/format.js';
+import { DAYS, DAYS_SHORT, minToStr, strToMin, weekday } from '../../../shared/utils/format.js';
 import { useBoxes } from '../../boxes/index.js';
 import { adminSettingsApi } from '../api/settings.api.js';
-import { useSettings } from '../hooks/useSettings.js';
+import { FRESH, useHolidays, useSettings } from '../hooks/useSettings.js';
 import { BrandingPanel } from '../components/BrandingPanel.jsx';
 import { LinkPanel } from '../components/LinkPanel.jsx';
 import { Icon } from '../../../shared/ui/Icon.jsx';
@@ -33,6 +33,25 @@ const DEPOSIT_FROM = [
 ];
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
 const DAY = 24 * 60;
+/** Lo que los términos suelen nombrar: si cambia esto y ellos no, pueden quedar diciendo otra cosa. */
+const IN_TERMS = [
+  'depositFrom',
+  'depositPct',
+  'depositNonRefundable',
+  'maxBalances',
+  'cancelDays',
+  'lateRefundPct',
+  'rescheduleMax',
+  'rescheduleDaysBefore',
+];
+/** El nombre de los campos con tope, como se ve en el formulario y en el error. */
+const LABEL = {
+  cancelDays: 'Anticipación para devolución total (días)',
+  lateRefundPct: 'Devolución si pagó el total y cancela tarde (%)',
+  bookingWeeksAhead: 'Se puede reservar hasta (semanas)',
+  rescheduleDaysBefore: 'Cambiar de día hasta (días antes)',
+  billingPos: 'Punto de venta (web services)',
+};
 
 /** Pasa los ajustes al formato del formulario (horas como "08:00", números como texto). */
 function toForm(s) {
@@ -64,32 +83,39 @@ function toForm(s) {
   };
 }
 
-/** Revisa el formulario y arma el cambio para la API. Devuelve { error } o { patch }. */
-function toPatch(f) {
+/** Revisa el formulario y arma el cambio para la API. Devuelve { error } o { patch }. saved: cómo estaba guardado. */
+function toPatch(f, saved) {
   if (!f.open || !f.close) return { error: 'Completá a qué hora abre y a qué hora cierra.' };
   const openMin = strToMin(f.open);
   const closeMin = strToMin(f.close) || DAY; // cerrar a las 00:00 es cerrar a la medianoche
   const slotHours = Number(f.slotHours);
   const num = (v) => (v === '' ? NaN : Number(v));
+  /** Los mismos topes que controla el servidor: si no es un entero entre esos dos, dice en qué campo. */
+  const wrong = (k, min, max) =>
+    !(Number.isInteger(num(f[k])) && num(f[k]) >= min && num(f[k]) <= max) && {
+      error: `${LABEL[k]}: ingresá un número entero de ${min} a ${max}.`,
+    };
   if (closeMin <= openMin) return { error: 'La hora de cierre tiene que ser posterior a la de apertura.' };
   if (closeMin - openMin < slotHours * 60)
     return { error: 'El horario de atención es más corto que un turno.' };
   if (!f.openDays.length) return { error: 'Elegí al menos un día de atención.' };
   const depositPct = f.depositFrom === '' ? undefined : num(f.depositPct); // sin seña, el porcentaje no se ve ni se toca
-  const cancelDays = num(f.cancelDays);
   const lateRefundPct = num(f.lateRefundPct);
-  if (depositPct !== undefined && !(depositPct >= 0 && depositPct <= 100))
-    return { error: 'La seña tiene que ser un porcentaje entre 0 y 100.' };
-  if (!Number.isInteger(cancelDays) || cancelDays < 0) return { error: 'Revisá los días de anticipación.' };
+  // Si ya estaba guardada en 0 o en 100, deja cambiar lo demás.
+  const newDeposit = f.depositFrom !== saved.depositFrom || f.depositPct !== saved.depositPct;
+  if (depositPct !== undefined && newDeposit && !(depositPct >= 1 && depositPct <= 99))
+    return {
+      error: 'La seña va de 1 a 99 %. Si no querés que dejen seña, elegí «Nunca: se paga el total».',
+    };
   if (!(lateRefundPct >= 0 && lateRefundPct <= 100))
-    return { error: 'La devolución tardía tiene que ser un porcentaje entre 0 y 100.' };
+    return { error: `${LABEL.lateRefundPct}: ingresá un número de 0 a 100.` };
+  const number =
+    wrong('cancelDays', 0, 60) ||
+    wrong('bookingWeeksAhead', 1, 52) ||
+    wrong('rescheduleDaysBefore', 0, 60) ||
+    (f.billingPos !== '' && wrong('billingPos', 1, 99998));
+  if (number) return number;
   if (!f.terms.trim()) return { error: 'Los términos no pueden quedar vacíos.' };
-  const weeks = num(f.bookingWeeksAhead);
-  if (!Number.isInteger(weeks) || weeks < 1 || weeks > 52)
-    return { error: 'Revisá hasta cuántas semanas se puede reservar (1 a 52).' };
-  const days = num(f.rescheduleDaysBefore);
-  if (!Number.isInteger(days) || days < 0)
-    return { error: 'Revisá los días de anticipación para cambiar un turno.' };
   if (f.privacyText.trim().length < 50) return { error: 'El aviso de datos personales es demasiado corto.' };
   const billingCuit = f.billingCuit.replace(/[\s-]/g, '');
   if (billingCuit && !/^\d{11}$/.test(billingCuit))
@@ -103,10 +129,10 @@ function toPatch(f) {
       openHolidays: f.openHolidays,
       closedDates: f.closedDates,
       depositPct,
-      cancelDays,
+      cancelDays: num(f.cancelDays),
       lateRefundPct,
       terms: f.terms.trim(),
-      bookingWeeksAhead: weeks,
+      bookingWeeksAhead: num(f.bookingWeeksAhead),
       payWindowMin: Number(f.payWindowMin),
       maxBalances: f.maxBalances === '' ? null : Number(f.maxBalances),
       depositFrom: f.depositFrom === '' ? null : Number(f.depositFrom),
@@ -114,7 +140,7 @@ function toPatch(f) {
       machineMinHours: Number(f.machineMinHours),
       machinesMove: f.machinesMove,
       rescheduleMax: Number(f.rescheduleMax),
-      rescheduleDaysBefore: days,
+      rescheduleDaysBefore: num(f.rescheduleDaysBefore),
       privacyText: f.privacyText.trim(),
       billing: {
         cuit: billingCuit,
@@ -130,15 +156,31 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Lo que cambió respecto de lo guardado: así no se pisa lo que se haya tocado en otra pestaña o desde el celular. */
 function changesIn(patch, saved) {
-  const before = toPatch(saved).patch ?? {};
+  const before = toPatch(saved, saved).patch ?? {};
   return Object.fromEntries(Object.entries(patch).filter(([k, v]) => !same(v, before[k])));
+}
+
+/** Destildar un día no cancela lo que ya está reservado: se avisa, como al cerrar una fecha. */
+function StillBooked({ days }) {
+  const booked = Object.entries(useHolidays().data?.booked ?? {});
+  return days.map((d) => {
+    const n = booked.reduce((sum, [date, count]) => (weekday(date) === d ? sum + count : sum), 0);
+    const day = DAYS[d].toLowerCase();
+    return n > 0 ? (
+      <p key={d} className="small warn-text">
+        {n === 1
+          ? `Hay 1 reserva un ${day}: sigue en pie.`
+          : `Hay ${n} reservas los ${day.replace(/o$/, 'os')}: siguen en pie.`}
+      </p>
+    ) : null;
+  });
 }
 
 function SettingsForm({ settings }) {
   const latest = useMemo(() => toForm(settings), [settings]);
   const [saved, setSaved] = useState(latest);
   const [f, setF] = useState(latest);
-  const [problem, setProblem] = useState(null);
+  const [tried, setTried] = useState(false); // quiso guardar con algo mal: se le dice hasta que lo corrija
   const unsaved = Object.keys(f).some((k) => !same(f[k], saved[k]));
   if (saved !== latest) {
     // Se guardó acá o en otro lado: se pone al día lo que en este formulario no se tocó.
@@ -164,11 +206,15 @@ function SettingsForm({ settings }) {
       toast('No se pudo copiar el CUIT.', { kind: 'error' });
     }
   };
+  const [checkTerms, setCheckTerms] = useState(false);
+  const termsRef = useRef(null);
   const save = useMutation({
     mutationFn: adminSettingsApi.update,
-    onSuccess: () => {
+    onSuccess: (_settings, patch) => {
       refresh();
-      toast('Cambios guardados.');
+      // El cartel de los términos ya dice que se guardó: con el aviso encima no se podía leer.
+      if (!('terms' in patch) && IN_TERMS.some((k) => k in patch)) setCheckTerms(true);
+      else toast('Cambios guardados.');
     },
   });
 
@@ -181,11 +227,11 @@ function SettingsForm({ settings }) {
 
   const submit = (e) => {
     e.preventDefault();
-    const { error, patch } = toPatch(f);
-    setProblem(error ?? null);
-    if (error) return;
-    save.mutate(changesIn(patch, saved));
+    const { error, patch } = toPatch(f, saved);
+    setTried(Boolean(error));
+    if (!error) save.mutate(changesIn(patch, saved));
   };
+  const problem = tried && toPatch(f, saved).error;
 
   const field = (label, k, props = {}) => (
     <label className="field">
@@ -221,10 +267,12 @@ function SettingsForm({ settings }) {
             </label>
           ))}
         </div>
+        <StillBooked days={saved.openDays.filter((d) => !f.openDays.includes(d))} />
       </fieldset>
       <HolidaysField
         openHolidays={f.openHolidays}
         closedDates={f.closedDates}
+        saved={saved.closedDates}
         onChange={(change) => setF((x) => ({ ...x, ...change }))}
       />
 
@@ -263,12 +311,12 @@ function SettingsForm({ settings }) {
 
       <h2 className="card-title">Cancelaciones</h2>
       <div className="grid-3">
-        {field('Anticipación para devolución total (días)', 'cancelDays', {
+        {field(LABEL.cancelDays, 'cancelDays', {
           type: 'number',
           min: 0,
           max: 60,
         })}
-        {field('Devolución si pagó el total y cancela tarde (%)', 'lateRefundPct', {
+        {field(LABEL.lateRefundPct, 'lateRefundPct', {
           type: 'number',
           min: 0,
           max: 100,
@@ -278,7 +326,7 @@ function SettingsForm({ settings }) {
 
       <h2 className="card-title">Reglas de reserva y pago</h2>
       <div className="grid-3">
-        {field('Se puede reservar hasta (semanas)', 'bookingWeeksAhead', { type: 'number', min: 1, max: 52 })}
+        {field(LABEL.bookingWeeksAhead, 'bookingWeeksAhead', { type: 'number', min: 1, max: 52 })}
         <label className="field">
           <span>Plazo para pagar</span>
           <select value={f.payWindowMin} onChange={set('payWindowMin')}>
@@ -312,7 +360,7 @@ function SettingsForm({ settings }) {
             ))}
           </select>
         </label>
-        {field('Cambiar de día hasta (días antes)', 'rescheduleDaysBefore', {
+        {field(LABEL.rescheduleDaysBefore, 'rescheduleDaysBefore', {
           type: 'number',
           min: 0,
           max: 60,
@@ -366,7 +414,7 @@ function SettingsForm({ settings }) {
         <span>
           Un punto por línea. Si los cambiás, los profesionales los vuelven a aceptar en su próxima reserva.
         </span>
-        <textarea rows={7} value={f.terms} onChange={set('terms')} maxLength={10000} />
+        <textarea ref={termsRef} rows={7} value={f.terms} onChange={set('terms')} maxLength={10000} />
       </label>
 
       <h2 className="card-title">Aviso de datos personales</h2>
@@ -430,12 +478,13 @@ function SettingsForm({ settings }) {
       <div className="grid-3">
         {field('CUIT del consultorio', 'billingCuit', { type: 'text', inputMode: 'numeric' })}
         {field('Razón social', 'billingName', { type: 'text', maxLength: 120 })}
-        {field('Punto de venta (web services)', 'billingPos', { type: 'number', min: 1 })}
+        {field(LABEL.billingPos, 'billingPos', { type: 'number', min: 1 })}
         {field('Domicilio comercial', 'billingAddress', { type: 'text', maxLength: 200 })}
       </div>
 
-      <FormError>{problem ?? save.error?.message}</FormError>
       <div className={`form-actions${unsaved ? ' unsaved' : ''}`}>
+        {/* Acá, que queda a la vista: más arriba, al tocar «Guardar» desde la mitad no se veía. */}
+        <FormError>{problem || save.error?.message}</FormError>
         {unsaved && <p role="status">Tenés cambios sin guardar.</p>}
         <button type="submit" className="btn btn-primary" disabled={!unsaved || save.isPending}>
           {save.isPending && <span className="spinner" aria-hidden="true" />}
@@ -453,6 +502,23 @@ function SettingsForm({ settings }) {
       >
         <p>Hiciste cambios en los horarios, la seña o las reglas y todavía no los guardaste.</p>
       </ConfirmDialog>
+      <ConfirmDialog
+        open={checkTerms}
+        title="Revisá los términos y condiciones"
+        okLabel="Ver los términos"
+        cancelLabel="Ya dicen lo mismo"
+        onOk={() => {
+          setCheckTerms(false);
+          setTimeout(() => termsRef.current?.focus()); // la ventana, al cerrarse, devuelve el foco adonde estaba
+        }}
+        onClose={() => setCheckTerms(false)}
+      >
+        <p>
+          <strong>Cambios guardados.</strong> Como tocaste la seña, los saldos, las cancelaciones o los
+          cambios de día, fijate que los términos no digan otra cosa: es lo que cada profesional acepta al
+          reservar.
+        </p>
+      </ConfirmDialog>
     </form>
   );
 }
@@ -460,8 +526,8 @@ function SettingsForm({ settings }) {
 /** Ajustes: el link, cómo se ve la página, los boxes, los horarios, los precios, las reglas y Mercado Pago. */
 export function SettingsPage() {
   useTitle('Ajustes');
-  const settings = useSettings();
-  const boxes = useBoxes();
+  const settings = useSettings(FRESH);
+  const boxes = useBoxes(FRESH);
   const ready = settings.data && boxes.data;
   const error = settings.error ?? boxes.error;
   return (
@@ -469,7 +535,10 @@ export function SettingsPage() {
       <section className="page-head">
         <div>
           <h1>Ajustes</h1>
-          <p className="muted">Los cambios se aplican enseguida en la agenda.</p>
+          <p className="muted">
+            Los consultorios se guardan solos. Los horarios, la seña y las reglas, cuando tocás «Guardar
+            cambios».
+          </p>
         </div>
         <div className="head-actions">
           <a className="btn btn-ghost" href={PREVIEW_URL} target="_blank" rel="noopener">
@@ -479,7 +548,7 @@ export function SettingsPage() {
         </div>
       </section>
       {!ready && !error && <PageLoader />}
-      {error && (
+      {!ready && error && (
         <ErrorState
           error={error}
           onRetry={() => {
