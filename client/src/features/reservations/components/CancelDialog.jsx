@@ -45,6 +45,7 @@ export function CancelDialog({ reservation, onClose }) {
           {preview.data && (
             <>
               <p className="muted">{preview.data.rule}</p>
+              {preview.data.note && <p className="small warn-text">{preview.data.note}</p>}
               <div className="refund-box">
                 <span>Te devolvemos</span>
                 <strong>{money(preview.data.amount)}</strong>

@@ -24,14 +24,37 @@ export function createCancellationsService({
     if (isPast(r.date, r.start, now())) throw badRequest('El turno ya empezó: no se puede cancelar.');
   }
 
+  /**
+   * Con seña se reservan depositFrom turnos o más juntos. Si todavía no los pagó y cancela alguno, los que quedan
+   * pueden no alcanzar: esos se pagan enteros (si no, con cuatro y cancelar tres se dejaba seña por uno solo).
+   * Devuelve cuántos quedan así; 0 si no cambia nada. Cuando fijó menos porque había semanas ocupadas, cuentan los que
+   * reservó. Lo que cancela la administración no le cambia nada.
+   */
+  async function leftWithoutDeposit(r, settings, byAdmin) {
+    const from = settings.depositFrom;
+    if (byAdmin || !r.groupId || r.payType !== 'sena' || r.status !== 'pendiente_pago' || !(from > 1))
+      return 0;
+    const [booked, unpaid] = await Promise.all([
+      reservationDao.countGroup(r.groupId),
+      reservationDao.findGroup(r.groupId, 'pendiente_pago'),
+    ]);
+    const left = unpaid.filter((x) => String(x._id) !== String(r._id)).length;
+    return left < Math.min(from, booked) ? left : 0;
+  }
+
   /** "Si cancelás hoy te devolvemos $X" (RF17). */
   async function preview(viewer, id) {
     const r = await bookingsService.getFor(viewer, id);
     assertCancellable(r);
     const settings = await settingsService.get();
-    const refund = refundFor(settings, r, now(), { byAdmin: viewer.role === 'admin' });
+    const byAdmin = viewer.role === 'admin';
+    const refund = refundFor(settings, r, now(), { byAdmin });
+    const whole = await leftWithoutDeposit(r, settings, byAdmin);
     return {
       ...refund,
+      ...(whole && {
+        note: `${whole > 1 ? `Los otros ${whole} turnos que reservaste con este los vas` : 'El otro turno que reservaste con este lo vas'} a tener que pagar completo${whole > 1 ? 's' : ''}: con seña se reservan ${settings.depositFrom} o más juntos.`,
+      }),
       policy: policyLines(settings, { sena: settings.depositFrom !== null || leftDeposit(r) }),
     };
   }
@@ -43,6 +66,7 @@ export function createCancellationsService({
     const byAdmin = viewer.role === 'admin';
     const settings = await settingsService.get();
     const refund = refundFor(settings, r, now(), { byAdmin });
+    const whole = await leftWithoutDeposit(r, settings, byAdmin);
     const updated = await reservationDao.cancel(
       r,
       {
@@ -56,6 +80,8 @@ export function createCancellationsService({
     );
     // Si dos pedidos llegan juntos, solo uno cancela. Tampoco si en el medio entró un pago o se quitó una máquina.
     if (!updated) throw conflict('La reserva cambió mientras la cancelabas. Revisala de nuevo.');
+
+    if (whole) await reservationDao.payGroupInFull(r.groupId);
 
     const tenant = r.tenant;
     const unpaidHold = r.status === 'pendiente_pago' && refund.amount === 0;

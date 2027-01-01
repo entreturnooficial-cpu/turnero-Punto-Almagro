@@ -1,5 +1,7 @@
 import { mailHtml, mailText } from '../utils/mail-html.util.js';
 
+const MAIL_TIMEOUT_MS = 10_000;
+
 /**
  * Envío de mails. Con RESEND_API_KEY usa Resend; si no, escribe el mail en el log (modo desarrollo).
  * Se manda con diseño y también en texto solo (para los programas que no muestran diseño).
@@ -22,6 +24,7 @@ export function createMailer(env, logger) {
               html: mailHtml(mail),
               text: mailText(mail),
             }),
+            signal: AbortSignal.timeout(MAIL_TIMEOUT_MS), // si no contesta, no deja esperando a quien reserva o cancela
           });
           if (!res.ok) throw new Error(`Resend respondió ${res.status}: ${await res.text()}`);
           return { provider: 'resend', ok: true };

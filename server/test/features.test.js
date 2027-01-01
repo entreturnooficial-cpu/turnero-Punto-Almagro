@@ -441,6 +441,43 @@ describe('reglas de reserva configurables', () => {
     expect((await t.book(t.laura, { dates: thursdays, payType: 'sena' })).status).toBe(201);
   });
 
+  it('si cancela algunos antes de pagarlos y no alcanzan para la seña, los que quedan se pagan enteros', async () => {
+    await Reservation.deleteMany({ tenant: t.data.users.laura._id });
+    await t.yanina.patch('/api/settings').send({ depositFrom: 3 });
+    const four = ['2026-11-30', '2026-12-07', '2026-12-14', '2026-12-21'];
+    const booked = (await t.book(t.laura, { dates: four, payType: 'sena' })).body.reservations;
+    const due = async (r) => (await t.laura.post(`/api/bookings/${r.id}/checkout`)).body.checkout.amount;
+    const preview = async (r) => (await t.laura.get(`/api/bookings/${r.id}/refund-preview`)).body;
+    const cancel = (who, r) => who.post(`/api/bookings/${r.id}/cancel`);
+    expect(await due(booked[0])).toBe(80000); // cuatro señas
+
+    // Quedan tres: alcanza.
+    expect(await preview(booked[3])).not.toHaveProperty('note');
+    await cancel(t.laura, booked[3]);
+    expect(await due(booked[0])).toBe(60000);
+    // Con dos ya no: se le avisa antes, y esos se pagan enteros.
+    expect((await preview(booked[2])).note).toBe(
+      'Los otros 2 turnos que reservaste con este los vas a tener que pagar completos: con seña se reservan 3 o más juntos.',
+    );
+    await cancel(t.laura, booked[2]);
+    expect(await due(booked[0])).toBe(80000); // 2 × $40.000
+    await cancel(t.laura, booked[1]);
+    expect(await due(booked[0])).toBe(40000);
+  });
+
+  it('si fijó menos porque había semanas ocupadas, o si cancela la administradora, la seña sigue', async () => {
+    await Reservation.deleteMany({ tenant: t.data.users.laura._id });
+    await t.yanina.patch('/api/settings').send({ depositFrom: 4 });
+    // Cuatro martes menos el feriado del 8/12: reservó tres.
+    const dates = ['2026-12-01', '2026-12-15', '2026-12-22'];
+    const booked = (await t.book(t.laura, { dates, payType: 'sena' })).body.reservations;
+    await t.yanina.post(`/api/bookings/${booked[2].id}/cancel`);
+    const due = await t.laura.post(`/api/bookings/${booked[0].id}/checkout`);
+    expect(due.body.checkout.amount).toBe(40000); // dos señas
+    await t.laura.post(`/api/bookings/${booked[1].id}/cancel`);
+    expect((await t.laura.post(`/api/bookings/${booked[0].id}/checkout`)).body.checkout.amount).toBe(40000); // uno entero
+  });
+
   it('si la única semana libre es una, se paga como un turno suelto', async () => {
     await Reservation.deleteMany({ tenant: t.data.users.laura._id });
     await t.yanina.patch('/api/settings').send({ depositFrom: 4 });

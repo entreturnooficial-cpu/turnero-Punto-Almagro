@@ -106,6 +106,18 @@ class ReservationMongoDao {
     return Reservation.find({ groupId, status }).populate(BOX).populate(TENANT).sort({ date: 1 });
   }
 
+  countGroup(groupId) {
+    return Reservation.countDocuments({ groupId });
+  }
+
+  /** Los que se reservaron juntos con seña y siguen sin pagar pasan a pagarse enteros. */
+  payGroupInFull(groupId) {
+    return Reservation.updateMany(
+      { groupId, status: 'pendiente_pago', payType: 'sena', paid: 0 },
+      { $set: { payType: 'total' } },
+    );
+  }
+
   findInDateRange(from, to) {
     return Reservation.find({ date: { $gte: from, $lte: to } });
   }
