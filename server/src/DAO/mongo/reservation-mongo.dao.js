@@ -42,6 +42,20 @@ class ReservationMongoDao {
     });
   }
 
+  /** Los turnos de una profesional que esperan el pago en ese box y horario, con el plazo en pie. */
+  findHeld(tenantId, { boxId, start, end }, instant) {
+    return Reservation.find({
+      tenant: tenantId,
+      box: boxId,
+      start,
+      end,
+      status: 'pendiente_pago',
+      holdUntil: { $gt: instant },
+    })
+      .populate(BOX)
+      .sort({ date: 1 });
+  }
+
   /** Lo que retuvo desde ese momento y no pagó: vencidas, con el plazo pasado, o que soltó ella. */
   findUnpaidHoldsSince(tenantId, since, instant) {
     return Reservation.find({
@@ -202,13 +216,14 @@ class ReservationMongoDao {
 
   /**
    * Suma el saldo pagado por Mercado Pago, solo si todavía se debe: si la reserva se canceló o el saldo ya se
-   * pagó (en efectivo, o con otro link), no hace nada y devuelve null.
+   * pagó (en efectivo, con otro link, o es este mismo pago), no hace nada y devuelve null.
    */
   payBalance(id, payment) {
     return Reservation.findOneAndUpdate(
       {
         _id: id,
         status: 'confirmada',
+        'payments.mpPaymentId': { $ne: payment.mpPaymentId },
         $expr: { $lte: [{ $add: ['$paid', payment.amount] }, '$total'] },
       },
       { $inc: { paid: payment.amount }, $push: { payments: payment } },

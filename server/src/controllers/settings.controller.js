@@ -4,14 +4,18 @@ import { requireAuth, requireRole } from '../middlewares/auth.middleware.js';
 import { settingsPatchBody } from '../validations/settings.validation.js';
 
 /** /api/settings: todos leen; solo la administradora cambia. */
-export function settingsController({ settingsService, availabilityService }) {
+export function settingsController({ settingsService, availabilityService, paymentsService }) {
   const router = Router();
   router.use(requireAuth);
 
-  /** Los datos de facturación (CUIT, domicilio) son solo para la administradora: cualquiera puede pedir una cuenta. */
+  /**
+   * Los datos de facturación (CUIT, domicilio) son solo para la administradora: cualquiera puede pedir una cuenta.
+   * canCharge: si se puede cobrar por Mercado Pago. Sin eso no se reserva, y la página lo dice antes de elegir.
+   */
   router.get('/', async (req, res) => {
     const settings = (await settingsService.get()).toJSON();
     if (req.user.role !== 'admin') delete settings.billing;
+    settings.canCharge = await paymentsService.canCharge();
     res.json({ settings });
   });
 

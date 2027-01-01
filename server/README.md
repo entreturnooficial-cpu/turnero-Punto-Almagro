@@ -61,7 +61,7 @@ La URL base es la variable `baseUrl` (`http://localhost:4000/api`). Para el link
 | `GET /api/users?status=` | admin | Inquilinos |
 | `GET /api/users/:id/summary` | admin | Ficha: abonado, horas, cancelaciones, próximos |
 | `PATCH /api/users/:id/status` | admin | Aprobar, rechazar o suspender |
-| `GET /api/settings` · `PATCH` | logueados · admin | Ajustes (precio, turnos, horario, seña, política, banco, términos) |
+| `GET /api/settings` · `PATCH` | logueados · admin | Ajustes (precio, turnos, horario, seña, política, banco, términos) y si se puede cobrar por MP (`canCharge`) |
 | `GET /api/boxes` · `POST` · `PATCH /:id` · `DELETE /:id` | logueados · admin | Boxes |
 | `GET /api/agenda?from=&to=` | aprobados | Agenda (máx. 42 días). Inquilino: `libre`, `reserva` (suya), `ocupado`. Admin: además nombres, `bloqueo` y `hueco` |
 | `POST /api/agenda/blocks` · `DELETE /:id[?undo=true]` | admin | Bloquear y liberar (deshacer restaura los ratos libres) |
@@ -94,6 +94,6 @@ La URL base es la variable `baseUrl` (`http://localhost:4000/api`). Para el link
 
 | Cuándo | Qué |
 |---|---|
-| Cada minuto | Vence las reservas no pagadas y avisa a la lista de espera |
+| Cada minuto | Termina los pagos que quedaron a medias (si el servidor se cortó justo), confirma los que Mercado Pago ya aprobó, vence las reservas no pagadas y avisa a la lista de espera |
 | Todos los días a las 10 | Recordatorio del turno de mañana |
 | Cada hora | Avisa a Yanina las transferencias con más de 24 h sin verificar |
