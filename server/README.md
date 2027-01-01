@@ -61,7 +61,7 @@ La URL base es la variable `baseUrl` (`http://localhost:4000/api`). Para el link
 | `GET /api/users?status=` | admin | Inquilinos |
 | `GET /api/users/:id/summary` | admin | Ficha: abonado, horas, cancelaciones, próximos |
 | `PATCH /api/users/:id/status` | admin | Aprobar, rechazar o suspender |
-| `GET /api/settings` · `PATCH` | logueados · admin | Ajustes (precio, turnos, horario, seña, política, banco, términos) y si se puede cobrar por MP (`canCharge`) |
+| `GET /api/settings` · `PATCH` | logueados · admin | Ajustes (precio, turnos, horario, seña, política, contacto, términos) y si se puede cobrar por MP (`canCharge`). Los de facturación y `contactEmail`, solo para la admin |
 | `GET /api/boxes` · `POST` · `PATCH /:id` · `DELETE /:id` | logueados · admin | Boxes |
 | `GET /api/agenda?from=&to=` | aprobados | Agenda (máx. 42 días). Inquilino: `libre`, `reserva` (suya), `ocupado`. Admin: además nombres, `bloqueo` y `hueco` |
 | `POST /api/agenda/blocks` · `DELETE /:id[?undo=true]` | admin | Bloquear y liberar (lo que tapaba se vuelve a publicar; deshacer uno semanal repone además los sueltos que absorbió) |

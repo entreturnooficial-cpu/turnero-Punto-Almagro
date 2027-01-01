@@ -1,12 +1,8 @@
 import { z } from 'zod';
 import { isValidCuit, IVA_CONDITIONS } from '../utils/cuit.util.js';
+import { emailField } from './common.validation.js';
 
-const email = z
-  .string({ error: 'Ingresá un mail válido.' })
-  .trim()
-  .toLowerCase()
-  .max(200)
-  .pipe(z.email('Ingresá un mail válido.'));
+const email = emailField();
 const password = z
   .string({ error: 'Ingresá una contraseña.' })
   .min(8, 'La contraseña tiene que tener al menos 8 caracteres.')

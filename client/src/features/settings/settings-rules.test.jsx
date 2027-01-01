@@ -41,7 +41,7 @@ describe('ajustes: lo que se guarda y lo que hay que saber', () => {
     await open();
     expect(
       screen.getByText(
-        'Los consultorios se guardan solos. Los horarios, la seña y las reglas, cuando tocás «Guardar cambios».',
+        'Los consultorios se guardan solos. El contacto, los horarios, la seña y las reglas, cuando tocás «Guardar cambios».',
       ),
     ).toBeInTheDocument();
   });

@@ -60,6 +60,13 @@ describe('las fotos de la entrada', () => {
     expect(shown()).toBe('/foto-2');
   });
 
+  it('si sacan la que se está mirando, pasa a la última que queda', () => {
+    const { rerender } = render(<Hero photos={photos}>Presentación</Hero>);
+    fireEvent.click(screen.getByRole('button', { name: 'Foto 3' }));
+    rerender(<Hero photos={photos.slice(0, 2)}>Presentación</Hero>);
+    expect(shown()).toBe('/foto-1');
+  });
+
   it('no se mueven solas si la persona pidió menos movimiento, ni si hay una sola', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: true }));
     const { unmount } = render(<Hero photos={photos}>Presentación</Hero>);

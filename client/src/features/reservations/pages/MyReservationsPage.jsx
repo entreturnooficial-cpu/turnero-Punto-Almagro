@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { WhatsAppLink } from '../../../shared/contact/WhatsAppLink.jsx';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { EmptyState, ErrorState, PageLoader } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
@@ -115,7 +116,11 @@ export function MyReservationsPage() {
 
       {!canBook && (
         <p className="form-error" role="status">
-          Tu cuenta está suspendida: podés ver, pagar y cancelar tus turnos, pero no reservar otros.
+          Tu cuenta está suspendida: podés ver, pagar y cancelar tus turnos, pero no reservar otros.{' '}
+          <WhatsAppLink
+            className="inline-link"
+            about="Te escribo porque mi cuenta de Punto Almagro está suspendida."
+          />
         </p>
       )}
 

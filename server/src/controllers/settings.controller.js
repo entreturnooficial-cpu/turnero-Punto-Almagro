@@ -3,18 +3,18 @@ import { validate } from '../middlewares/validate.middleware.js';
 import { requireAuth, requireRole } from '../middlewares/auth.middleware.js';
 import { settingsPatchBody } from '../validations/settings.validation.js';
 
+/** Lo que ve solo la administradora: cualquiera puede pedir una cuenta. El número para escribirle va en /api/public. */
+const PRIVATE = ['billing', 'contactEmail', 'whatsapp', 'whatsappLink'];
+
 /** /api/settings: todos leen; solo la administradora cambia. */
 export function settingsController({ settingsService, availabilityService, paymentsService }) {
   const router = Router();
   router.use(requireAuth);
 
-  /**
-   * Los datos de facturación (CUIT, domicilio) son solo para la administradora: cualquiera puede pedir una cuenta.
-   * canCharge: si se puede cobrar por Mercado Pago. Sin eso no se reserva, y la página lo dice antes de elegir.
-   */
+  /** canCharge: si se puede cobrar por Mercado Pago. Sin eso no se reserva, y la página lo dice antes de elegir. */
   router.get('/', async (req, res) => {
     const settings = (await settingsService.get()).toJSON();
-    if (req.user.role !== 'admin') delete settings.billing;
+    if (req.user.role !== 'admin') for (const key of PRIVATE) delete settings[key];
     settings.canCharge = await paymentsService.canCharge();
     res.json({ settings });
   });

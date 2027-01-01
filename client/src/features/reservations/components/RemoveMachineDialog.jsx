@@ -1,3 +1,4 @@
+import { HowToAsk } from '../../../shared/contact/WhatsAppLink.jsx';
 import { ConfirmDialog } from '../../../shared/ui/Modal.jsx';
 import { FormError, Spinner } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
@@ -52,7 +53,10 @@ export function RemoveMachineDialog({ reservation, machine, isAdmin = false, onC
       {preview.isPending && <Spinner label="Calculando la devolución…" />}
       {preview.data && !preview.error && (
         <>
-          <p className="muted">{preview.data.rule}</p>
+          <p className="muted">
+            {preview.data.rule}
+            <HowToAsk text={preview.data.rule} />
+          </p>
           {preview.data.allowed && (
             <div className="refund-box">
               <span>{isAdmin ? 'Se devuelve' : 'Te devolvemos'}</span>

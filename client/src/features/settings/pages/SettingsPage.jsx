@@ -53,9 +53,24 @@ const LABEL = {
   billingPos: 'Punto de venta (web services)',
 };
 
+const trim = (v) => v.trim();
+/** Cómo se guarda lo que se escribe: sin espacios de más, el mail en minúsculas, la CUIT sin guiones. */
+const TIDY = {
+  whatsapp: trim,
+  contactEmail: (v) => v.trim().toLowerCase(),
+  terms: trim,
+  privacyText: trim,
+  billingCuit: (v) => v.replace(/[\s-]/g, ''),
+  billingName: trim,
+  billingAddress: trim,
+};
+const tidy = (k, v) => TIDY[k]?.(v) ?? v;
+
 /** Pasa los ajustes al formato del formulario (horas como "08:00", números como texto). */
 function toForm(s) {
   return {
+    whatsapp: s.whatsapp ?? '',
+    contactEmail: s.contactEmail ?? '',
     slotHours: String(s.slotHours),
     open: minToStr(s.openMin),
     close: minToStr(s.closeMin % DAY), // a las 24 el campo lo muestra como 00:00
@@ -90,6 +105,7 @@ function toPatch(f, saved) {
   const closeMin = strToMin(f.close) || DAY; // cerrar a las 00:00 es cerrar a la medianoche
   const slotHours = Number(f.slotHours);
   const num = (v) => (v === '' ? NaN : Number(v));
+  const text = (k) => tidy(k, f[k]);
   /** Los mismos topes que controla el servidor: si no es un entero entre esos dos, dice en qué campo. */
   const wrong = (k, min, max) =>
     !(Number.isInteger(num(f[k])) && num(f[k]) >= min && num(f[k]) <= max) && {
@@ -115,13 +131,15 @@ function toPatch(f, saved) {
     wrong('rescheduleDaysBefore', 0, 60) ||
     (f.billingPos !== '' && wrong('billingPos', 1, 99998));
   if (number) return number;
-  if (!f.terms.trim()) return { error: 'Los términos no pueden quedar vacíos.' };
-  if (f.privacyText.trim().length < 50) return { error: 'El aviso de datos personales es demasiado corto.' };
-  const billingCuit = f.billingCuit.replace(/[\s-]/g, '');
+  if (!text('terms')) return { error: 'Los términos no pueden quedar vacíos.' };
+  if (text('privacyText').length < 50) return { error: 'El aviso de datos personales es demasiado corto.' };
+  const billingCuit = text('billingCuit');
   if (billingCuit && !/^\d{11}$/.test(billingCuit))
     return { error: 'La CUIT del consultorio tiene que tener 11 números.' };
   return {
     patch: {
+      whatsapp: text('whatsapp'),
+      contactEmail: text('contactEmail'),
       slotHours,
       openMin,
       closeMin,
@@ -131,7 +149,7 @@ function toPatch(f, saved) {
       depositPct,
       cancelDays: num(f.cancelDays),
       lateRefundPct,
-      terms: f.terms.trim(),
+      terms: text('terms'),
       bookingWeeksAhead: num(f.bookingWeeksAhead),
       payWindowMin: Number(f.payWindowMin),
       maxBalances: f.maxBalances === '' ? null : Number(f.maxBalances),
@@ -141,11 +159,11 @@ function toPatch(f, saved) {
       machinesMove: f.machinesMove,
       rescheduleMax: Number(f.rescheduleMax),
       rescheduleDaysBefore: num(f.rescheduleDaysBefore),
-      privacyText: f.privacyText.trim(),
+      privacyText: text('privacyText'),
       billing: {
         cuit: billingCuit,
-        businessName: f.billingName.trim(),
-        address: f.billingAddress.trim(),
+        businessName: text('billingName'),
+        address: text('billingAddress'),
         pointOfSale: f.billingPos ? Number(f.billingPos) : null,
       },
     },
@@ -184,6 +202,57 @@ async function saveChanges({ patch, saved }) {
   return adminSettingsApi.update({ ...patch, ...Object.fromEntries(joined) });
 }
 
+/** Cómo le hablan: el botón de WhatsApp y adónde va lo que contestan a un mail. link: el número guardado, para probarlo. */
+function ContactFields({ f, set, link }) {
+  return (
+    <div className="grid-2">
+      <div className="field">
+        <label htmlFor="set-whatsapp">Tu WhatsApp</label>
+        <input
+          id="set-whatsapp"
+          type="tel"
+          placeholder="11 2345-6789"
+          maxLength={40}
+          value={f.whatsapp}
+          onChange={set('whatsapp')}
+          aria-describedby="set-whatsapp-hint"
+        />
+        <p className="muted small" id="set-whatsapp-hint">
+          Con tu número aparece un botón para escribirte: en la entrada, en «Tu cuenta», en el Reglamento, en
+          los mails y cada vez que la página les dice que hablen con vos. Lo ve cualquiera que abra tu página.
+        </p>
+        {link && (
+          <a
+            className="link-btn small"
+            href={`https://wa.me/${link}`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Probarlo: se tiene que abrir tu chat
+          </a>
+        )}
+      </div>
+      <div className="field">
+        <label htmlFor="set-mail">Mail donde te llegan las respuestas</label>
+        <input
+          id="set-mail"
+          type="email"
+          inputMode="email"
+          maxLength={200}
+          value={f.contactEmail}
+          onChange={set('contactEmail')}
+          aria-describedby="set-mail-hint"
+        />
+        <p className="muted small" id="set-mail-hint">
+          Cuando alguien contesta un mail de la página, te llega acá, y va a ver esta dirección. Si la dejás
+          vacía, no le llega a nadie. Los de confirmar la cuenta y cambiar la contraseña no se contestan:
+          traen un link personal.
+        </p>
+      </div>
+    </div>
+  );
+}
+
 /** Destildar un día no cancela lo que ya está reservado: se avisa, como al cerrar una fecha. */
 function StillBooked({ days }) {
   const booked = Object.entries(useHolidays().data?.booked ?? {});
@@ -215,7 +284,9 @@ function SettingsForm({ settings }) {
     // Se guardó acá o en otro lado: se pone al día lo que en este formulario no se tocó.
     setSaved(latest);
     setF((x) =>
-      Object.fromEntries(Object.entries(x).map(([k, v]) => [k, same(v, saved[k]) ? latest[k] : v])),
+      Object.fromEntries(
+        Object.entries(x).map(([k, v]) => [k, same(tidy(k, v), tidy(k, saved[k])) ? latest[k] : v]),
+      ),
     );
   }
   const leaving = useBlocker(
@@ -261,9 +332,10 @@ function SettingsForm({ settings }) {
     e.preventDefault();
     const { error, patch } = toPatch(f, saved);
     setTried(Boolean(error));
-    if (!error) save.mutate({ patch: changesIn(patch, saved), saved });
+    if (!error) save.mutate({ patch: changesIn(patch, saved), saved, sent: f });
   };
-  const problem = tried && toPatch(f, saved).error;
+  // Lo que dijo el servidor vale para lo que se le mandó: apenas se cambia algo, ya no.
+  const problem = (tried && toPatch(f, saved).error) || (save.variables?.sent === f && save.error?.message);
 
   const field = (label, k, props = {}) => (
     <label className="field">
@@ -274,6 +346,13 @@ function SettingsForm({ settings }) {
 
   return (
     <form className="panel stack settings" noValidate onSubmit={submit}>
+      <h2 className="card-title">Contacto</h2>
+      <ContactFields
+        f={f}
+        set={set}
+        link={tidy('whatsapp', f.whatsapp) === settings.whatsapp && settings.whatsappLink}
+      />
+
       <h2 className="card-title">Turnos y horarios</h2>
       <div className="grid-3">
         <label className="field">
@@ -516,7 +595,7 @@ function SettingsForm({ settings }) {
 
       <div className={`form-actions${unsaved ? ' unsaved' : ''}`}>
         {/* Acá, que queda a la vista: más arriba, al tocar «Guardar» desde la mitad no se veía. */}
-        <FormError>{problem || save.error?.message}</FormError>
+        <FormError>{problem}</FormError>
         {unsaved && <p role="status">Tenés cambios sin guardar.</p>}
         <button type="submit" className="btn btn-primary" disabled={!unsaved || save.isPending}>
           {save.isPending && <span className="spinner" aria-hidden="true" />}
@@ -533,7 +612,7 @@ function SettingsForm({ settings }) {
         onClose={() => leaving.reset()}
         onBack={false}
       >
-        <p>Hiciste cambios en los horarios, la seña o las reglas y todavía no los guardaste.</p>
+        <p>Hiciste cambios y todavía no los guardaste.</p>
       </ConfirmDialog>
       <ConfirmDialog
         open={checkTerms}
@@ -569,8 +648,8 @@ export function SettingsPage() {
         <div>
           <h1>Ajustes</h1>
           <p className="muted">
-            Los consultorios se guardan solos. Los horarios, la seña y las reglas, cuando tocás «Guardar
-            cambios».
+            Los consultorios se guardan solos. El contacto, los horarios, la seña y las reglas, cuando tocás
+            «Guardar cambios».
           </p>
         </div>
         <div className="head-actions">

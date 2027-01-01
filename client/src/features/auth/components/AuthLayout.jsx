@@ -1,5 +1,6 @@
 import { Outlet } from 'react-router';
 import { coverPhotos, logoUrl, useBranding } from '../../../shared/branding/useBranding.js';
+import { WhatsAppLink } from '../../../shared/contact/WhatsAppLink.jsx';
 import { Hero } from './Hero.jsx';
 import '../styles/auth.css';
 
@@ -77,6 +78,11 @@ export function AuthLayout() {
       <main className="auth-panel">
         <div className="auth-card">
           <Outlet />
+          {branding.whatsapp && (
+            <p className="auth-help">
+              ¿Tenés una duda? <WhatsAppLink className="link-btn" />
+            </p>
+          )}
         </div>
       </main>
     </div>

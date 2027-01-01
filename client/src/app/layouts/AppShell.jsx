@@ -1,5 +1,6 @@
 import { useLayoutEffect } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router';
+import { WriterContext } from '../../shared/contact/writer.js';
 import { Brand } from '../../shared/ui/Brand.jsx';
 import { Icon } from '../../shared/ui/Icon.jsx';
 import { ThemeSwitch } from '../../shared/ui/ThemeSwitch.jsx';
@@ -39,7 +40,7 @@ export function AppShell() {
   const count = (item) => (item.badge && badges[item.badge] ? badges[item.badge] : 0);
 
   return (
-    <>
+    <WriterContext value={user.role === 'admin' ? null : user.name}>
       {user.preview && <PreviewBar />}
       <header className="topbar">
         <div className="topbar-inner">
@@ -89,6 +90,6 @@ export function AppShell() {
           ))}
         </nav>
       )}
-    </>
+    </WriterContext>
   );
 }

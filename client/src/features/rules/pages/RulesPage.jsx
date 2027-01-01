@@ -1,5 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
+import { useBranding } from '../../../shared/branding/useBranding.js';
+import { WhatsAppLink } from '../../../shared/contact/WhatsAppLink.jsx';
 import { EmptyState, ErrorState, PageLoader } from '../../../shared/ui/feedback.jsx';
 import { minToStr, money } from '../../../shared/utils/format.js';
 import {
@@ -27,6 +29,7 @@ export function RulesPage() {
   const boxes = useBoxes();
   const s = settings.data;
   const { user } = useSession();
+  const { whatsapp } = useBranding();
   const machines = useQuery({ queryKey: ['machines'], queryFn: catalogApi.machines });
   const agreed = user?.agreedPrice; // el que arregló con la administradora: vale en cualquier box
   const activeMachines = (machines.data ?? []).filter((m) => m.active !== false);
@@ -124,6 +127,12 @@ export function RulesPage() {
               A veces se publican horarios extra más cortos: aparecen en la agenda con la etiqueta
               &quot;Extra&quot;.
             </p>
+            {whatsapp && (
+              <>
+                <h2>¿Te quedó alguna duda?</h2>
+                <WhatsAppLink about="Tengo una duda sobre el reglamento de Punto Almagro." />
+              </>
+            )}
           </article>
         </>
       )}

@@ -327,6 +327,9 @@ describe('Mercado Pago (Checkout Pro)', () => {
     expect(pref.expiration_date_to).toBe(new Date(FIXED_NOW.getTime() + 15 * 60 * 1000).toISOString());
     // Sin Rapipago ni Pago Fácil: se acreditan horas después, con el turno ya liberado.
     expect(pref.payment_methods).toEqual({ excluded_payment_types: [{ id: 'ticket' }] });
+    // En el resumen de la tarjeta. Mercado Pago acepta hasta 13 letras.
+    expect(pref.statement_descriptor).toBe('PUNTO ALMAGRO');
+    expect(pref.statement_descriptor.length).toBeLessThanOrEqual(13);
   });
 
   it('un saldo no tiene apuro: ese sí se puede pagar en efectivo en un kiosco', async () => {

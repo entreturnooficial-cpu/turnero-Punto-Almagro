@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { waNumber } from '../../../utils/whatsapp.util.js';
 import { photoSchema } from './photo.schema.js';
 
 export const settingsSchema = new mongoose.Schema(
@@ -27,6 +28,9 @@ export const settingsSchema = new mongoose.Schema(
     // Alquiler de equipos por horas
     machineMinHours: Number, // lo mínimo que se alquila
     machinesMove: Boolean, // false = queda tomada todo el turno de quien la alquila
+    // Para hablar con la administradora. Lo que esté vacío no se ofrece.
+    whatsapp: String, // como lo escribió; para el link, utils/whatsapp.util.js
+    contactEmail: String, // adónde llega la respuesta de quien contesta un mail
     // Aviso de datos personales (Ley 25.326)
     privacyText: String,
     privacyVersion: Number,
@@ -56,6 +60,7 @@ settingsSchema.set('toJSON', {
     delete ret.key;
     delete ret.depositCap; // el tope de la seña: ya no se usa, pero queda en la base
     delete ret.branding; // se pide aparte, en /api/public/branding
+    ret.whatsappLink = waNumber(ret.whatsapp) ?? ''; // el número para el link, para probarlo en Ajustes
     return ret;
   },
 });

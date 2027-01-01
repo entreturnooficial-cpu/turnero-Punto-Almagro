@@ -290,6 +290,17 @@
   font-size: 0.9rem;
   margin-top: 4px;
 }
+/* «¿Tenés una duda? Escribinos por WhatsApp», al pie de todas. */
+.auth-help {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 6px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.9rem;
+}
 .auth-card form {
   margin-top: 2px;
 }

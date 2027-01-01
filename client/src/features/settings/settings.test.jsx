@@ -397,6 +397,42 @@ describe('ajustes', () => {
     expect(patchBody(fetch, '/settings')).toEqual({ cancelDays: 5 });
     await waitFor(() => expect(screen.queryByText('Tenés cambios sin guardar.')).not.toBeInTheDocument());
   });
+
+  it('un espacio de más no es un cambio: si se cambió en otro lado, queda lo nuevo', async () => {
+    const billing = {
+      cuit: '20123456786',
+      businessName: 'Punto Almagro',
+      address: 'Calle 1',
+      pointOfSale: 3,
+    };
+    let saved = { ...settings, billing };
+    mockApi(adminApi({ 'GET /settings': () => [200, { settings: saved }] }));
+    const { qc } = renderApp('/admin/ajustes');
+    const user = userEvent.setup();
+    const field = (name) => screen.getByLabelText(name);
+    await screen.findByLabelText('Domicilio comercial');
+    await user.type(field(/^Un punto por línea/), '{Enter}');
+    await user.type(field(/^Completá tus datos como responsable/), ' ');
+    await user.type(field('Razón social'), ' ');
+    await user.type(field('Domicilio comercial'), ' ');
+    fireEvent.change(field('CUIT del consultorio'), { target: { value: '20-12345678-6' } });
+    expect(screen.queryByText('Tenés cambios sin guardar.')).toBeNull();
+    // Desde el celular:
+    const cuit = '27123456780';
+    saved = {
+      ...saved,
+      terms: 'Un término nuevo.',
+      privacyText: `${settings.privacyText} Con un dato más.`,
+      billing: { ...billing, cuit, businessName: 'Otra razón', address: 'Calle 2' },
+    };
+    await act(() => qc.invalidateQueries({ queryKey: ['settings'] }));
+    await waitFor(() => expect(field('Domicilio comercial')).toHaveValue('Calle 2'));
+    expect(field('Razón social')).toHaveValue('Otra razón');
+    expect(field('CUIT del consultorio')).toHaveValue(cuit);
+    expect(field(/^Un punto por línea/)).toHaveValue('Un término nuevo.');
+    expect(field(/^Completá tus datos como responsable/)).toHaveValue(saved.privacyText);
+    expect(screen.queryByText('Tenés cambios sin guardar.')).toBeNull();
+  });
 });
 
 describe('guía de autorización ARCA', () => {

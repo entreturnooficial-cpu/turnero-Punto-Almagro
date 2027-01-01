@@ -4,6 +4,7 @@ import { detectFileType } from '../adapters/storage.adapter.js';
 import { badRequest, notFound } from '../handlers/errors/custom-error.js';
 import { imageSize } from '../utils/image-size.util.js';
 import { photoId, photoList } from '../utils/photo.util.js';
+import { waNumber } from '../utils/whatsapp.util.js';
 import { photoAlbum } from './photos.service.js';
 
 /**
@@ -15,19 +16,21 @@ import { photoAlbum } from './photos.service.js';
 export function createBrandingService({ env, storage, settingsService }) {
   const current = async () => (await settingsService.get()).branding ?? {};
 
-  const publicInfo = ({ color, logo, covers, cover } = {}) => ({
+  /** Lo que ve cualquiera, también sin entrar. whatsapp: el número para escribirle a ella, o '' si no lo cargó. */
+  const publicInfo = ({ branding: { color, logo, covers, cover } = {}, whatsapp }) => ({
     url: env.CLIENT_URL,
     color: color ?? '',
     logo: logo?.key ? { version: photoId(logo), width: logo.width, height: logo.height } : null,
     covers: photoList(covers, cover).map((c) => ({ id: photoId(c), title: c.title ?? '' })),
+    whatsapp: waNumber(whatsapp) ?? '',
   });
   /** Guarda un cambio y devuelve cómo quedó todo. */
   const save = async (change) => {
     const patch = Object.fromEntries(Object.entries(change).map(([k, v]) => [`branding.${k}`, v]));
-    return publicInfo((await settingsDao.update(patch)).branding);
+    return publicInfo(await settingsDao.update(patch));
   };
 
-  const get = async () => publicInfo(await current());
+  const get = async () => publicInfo(await settingsService.get());
   const setColor = (color) => save({ color });
 
   /** Las fotos de la entrada: (await covers()).add(archivo). */
@@ -68,13 +71,19 @@ export function createBrandingService({ env, storage, settingsService }) {
     return { file: await storage.open(logo.key), mime: logo.mime };
   }
 
-  /** El logo propio para los mails, con su dirección completa, o null si va el de siempre. */
-  async function mailLogo() {
-    const { logo } = await get();
-    if (!logo) return null;
-    const { version, ...size } = logo;
-    return { src: `${env.PUBLIC_API_URL ?? env.CLIENT_URL}/api/public/logo?v=${version}`, ...size };
+  /**
+   * Lo propio que llevan los mails: el logo, con su dirección completa (null si va el de siempre), y cómo contestarle a la
+   * administradora: su mail y su WhatsApp ('' lo que no cargó).
+   */
+  async function forMails() {
+    const settings = await settingsService.get();
+    const { logo, whatsapp } = publicInfo(settings);
+    const { version, ...size } = logo ?? {};
+    return {
+      logo: logo && { src: `${env.PUBLIC_API_URL ?? env.CLIENT_URL}/api/public/logo?v=${version}`, ...size },
+      contact: { email: settings.contactEmail ?? '', whatsapp },
+    };
   }
 
-  return { get, setColor, covers, saveLogo, removeLogo, openLogo, mailLogo };
+  return { get, setColor, covers, saveLogo, removeLogo, openLogo, forMails };
 }

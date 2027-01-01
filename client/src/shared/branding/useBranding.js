@@ -3,7 +3,7 @@ import { api } from '../api/client.js';
 
 export const BRANDING_KEY = ['branding'];
 /** Como viene de fábrica: el logo y el verde de Punto Almagro. */
-const DEFAULT = { url: '', color: '', logo: null, covers: [] };
+const DEFAULT = { url: '', color: '', logo: null, covers: [], whatsapp: '' };
 
 /** La última que se vio en este navegador, para no mostrar un instante el verde de fábrica al abrir la página. */
 const STORE = 'onzari-marca';
@@ -24,16 +24,19 @@ async function fetchBranding() {
   return branding;
 }
 
-/** Cómo se ve la página: el color, el logo y las fotos de la entrada que eligió la administradora. */
+/**
+ * Cómo se ve la página: el color, el logo y las fotos de la entrada que eligió la administradora. También su WhatsApp, listo
+ * para el link ('' si no lo cargó): se puede escribirle sin haber entrado.
+ */
 export function useBranding() {
   const { data } = useQuery({
     queryKey: BRANDING_KEY,
     queryFn: fetchBranding,
-    staleTime: Infinity,
+    staleTime: 60_000, // si cambia su WhatsApp, quien tenía la página abierta lo ve al volver
     gcTime: Infinity,
     placeholderData: remembered,
   });
-  return data ?? DEFAULT;
+  return data ?? remembered(); // si el servidor no contesta, lo último que se vio: justo ahí hace falta escribirle
 }
 
 /** Las fotos de la entrada, con lo que se ve en cada una (title, puede estar vacío). */

@@ -1,3 +1,4 @@
+import { HowToAsk } from '../contact/WhatsAppLink.jsx';
 import { Icon } from './Icon.jsx';
 
 /* Estados y etiquetas compartidas: carga, vacío, error, check animado y badges de estado. */
@@ -28,7 +29,10 @@ export function ErrorState({ error, onRetry }) {
   return (
     <div className="empty-state" role="alert">
       <Icon name="alert" size={28} />
-      <p>{error?.message ?? 'No pudimos cargar esta información.'}</p>
+      <p>
+        {error?.message ?? 'No pudimos cargar esta información.'}
+        <HowToAsk text={error?.message} />
+      </p>
       {onRetry && (
         <button type="button" className="btn btn-ghost btn-sm" onClick={onRetry}>
           <Icon name="refresh" size={16} />
@@ -77,6 +81,7 @@ export function FormError({ children }) {
   return (
     <p className="form-error" role="alert">
       {children}
+      <HowToAsk text={children} />
     </p>
   );
 }

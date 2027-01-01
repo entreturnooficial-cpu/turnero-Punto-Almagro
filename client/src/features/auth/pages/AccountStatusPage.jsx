@@ -1,5 +1,6 @@
 import { Link, Navigate, useNavigate } from 'react-router';
 import { useLogout, useSession } from '../hooks/useSession.js';
+import { WhatsAppLink } from '../../../shared/contact/WhatsAppLink.jsx';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { SuccessMark } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
@@ -67,6 +68,13 @@ export function AccountStatusPage({ homeFor }) {
             Ver mis reservas
           </Link>
         )}
+        <WhatsAppLink
+          about={
+            user.status === 'suspendido'
+              ? 'Te escribo porque mi cuenta de Punto Almagro está suspendida.'
+              : 'Te escribo por mi solicitud para alquilar en Punto Almagro.'
+          }
+        />
         <button
           type="button"
           className="btn btn-ghost"

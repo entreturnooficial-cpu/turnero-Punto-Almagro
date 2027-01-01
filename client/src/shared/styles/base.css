@@ -245,6 +245,23 @@ code {
     text-underline-offset: 3px;
   }
 }
+/* Escribirle por WhatsApp (shared/contact): el dibujo en verde; adentro de un aviso, del color del aviso. */
+.wa-link .ico {
+  flex: none;
+  color: var(--ok);
+}
+.inline-link.wa-link {
+  white-space: nowrap;
+}
+.inline-link.wa-link .ico {
+  display: inline-block;
+  margin-right: 4px;
+  vertical-align: -4px;
+}
+.form-error .wa-link,
+.form-error .wa-link .ico {
+  color: inherit;
+}
 .icon-btn {
   position: relative;
   background: none;
@@ -893,6 +910,9 @@ textarea:focus {
   font-size: 0.88rem;
   font-weight: 600;
   animation: shake 0.3s;
+}
+.page-head + .form-error {
+  margin-bottom: 14px; /* el aviso de arriba de todo («Tu cuenta está suspendida…») se pegaba a lo de abajo */
 }
 .form-actions {
   display: flex;
@@ -1808,11 +1828,13 @@ textarea[aria-invalid='true'] {
   }
   /* Los botones que son solo texto miden 20 px de alto: se agranda lo que se puede tocar, no lo que se ve. */
   .link-btn,
-  button.inline-link {
+  button.inline-link,
+  .inline-link.wa-link {
     position: relative;
   }
   .link-btn::after,
-  button.inline-link::after {
+  button.inline-link::after,
+  .inline-link.wa-link::after {
     content: '';
     position: absolute;
     inset: -9px -6px;

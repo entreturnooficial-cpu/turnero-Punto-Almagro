@@ -32,6 +32,7 @@ describe('cómo se ve la página', () => {
       color: '',
       logo: null,
       covers: [],
+      whatsapp: '',
       cover: '',
     });
     for (const path of ['/logo', '/covers/ab12cd34']) expect((await anyone(path)).status).toBe(404);

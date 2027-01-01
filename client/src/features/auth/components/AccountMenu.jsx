@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { WhatsAppLink } from '../../../shared/contact/WhatsAppLink.jsx';
 import { Modal } from '../../../shared/ui/Modal.jsx';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { PREVIEW_URL } from '../../../shared/preview.js';
@@ -50,6 +51,7 @@ export function AccountMenu({ user }) {
             </p>
           </div>
         </div>
+        <WhatsAppLink className="btn btn-ghost btn-block" />
         {user.role === 'admin' && (
           <a className="btn btn-ghost btn-block" href={PREVIEW_URL} target="_blank" rel="noopener">
             <Icon name="external" size={18} />

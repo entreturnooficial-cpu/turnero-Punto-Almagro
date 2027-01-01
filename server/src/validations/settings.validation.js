@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { SLOT_HOURS_OPTIONS, PAY_WINDOW_OPTIONS } from '../utils/constants/settings.constants.js';
 import { MAX_DATES } from '../utils/constants/reservation.constants.js';
 import { isValidCuit } from '../utils/cuit.util.js';
-import { isoDate } from './common.validation.js';
+import { waNumber } from '../utils/whatsapp.util.js';
+import { emailField, isoDate } from './common.validation.js';
 
 const minutes = (label) =>
   z
@@ -74,6 +75,17 @@ export const settingsPatchBody = z
       .min(1, 'Un equipo se alquila por una hora como mínimo.')
       .max(12),
     machinesMove: z.boolean(),
+    whatsapp: z
+      .string()
+      .trim()
+      .max(40, 'En el WhatsApp va solo el número, por ejemplo 11 2345-6789.')
+      .refine(
+        (n) => n === '' || waNumber(n),
+        'Revisá el WhatsApp: escribilo con el código de área, por ejemplo 11 2345-6789.',
+      ),
+    contactEmail: z
+      .literal('')
+      .or(emailField('Revisá el mail donde te llegan las respuestas: parece incompleto.')),
     privacyText: z
       .string()
       .trim()

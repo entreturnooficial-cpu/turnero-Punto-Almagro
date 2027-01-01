@@ -253,9 +253,16 @@ describe('los equipos', () => {
 describe('si el consultorio no puede cobrar', () => {
   it('lo dice apenas se abre y no deja seguir; si lo conectan, se destraba', async () => {
     let canCharge = false;
-    const t = await openBooking({ 'GET /settings': () => [200, { settings: { ...settings, canCharge } }] });
+    const t = await openBooking({
+      'GET /settings': () => [200, { settings: { ...settings, canCharge } }],
+      'GET /public/branding': () => [200, { covers: [], whatsapp: '5491123456789' }],
+    });
     expect(t.dialog.getByRole('status')).toHaveTextContent(
       'Por ahora el consultorio no puede cobrar con Mercado Pago. Avisale a la administración para poder reservar.',
+    );
+    const link = await t.dialog.findByRole('link', { name: 'Escribirle por WhatsApp' });
+    expect(new URL(link.href).searchParams.get('text')).toMatch(
+      /^Hola, soy Laura Gómez\. Quiero reservar y /,
     );
     expect(t.button(/Todo ahora/)).toBeDisabled();
     expect(t.button(/Seña del 30%/)).toBeDisabled();

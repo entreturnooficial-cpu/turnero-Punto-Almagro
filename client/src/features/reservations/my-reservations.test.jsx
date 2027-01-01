@@ -285,6 +285,17 @@ describe('si algo cambió mientras miraba', () => {
     expect(box.getByRole('button', { name: 'Cambiar' })).toBeEnabled();
   });
 
+  it('si necesita otro consultorio, le puede escribir a la administradora con el turno ya puesto', async () => {
+    const { user } = open({
+      'GET /public/branding': () => [200, { covers: [], whatsapp: '5491123456789' }],
+    });
+    await click(user, 'Cambiar de día');
+    const link = await dialog('Cambiar de día').findByRole('link', { name: 'Escribirle por WhatsApp' });
+    expect(new URL(link.href).searchParams.get('text')).toBe(
+      'Hola, soy Laura Gómez. Quiero pasar este turno a otro consultorio: Box 2 · Jueves 10 de diciembre · 08:00 a 12:00.',
+    );
+  });
+
   it('cambiar de día sin conexión: queda lo elegido para probar de nuevo', async () => {
     const { user } = open({
       'POST /bookings/r2/reschedule': () => {

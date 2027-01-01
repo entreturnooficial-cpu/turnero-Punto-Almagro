@@ -5,10 +5,11 @@ const EACH = 6000; // cuánto se queda cada foto
 
 /** Las fotos del lugar. Pasan solas hasta que se elige una, en la tira de abajo o con el dedo. */
 function PlacePhotos({ photos }) {
-  const [at, setAt] = useState(0);
+  const [picked, setAt] = useState(0);
   const [chosen, setChosen] = useState(false);
   const [paused, setPaused] = useState(false); // con el mouse o el teclado encima
   const count = photos.length;
+  const at = Math.min(picked, count - 1); // pueden sacar una mientras se mira
   const show = (i) => {
     setChosen(true);
     setAt((i + count) % count);

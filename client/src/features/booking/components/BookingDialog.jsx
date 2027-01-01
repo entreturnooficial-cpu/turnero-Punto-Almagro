@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { WhatsAppLink } from '../../../shared/contact/WhatsAppLink.jsx';
 import { Modal } from '../../../shared/ui/Modal.jsx';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { FormError } from '../../../shared/ui/feedback.jsx';
@@ -368,7 +369,18 @@ export function BookingDialog({ slot, settings, onClose }) {
           <>
             {noBooking && (
               <p className="form-error" role="status">
-                {noBooking}.{cannotCharge && ' Avisale a la administración para poder reservar.'}
+                {noBooking}.
+                {cannotCharge && (
+                  <>
+                    {' Avisale a la administración para poder reservar. '}
+                    <WhatsAppLink
+                      className="inline-link"
+                      about="Quiero reservar y la página dice que por ahora no se puede pagar con Mercado Pago."
+                    >
+                      Escribirle por WhatsApp
+                    </WhatsAppLink>
+                  </>
+                )}
               </p>
             )}
             <div className="repeat">

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { WhatsAppLink } from '../../../shared/contact/WhatsAppLink.jsx';
 import { Modal } from '../../../shared/ui/Modal.jsx';
 import { Seg } from '../../../shared/ui/Seg.jsx';
 import { ErrorState, FormError, Spinner } from '../../../shared/ui/feedback.jsx';
@@ -194,7 +195,13 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false, mov
         <p className="small muted">
           Lo que pagaste sigue valiendo. Si después cancelás, la devolución se cuenta desde la fecha más
           temprana que tuvo el turno. El cambio es dentro del mismo consultorio; si necesitás otro, pedíselo a
-          la administración.
+          la administración.{' '}
+          <WhatsAppLink
+            className="inline-link"
+            about={`Quiero pasar este turno a otro consultorio: ${reservationText(r)}.`}
+          >
+            Escribirle por WhatsApp
+          </WhatsAppLink>
         </p>
       )}
       {agenda.isPending && <Spinner label="Buscando horarios libres…" />}

@@ -135,7 +135,7 @@ export function createPaymentsService({
           // llegaría siempre tarde. Un saldo, que no tiene apuro, se puede pagar así.
           payment_methods: { excluded_payment_types: [{ id: 'ticket' }] },
         }),
-        statement_descriptor: 'CONSULTORIO ONZARI',
+        statement_descriptor: 'PUNTO ALMAGRO', // cómo figura en el resumen de la tarjeta: entran hasta 13 letras
       });
       link = { url: pref.init_point, mpPreferenceId: pref.id };
     }
