@@ -333,13 +333,22 @@ class ReservationMongoDao {
 
   /**
    * Cambiar de día: mueve la reserva si sigue en el estado y la fecha que se leyó (si no, null).
-   * price: { total, pricePerHour, paidBefore, paid } si también cambia el precio; solo si no entró otro pago
+   * price: { total, pricePerHour, deposit, paidBefore, paid } si también cambia el precio; solo si no entró otro pago
    * mientras tanto.
+   * noticeFrom: la fecha que tenía, si la administradora se lo adelantó sin que lo pidiera (si no, se borra la que había).
    * boxChange: el cambio de box que tiene que confirmar la profesional, o lo que respondió (null = se borra;
    * undefined = queda como estaba).
    * machines: las que tiene, con las horas corridas; solo si mientras tanto no se sumó ni se quitó ninguna.
    */
-  moveTo(id, from, to, entry, { policyFrom, countIt, price = null, boxChange, machines }, session = null) {
+  moveTo(
+    id,
+    from,
+    to,
+    entry,
+    { policyFrom, noticeFrom = null, countIt, price = null, boxChange, machines },
+    session = null,
+  ) {
+    const gone = { ...(!noticeFrom && { noticeFrom: 1 }), ...(boxChange === null && { boxChange: 1 }) };
     return Reservation.findOneAndUpdate(
       {
         _id: id,
@@ -359,10 +368,16 @@ class ReservationMongoDao {
           machines,
           policyFrom,
           reminderSentAt: null,
-          ...(price && { total: price.total, pricePerHour: price.pricePerHour, paid: price.paid }),
+          ...(price && {
+            total: price.total,
+            pricePerHour: price.pricePerHour,
+            deposit: price.deposit,
+            paid: price.paid,
+          }),
+          ...(noticeFrom && { noticeFrom }),
           ...(boxChange && { boxChange }),
         },
-        ...(boxChange === null && { $unset: { boxChange: 1 } }),
+        ...(Object.keys(gone).length > 0 && { $unset: gone }),
         $push: { reschedules: entry },
         ...(countIt && { $inc: { rescheduleCount: 1 } }),
       },

@@ -3,9 +3,19 @@ import { availabilityDao } from '../DAO/mongo/availability-mongo.dao.js';
 import { leftDeposit, machineRefundFor, refundFor, policyLines } from '../utils/refund-policy.util.js';
 import { answered, awaitsAnswer } from '../utils/reservation.util.js';
 import { isPast } from '../utils/time.util.js';
+import { money } from '../utils/money.util.js';
 import { CANCELLABLE_STATUS } from '../utils/constants/reservation.constants.js';
-import { badRequest, conflict, notFound } from '../handlers/errors/custom-error.js';
+import { AppError, badRequest, conflict, notFound } from '../handlers/errors/custom-error.js';
 import * as T from '../utils/mail-templates.util.js';
+
+/** La página vuelve a mostrar cuánto se devuelve y pide que lo confirme de nuevo. */
+const refundChanged = ({ amount, rule }) =>
+  new AppError(
+    409,
+    'REFUND_CHANGED',
+    `Lo que se devuelve cambió mientras mirabas: ahora ${amount > 0 ? `son ${money(amount)}` : 'no se devuelve nada'}. Si igual querés cancelar, confirmalo de nuevo.`,
+    { amount, rule },
+  );
 
 export function createCancellationsService({
   settingsService,
@@ -59,13 +69,18 @@ export function createCancellationsService({
     };
   }
 
-  /** Cancelar (RF16): el inquilino según la política; la administración devuelve todo. */
-  async function cancel(viewer, id) {
+  /**
+   * Cancelar (RF16): el inquilino según la política; la administración devuelve todo.
+   * shown: cuánto se le mostró que se devuelve. Si ya no es eso (pasó el plazo con la ventana abierta, cambió la regla o
+   * entró un pago), no se cancela: se le dice cuánto es ahora.
+   */
+  async function cancel(viewer, id, { refund: shown } = {}) {
     const r = await bookingsService.getFor(viewer, id);
     assertCancellable(r);
     const byAdmin = viewer.role === 'admin';
     const settings = await settingsService.get();
     const refund = refundFor(settings, r, now(), { byAdmin });
+    if (shown !== undefined && shown !== refund.amount) throw refundChanged(refund);
     const whole = await leftWithoutDeposit(r, settings, byAdmin);
     const updated = await reservationDao.cancel(
       r,

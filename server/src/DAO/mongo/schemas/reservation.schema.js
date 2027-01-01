@@ -34,7 +34,7 @@ export const reservationSchema = new mongoose.Schema(
     method: { type: String, enum: METHODS, required: true },
     total: { type: Number, required: true },
     paid: { type: Number, default: 0 },
-    deposit: Number, // la seña que se informó al reservar (queda fija aunque cambie el porcentaje)
+    deposit: Number, // la seña que se informó al reservar (queda fija aunque cambie el porcentaje; si cambia el precio, con él)
     pricePerHour: Number, // el precio por hora del box que se cobró
     service: { type: String, trim: true, default: '' }, // qué va a hacer la profesional (lo ve la administradora)
     // Las que se suman al reservar van por todo el turno. Las alquiladas por horas llevan además a qué hora y
@@ -54,6 +54,7 @@ export const reservationSchema = new mongoose.Schema(
     // Cambios de día
     rescheduleCount: { type: Number, default: 0 },
     policyFrom: { date: String, start: Number }, // la fecha más temprana que tuvo por cambios de ella (para la devolución)
+    noticeFrom: { date: String, start: Number }, // la que tenía, si la administradora se lo adelantó sin que lo pidiera
     reschedules: [
       {
         from: { box: ObjectId, date: String, start: Number, end: Number },
@@ -68,7 +69,15 @@ export const reservationSchema = new mongoose.Schema(
     // había elegido ella (puede volver a ese box otro día, al precio que tenía).
     boxChange: {
       status: { type: String, enum: BOX_CHANGE_STATUS },
-      from: { box: ObjectId, date: String, start: Number, end: Number, total: Number, pricePerHour: Number },
+      from: {
+        box: ObjectId,
+        date: String,
+        start: Number,
+        end: Number,
+        total: Number,
+        pricePerHour: Number,
+        deposit: Number,
+      },
       at: Date,
       answeredAt: Date,
     },

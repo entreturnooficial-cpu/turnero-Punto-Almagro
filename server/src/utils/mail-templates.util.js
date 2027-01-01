@@ -253,15 +253,20 @@ const newPriceText = (before, after) => {
   }.`;
 };
 
+/** Si se lo adelantó la administración sin que lo pidiera (after.noticeFrom), no pierde la anticipación que tenía. */
 export const reservaCambiadaDeDia = (t, before, after, byAdmin) => [
-  `Tu turno cambió de día · ${fmtDateShort(after.date)}`,
+  `${before.date === after.date ? 'Cambió tu turno' : 'Tu turno cambió de día'} · ${fmtDateShort(after.date)}`,
   `Hola ${t.name}:
 
 ${byAdmin ? 'La administración cambió tu turno:' : 'Cambiaste tu turno:'}
 Antes: ${slotText(before)}
 Ahora: ${slotText(after)}
 
-Lo que pagaste sigue valiendo.${newPriceText(before, after)}`,
+Lo que pagaste sigue valiendo.${newPriceText(before, after)}${
+    after.noticeFrom?.date
+      ? '\n\nSi no te sirve, la anticipación para cancelarlo o cambiarlo de día se cuenta como si no te lo hubiéramos cambiado.'
+      : ''
+  }`,
   look('Cambio de turno', 'info', ...MIS_RESERVAS),
 ];
 

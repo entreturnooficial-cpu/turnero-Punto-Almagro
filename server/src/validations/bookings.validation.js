@@ -41,6 +41,9 @@ export const adminBookBody = z
   .strict()
   .refine((b) => b.end > b.start, endAfterStart);
 
+/** refund: cuánto se le mostró que se devuelve. Si ya no es eso, no se cancela (sin esto, se cancela igual). */
+export const cancelBody = z.object({ refund: z.number().min(0).optional() }).strict();
+
 /** Alquilar una máquina por horas dentro de un turno. */
 export const rentMachineBody = z
   .object({ machineId: objectId, start: minute, end: minute })

@@ -24,7 +24,8 @@ import {
   cambioDeBoxConfirmado,
 } from '../utils/mail-templates.util.js';
 import { money } from '../utils/money.util.js';
-import { isRented } from '../utils/machine.util.js';
+import { isRented, rentedTotal } from '../utils/machine.util.js';
+import { countedFrom, daysText } from '../utils/refund-policy.util.js';
 import { answered, awaitsAnswer } from '../utils/reservation.util.js';
 import {
   ABANDONED_WINDOW_HOURS,
@@ -342,13 +343,36 @@ export function createBookingsService({
     return toDto(r);
   }
 
-  /** Lo que sale ese turno (mismas horas y máquinas) en un box, con los precios de hoy. */
+  /** ¿Vuelve al box que había elegido la profesional? (La pasaron por un imprevisto y todavía no respondió.) */
+  const isComingBack = (r, boxId) =>
+    awaitsAnswer(r) &&
+    String(r.boxChange.from.box) === String(boxId) &&
+    String(r.box._id ?? r.box) !== String(boxId);
+
+  /**
+   * La seña de ese turno si pasa a salir total: la misma parte del precio que era antes. Las máquinas alquiladas por
+   * horas no cuentan: no llevan seña.
+   */
+  function depositAt(r, total) {
+    const rented = rentedTotal(r);
+    const before = r.total - rented;
+    return Number.isFinite(r.deposit) && before > 0
+      ? Math.round((r.deposit * (total - rented)) / before)
+      : r.deposit;
+  }
+
+  /**
+   * Lo que sale ese turno (mismas horas y máquinas) en un box, con los precios de hoy, y su seña. Si vuelve al que
+   * había elegido la profesional, lo que le salía.
+   */
   function priceInBox(r, box, tenant, settings) {
+    if (isComingBack(r, box._id)) {
+      const { total, pricePerHour, deposit } = r.boxChange.from;
+      return { total, pricePerHour, deposit: deposit ?? r.deposit };
+    }
     const pricePerHour = priceFor(tenant, settings, box);
-    return {
-      pricePerHour,
-      total: quote(settings, r.start, r.end, { pricePerHour, machines: r.machines }).total,
-    };
+    const { total } = quote(settings, r.start, r.end, { pricePerHour, machines: r.machines });
+    return { total, pricePerHour, deposit: depositAt(r, total) };
   }
 
   /** Cuánto saldría una reserva en cada box: { [boxId]: total }. */
@@ -369,14 +393,17 @@ export function createBookingsService({
    * El precio nuevo al pasar la administradora un turno a otro box (null si queda el que tenía):
    *  - box más barato: el turno baja a ese precio y lo que ya pagó de más se devuelve (refund);
    *  - box más caro: no se le cobra de más, salvo que ella mande el precio nuevo porque el cambio lo
-   *    pidió la profesional.
+   *    pidió la profesional;
+   *  - el que había elegido la profesional, si la pasaron por un imprevisto y no respondió: vuelve al precio que
+   *    tenía, la mueva quien la mueva.
    * Se calcula acá y newTotal tiene que coincidir: así nunca se mueve plata que ella no vio.
    */
   async function newPrice(viewer, r, box, settings, newTotal) {
     const sent = newTotal !== undefined;
+    const comingBack = isComingBack(r, box._id);
     if (viewer.role !== 'admin') {
       if (sent) throw forbidden('El precio del turno lo cambia la administración.');
-      return null;
+      if (!comingBack) return null;
     }
     if (String(r.box._id ?? r.box) === String(box._id)) {
       if (sent) throw badRequest('El precio solo cambia al pasar el turno a otro consultorio.');
@@ -385,27 +412,16 @@ export function createBookingsService({
     const price = priceInBox(r, box, await userDao.findById(r.tenant._id), settings);
     if (sent && price.total !== newTotal)
       throw conflict('El precio de ese consultorio cambió mientras elegías. Revisalo de nuevo.');
-    if (!sent && price.total < r.total)
-      throw conflict(
-        `En ${box.name} ese turno sale menos (${money(price.total)}). Actualizá la página y elegilo de nuevo.`,
-      );
-    if (!sent || price.total === r.total) return null;
+    if (!sent && !comingBack) {
+      if (price.total < r.total)
+        throw conflict(
+          `En ${box.name} ese turno sale menos (${money(price.total)}). Actualizá la página y elegilo de nuevo.`,
+        );
+      return null;
+    }
+    if (price.total === r.total) return null;
     const refund = Math.max(0, r.paid - price.total);
     return { ...price, paidBefore: r.paid, paid: r.paid - refund, refund };
-  }
-
-  /** El turno que había elegido la profesional, si la pasaron de box y vuelve a ese al precio que tenía. */
-  function backToHerBox(r, boxId) {
-    const { from } = r.boxChange;
-    const alreadyThere = String(r.box._id ?? r.box) === String(boxId);
-    if (alreadyThere || String(from.box) !== String(boxId) || from.total === r.total) return null;
-    return {
-      total: from.total,
-      pricePerHour: from.pricePerHour,
-      paidBefore: r.paid,
-      paid: r.paid,
-      refund: 0,
-    };
   }
 
   /**
@@ -430,6 +446,7 @@ export function createBookingsService({
           end: r.end,
           total: r.total,
           pricePerHour: r.pricePerHour,
+          deposit: r.deposit,
         };
     if (String(from.box) === String(to.box) && from.date === to.date && from.start === to.start) return null;
     return { status: 'pendiente', from, at: clock() };
@@ -443,7 +460,9 @@ export function createBookingsService({
    * altura del turno (si la tenía las dos últimas horas, sigue siendo las dos últimas).
    * Si la pasaron de box por un imprevisto y no le sirve (ver boxChangeAfter), la profesional lo mueve sin
    * esos límites, en el box nuevo o en el que había elegido (salvo ese mismo día, que es el del problema).
-   * Para la devolución, los días se cuentan desde la fecha más temprana que tuvo por cambios de ella.
+   * Para la devolución, los días se cuentan desde la fecha más temprana que tuvo por cambios de ella. Si la
+   * administradora se lo adelanta sin que lo haya pedido, no pierde la anticipación que tenía, ni para la devolución ni
+   * para cambiarlo de día: se cuenta desde la fecha de antes (noticeFrom), hasta que el turno se vuelva a mover.
    */
   async function reschedule(viewer, id, { boxId, date, start, end, newTotal, requested }) {
     const r = await getFor(viewer, id);
@@ -463,6 +482,7 @@ export function createBookingsService({
       throw badRequest('Es el mismo día y horario que ya tenés.');
     }
     if (isPast(date, start, now)) throw badRequest('Ese horario ya pasó.');
+    const had = r.noticeFrom?.date ? r.noticeFrom : r; // la fecha que tenía, si la administradora se lo adelantó
     if (answering) assertWithinHorizon(settings, [date]);
     if (!isAdmin && !answering) {
       const max = settings.rescheduleMax ?? 0;
@@ -473,8 +493,10 @@ export function createBookingsService({
         );
       }
       const days = settings.rescheduleDaysBefore ?? 0;
-      if (daysUntil(r.date, r.start, now) < days) {
-        throw badRequest(`Ya es tarde para cambiar ese turno de día: se puede hasta ${days} días antes.`);
+      if (daysUntil(had.date, had.start, now) < days) {
+        throw badRequest(
+          `Ya es tarde para cambiar ese turno de día: se puede hasta ${daysText(days)} antes.`,
+        );
       }
       assertWithinHorizon(settings, [date]);
     }
@@ -490,11 +512,11 @@ export function createBookingsService({
       );
     }
     const box = await availabilityService.activeBox(boxId);
-    let price = await newPrice(viewer, r, box, settings, newTotal);
-    if (answering) price = backToHerBox(r, boxId);
-    // Si paga más, es porque lo pidió ella: por un imprevisto nunca se le cobra de más.
-    const wanted = requested ?? (newTotal !== undefined && newTotal > r.total);
-    if (price?.total > r.total && isAdmin && !wanted)
+    const price = await newPrice(viewer, r, box, settings, newTotal);
+    const comingBack = isComingBack(r, boxId);
+    // Si paga más, es porque lo pidió ella (o vuelve a lo que había elegido): por un imprevisto nunca se le cobra de más.
+    const wanted = requested ?? (newTotal !== undefined && newTotal > r.total && !comingBack);
+    if (price?.total > r.total && isAdmin && !wanted && !comingBack)
       throw badRequest('Si el cambio es por un imprevisto, no se le cobra de más.');
     const machines = (r.machines ?? []).map((m) => ({
       machine: m.machine,
@@ -514,11 +536,11 @@ export function createBookingsService({
     ];
     const from = { box: fromBox, date: r.date, start: r.start, end: r.end };
     const to = { box: boxId, date, start, end };
-    const prevPolicy = r.policyFrom?.date
-      ? { date: r.policyFrom.date, start: r.policyFrom.start }
-      : { date: r.date, start: r.start };
-    const earlier = (a, b) => (a.date < b.date || (a.date === b.date && a.start <= b.start) ? a : b);
-    const policyFrom = isAdmin || answering ? r.policyFrom : earlier(prevPolicy, { date, start });
+    const isBefore = (a, b) => a.date < b.date || (a.date === b.date && a.start < b.start);
+    const counted = countedFrom(r);
+    const policyFrom =
+      isAdmin || answering ? r.policyFrom : isBefore(to, counted) ? { date, start } : counted;
+    const noticeFrom = isAdmin && !wanted && isBefore(to, had) ? { date: had.date, start: had.start } : null;
     const boxChange = boxChangeAfter(r, to, { isAdmin, requested: wanted });
 
     let refunds = [];
@@ -530,7 +552,7 @@ export function createBookingsService({
         throw conflict(`El horario del ${fmtDate(date)} ya no está disponible. Elegí otro.`);
       await machinesService.assertFree(machines, { date, start, end }, { session, settings, moving: r._id });
       undone =
-        answering && price ? await refundsService.undoBoxChange(r._id, price.total - r.total, session) : 0;
+        comingBack && price ? await refundsService.undoBoxChange(r._id, price.total - r.total, session) : 0;
       const saved = await reservationDao.moveTo(
         r._id,
         from,
@@ -546,6 +568,7 @@ export function createBookingsService({
         },
         {
           policyFrom,
+          noticeFrom,
           countIt: !isAdmin && !answering,
           price: price && { ...price, paid: price.paid + undone },
           boxChange,
