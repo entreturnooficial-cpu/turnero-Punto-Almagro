@@ -1,4 +1,4 @@
-import { Navigate, useNavigate } from 'react-router';
+import { Link, Navigate, useNavigate } from 'react-router';
 import { useLogout, useSession } from '../hooks/useSession.js';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { SuccessMark } from '../../../shared/ui/feedback.jsx';
@@ -16,7 +16,7 @@ const MESSAGES = {
   ],
   suspendido: [
     'Tu cuenta está suspendida',
-    'No podés hacer nuevas reservas. Comunicate con la administración para más información.',
+    'No podés hacer nuevas reservas. Tus turnos siguen en pie: los podés ver, pagar o cancelar. Comunicate con la administración para más información.',
   ],
 };
 
@@ -34,11 +34,12 @@ export function AccountStatusPage({ homeFor }) {
   if (!title) return <Navigate to={homeFor(user)} replace />;
 
   async function checkAgain() {
-    const { data } = await refetch();
+    const { data, error } = await refetch();
+    if (error) return toast(error.message, { kind: 'error' });
     if (data?.status === 'aprobado') {
       toast('¡Tu cuenta ya está aprobada!');
       navigate(homeFor(data), { replace: true });
-    } else {
+    } else if (data?.status === user.status) {
       toast('Todavía no hay novedades. Te avisamos por mail.', { kind: 'info' });
     }
   }
@@ -60,6 +61,11 @@ export function AccountStatusPage({ homeFor }) {
             <Icon name="refresh" size={18} />
             Revisar si ya me aprobaron
           </button>
+        )}
+        {user.status === 'suspendido' && (
+          <Link className="btn btn-primary" to="/mis-reservas">
+            Ver mis reservas
+          </Link>
         )}
         <button
           type="button"

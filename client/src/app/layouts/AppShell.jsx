@@ -6,7 +6,7 @@ import { ThemeSwitch } from '../../shared/ui/ThemeSwitch.jsx';
 import { AccountMenu, useSession } from '../../features/auth/index.js';
 import { useStats } from '../../features/stats/index.js';
 import { NotificationBell } from '../../features/notifications/index.js';
-import { NAV } from '../navigation.js';
+import { navFor } from '../navigation.js';
 import { PreviewBar } from './PreviewBar.jsx';
 
 /**
@@ -35,8 +35,7 @@ export function AppShell() {
   };
   // Al salir, la sesión pasa a null un instante antes de que RequireAuth redirija.
   if (!user) return null;
-  const approved = user.role === 'admin' || user.status === 'aprobado';
-  const nav = approved ? NAV[user.role] : [];
+  const nav = navFor(user);
   const count = (item) => (item.badge && badges[item.badge] ? badges[item.badge] : 0);
 
   return (

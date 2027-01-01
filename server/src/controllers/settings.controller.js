@@ -8,8 +8,11 @@ export function settingsController({ settingsService, availabilityService }) {
   const router = Router();
   router.use(requireAuth);
 
-  router.get('/', async (_req, res) => {
-    res.json({ settings: await settingsService.get() });
+  /** Los datos de facturación (CUIT, domicilio) son solo para la administradora: cualquiera puede pedir una cuenta. */
+  router.get('/', async (req, res) => {
+    const settings = (await settingsService.get()).toJSON();
+    if (req.user.role !== 'admin') delete settings.billing;
+    res.json({ settings });
   });
 
   /** Feriados del próximo año y cuántas reservas hay por día, para elegir cuáles se atienden. */

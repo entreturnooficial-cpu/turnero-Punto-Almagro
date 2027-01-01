@@ -13,20 +13,31 @@ export function ConfirmEmailPage({ homeFor }) {
   const navigate = useNavigate();
   const started = useRef(false);
 
+  const go = () => confirm.mutate(token, { onSuccess: (user) => navigate(homeFor(user), { replace: true }) });
   useEffect(() => {
     if (!token || started.current) return;
     started.current = true;
-    confirm.mutate(token, { onSuccess: (user) => navigate(homeFor(user), { replace: true }) });
-  }, [token, confirm, navigate, homeFor]);
+    go();
+  });
 
   if (!token || confirm.isError) {
+    const { code, status, message = 'El link está incompleto.' } = confirm.error ?? {};
+    const noAnswer = code === 'NETWORK' || status >= 500; // el link puede estar bien
     return (
       <div className="stack center-text">
-        <h2>El link no sirve</h2>
-        <p>{confirm.error?.message ?? 'El link está incompleto.'}</p>
-        <Link className="btn btn-primary btn-block btn-lg" to="/ingresar">
-          Ir a Ingresar
-        </Link>
+        <h2>
+          {code === 'ALREADY_CONFIRMED' ? '¡Listo!' : noAnswer ? 'No se pudo confirmar' : 'El link no sirve'}
+        </h2>
+        <p>{message}</p>
+        {noAnswer ? (
+          <button type="button" className="btn btn-primary btn-block btn-lg" onClick={go}>
+            Probar de nuevo
+          </button>
+        ) : (
+          <Link className="btn btn-primary btn-block btn-lg" to="/ingresar">
+            Ir a Ingresar
+          </Link>
+        )}
       </div>
     );
   }

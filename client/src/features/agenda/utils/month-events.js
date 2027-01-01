@@ -1,3 +1,5 @@
+import { firstName } from '../../../shared/utils/format.js';
+
 /*
  * Qué se anota en cada día del mes, según quién mira. Reciben un bloque de la agenda y devuelven { text, tone, brief } o
  * null si ese bloque no se anota. brief: en el cuadro del día alcanza con la hora (lo demás lo dicen los lectores).
@@ -15,7 +17,7 @@ export function adminEvent(item) {
   if (item.kind === 'bloqueo') return { text: 'Vos', tone: 'block' };
   if (item.kind !== 'reserva') return null;
   return {
-    text: item.reservation.tenant?.name?.split(' ')[0] ?? 'Reserva',
+    text: firstName(item.reservation.tenant?.name) || 'Reserva',
     tone: reservationTone(item, 'res'),
   };
 }

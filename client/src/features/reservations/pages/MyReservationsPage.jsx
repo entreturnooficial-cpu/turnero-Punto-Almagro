@@ -6,6 +6,7 @@ import { useToast } from '../../../shared/ui/useToast.js';
 import { useNow } from '../../../shared/hooks/useNow.js';
 import { weekday } from '../../../shared/utils/format.js';
 import { useBoxes, boxStyle } from '../../boxes/index.js';
+import { useSession } from '../../auth/index.js';
 import { useSettings, quote } from '../../settings/index.js';
 import { useConfirmBoxChange, useMyReservations } from '../hooks/useMyReservations.js';
 import { splitReservations } from '../utils/reservations.js';
@@ -23,6 +24,7 @@ import { useTitle } from '../../../shared/hooks/useTitle.js';
 export function MyReservationsPage() {
   useTitle('Mis reservas');
   const query = useMyReservations();
+  const canBook = useSession().user?.status !== 'suspendido'; // suspendida: ve, paga y cancela, pero no reserva
   const { data: boxes } = useBoxes();
   const { data: settings } = useSettings();
   const now = useNow();
@@ -86,7 +88,8 @@ export function MyReservationsPage() {
       onConfirmBox={onConfirmBox}
       confirming={confirmBox.isPending}
       boxName={boxes?.find((b) => b.id === r.boxChange?.from?.box)?.name}
-      canReschedule={(settings?.rescheduleMax ?? 0) > (r.rescheduleCount ?? 0)}
+      canBook={canBook}
+      canReschedule={canBook && (settings?.rescheduleMax ?? 0) > (r.rescheduleCount ?? 0)}
       onPayBalance={(x) => setPaying({ reservation: x, kind: 'saldo', amount: x.balance })}
       onPay={(x) => setPaying({ reservation: x, kind: 'reserva', amount: dueFor(x) })}
     />
@@ -112,8 +115,14 @@ export function MyReservationsPage() {
             </p>
           )}
         </div>
-        {newButton}
+        {canBook && newButton}
       </section>
+
+      {!canBook && (
+        <p className="form-error" role="status">
+          Tu cuenta está suspendida: podés ver, pagar y cancelar tus turnos, pero no reservar otros.
+        </p>
+      )}
 
       {query.isPending && <PageLoader />}
       {query.error && <ErrorState error={query.error} onRetry={query.refetch} />}
@@ -141,12 +150,16 @@ export function MyReservationsPage() {
           <EmptyState
             icon="calendar"
             action={
-              <Link className="btn btn-primary" to="/agenda">
-                Ver horarios libres
-              </Link>
+              canBook && (
+                <Link className="btn btn-primary" to="/agenda">
+                  Ver horarios libres
+                </Link>
+              )
             }
           >
-            Elegí un horario libre en la agenda y reservalo en dos pasos.
+            {canBook
+              ? 'Elegí un horario libre en la agenda y reservalo en dos pasos.'
+              : 'No tenés turnos por venir.'}
           </EmptyState>
         ))}
 

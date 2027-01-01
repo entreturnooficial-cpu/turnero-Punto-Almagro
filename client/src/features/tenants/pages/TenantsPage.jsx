@@ -88,6 +88,11 @@ export function TenantsPage() {
                   <p className="muted small">
                     {[u.profession, u.email, u.phone].filter(Boolean).join(' · ')}
                   </p>
+                  {u.emailVerified === false && (
+                    <p className="small warn-text">
+                      Todavía no confirmó su mail: hasta que lo haga no va a poder entrar, aunque la apruebes.
+                    </p>
+                  )}
                 </div>
                 <div className="row-actions">
                   <button

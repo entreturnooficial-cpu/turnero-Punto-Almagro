@@ -121,6 +121,16 @@ export function fmtStamp(instant) {
 }
 export const monthName = (i) => MONTHS[i];
 
+const TITLE = /^(?:dra?|lic(?:da|do)?|profa?|mg(?:ter)?|od|psic|kl?g[ao]|nut|t[eé]c|sra?|srta)\.?\s+(?=\S)/i;
+/** «Laura» de «Lic. Laura Gómez»: para saludar y para la agenda, sin el título. */
+export function firstName(name) {
+  const rest = String(name ?? '').trim();
+  return TITLE.test(rest) ? firstName(rest.replace(TITLE, '')) : rest.split(/\s+/)[0];
+}
+
+/** «1 día», «7 días» */
+export const daysText = (n) => `${n} ${n === 1 ? 'día' : 'días'}`;
+
 /** El día 1 del mes que está n meses después (o antes, si es negativo) del de esa fecha. */
 export function addMonths(iso, n) {
   const d = toUtc(`${iso.slice(0, 7)}-01`);

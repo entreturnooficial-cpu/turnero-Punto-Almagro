@@ -20,7 +20,8 @@ export function ToastProvider({ children }) {
     (message, { kind = 'ok', undo } = {}) => {
       const id = ++seq.current;
       setItems((list) => [...list.slice(-1), { id, message, kind, undo }]); // como mucho dos a la vez
-      setTimeout(() => dismiss(id), undo ? 6000 : 3000);
+      // Los errores suelen ser más largos y hay que alcanzar a leerlos.
+      setTimeout(() => dismiss(id), undo ? 6000 : kind === 'error' ? 8000 : 3000);
     },
     [dismiss],
   );

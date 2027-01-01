@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { RequireAuth, RequireRole, RequireApproved, PublicOnly, HomeRedirect } from './guards.jsx';
@@ -24,6 +24,10 @@ function renderAt(path, user) {
               {
                 element: <RequireApproved />,
                 children: [{ path: '/agenda', element: page('Agenda inquilino') }],
+              },
+              {
+                element: <RequireApproved orSuspended />,
+                children: [{ path: '/mis-reservas', element: page('Mis reservas') }],
               },
             ],
           },
@@ -65,6 +69,18 @@ describe('guards de rutas', () => {
 
   it('un inquilino sin aprobar ve el estado de su cuenta (RN01)', async () => {
     renderAt('/agenda', carolina);
+    expect(await screen.findByText('Estado de la cuenta')).toBeInTheDocument();
+  });
+
+  it('con la cuenta suspendida ve lo que ya reservó, pero no la agenda', async () => {
+    const suspended = { ...laura, status: 'suspendido' };
+    renderAt('/mis-reservas', suspended);
+    expect(await screen.findByText('Mis reservas')).toBeInTheDocument();
+    cleanup();
+    renderAt('/agenda', suspended);
+    expect(await screen.findByText('Estado de la cuenta')).toBeInTheDocument();
+    cleanup();
+    renderAt('/mis-reservas', carolina);
     expect(await screen.findByText('Estado de la cuenta')).toBeInTheDocument();
   });
 

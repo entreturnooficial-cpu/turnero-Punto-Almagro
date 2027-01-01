@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
+  daysText,
+  firstName,
   localNow,
   addDays,
   addMonths,
@@ -56,6 +58,22 @@ describe('format (fechas y plata, como la demo)', () => {
     expect(fmtWeek('2026-11-30')).toBe('30 de noviembre al 6 de diciembre');
     expect(fmtMonth('2027-01-14')).toBe('Enero de 2027');
     expect(relDays('2026-11-26', '2026-11-25')).toBe('Mañana');
+  });
+
+  it('el nombre para saludar va sin el título', () => {
+    const names = [
+      'Laura Gómez',
+      'Lic. Laura Gómez',
+      'Dra Laura',
+      ' dra.  Lic. Laura Paz',
+      'Klga. Laura',
+      'Laura',
+    ];
+    for (const name of names) expect(firstName(name)).toBe('Laura');
+    expect(firstName('Drago Milic')).toBe('Drago'); // empieza igual, pero no es un título
+    expect(firstName('Dra.')).toBe('Dra.');
+    expect(firstName(undefined)).toBe('');
+    expect([1, 7].map(daysText)).toEqual(['1 día', '7 días']);
   });
 
   it('formatea plata en pesos y sabe si un horario ya pasó', () => {

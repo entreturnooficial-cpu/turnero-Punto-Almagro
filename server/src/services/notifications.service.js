@@ -18,7 +18,7 @@ export function createNotificationsService({ mailer, logger, brandingService }) 
         user: u._id,
         to: u.email,
         subject,
-        body,
+        body: body.replace(/([?&]token=)[\w-]+/g, '$1…'), // el link para entrar a esa cuenta no queda a la vista
         provider: result.provider,
         status: result.ok ? 'enviado' : 'error',
         error: result.error,

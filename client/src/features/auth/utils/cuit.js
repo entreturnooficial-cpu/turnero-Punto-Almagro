@@ -1,7 +1,7 @@
 /** CUIT/CUIL con su dígito verificador (11 números; se aceptan guiones y espacios). Igual que en la API. */
 export function isValidCuit(value) {
   const c = String(value ?? '').replace(/[\s-]/g, '');
-  if (!/^\d{11}$/.test(c)) return false;
+  if (!/^\d{11}$/.test(c) || /^0+$/.test(c)) return false;
   const weights = [5, 4, 3, 2, 7, 6, 5, 4, 3, 2];
   const sum = weights.reduce((acc, w, i) => acc + w * Number(c[i]), 0);
   let check = 11 - (sum % 11);

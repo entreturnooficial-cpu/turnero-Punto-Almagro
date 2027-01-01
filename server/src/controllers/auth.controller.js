@@ -67,6 +67,7 @@ export function authController({ env, authService }) {
 
   /** Para el front al abrir la app: el usuario de la sesión, o null si no hay (sin error 401). */
   router.get('/session', optionalAuth, (req, res) => {
+    if (req.renew) setSessionCookie(res, env, req.renew);
     res.json({ user: req.user });
   });
 

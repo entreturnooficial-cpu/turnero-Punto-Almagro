@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRegister, useResendConfirmation } from '../hooks/useSession.js';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
@@ -30,7 +30,10 @@ function CheckYourMail({ email }) {
         className="btn btn-ghost"
         disabled={resend.isPending}
         onClick={() =>
-          resend.mutate(email, { onSuccess: () => toast('Listo: si corresponde, te mandamos otro link.') })
+          resend.mutate(email, {
+            onSuccess: () => toast('Listo: si corresponde, te mandamos otro link.'),
+            onError: (err) => toast(err.message, { kind: 'error' }),
+          })
         }
       >
         Mandarlo de nuevo
@@ -49,6 +52,7 @@ const PATIENCE = 8000; // cuánto se espera el aviso de datos, en milisegundos
 export function RegisterPage() {
   useTitle('Pedir acceso');
   const register = useRegister();
+  const qc = useQueryClient();
   const info = useQuery({ queryKey: ['signup-info'], queryFn: authApi.signupInfo, staleTime: 5 * 60_000 });
   const [error, setError] = useState('');
   const [showPrivacy, setShowPrivacy] = useState(false);
@@ -67,6 +71,9 @@ export function RegisterPage() {
     const missing = required.find((k) => !data[k]);
     if (missing) return fail(missing, 'Completá todos los datos.');
     if (!looksLikeEmail(data.email)) return fail('email', 'Revisá el mail: parece incompleto.');
+    if (data.phone.replace(/\D/g, '').length < 8) {
+      return fail('phone', 'Revisá el teléfono: tiene que tener al menos 8 números.');
+    }
     if (!isValidCuit(data.cuit)) {
       return fail(
         'cuit',
@@ -97,7 +104,17 @@ export function RegisterPage() {
         acceptPrivacy: true,
         privacyVersion: signup.privacy.version,
       },
-      { onSuccess: (r) => setSentTo(r.email), onError: (err) => setError(err.message) },
+      {
+        onSuccess: (r) => setSentTo(r.email),
+        onError: (err) => {
+          setError(err.message);
+          if (err.status !== 409) return;
+          // Cambió el aviso de datos mientras llenaba: se trae el nuevo para que lo lea y lo acepte, sin perder lo escrito.
+          form.elements.namedItem('acceptPrivacy').checked = false;
+          qc.invalidateQueries({ queryKey: ['signup-info'] });
+          qc.invalidateQueries({ queryKey: ['privacy'] });
+        },
+      },
     );
   }
 
@@ -111,11 +128,11 @@ export function RegisterPage() {
         reservar.
       </p>
       <form className="stack" onSubmit={onSubmit} noValidate>
-        <Field label="Nombre y apellido" name="name" autoComplete="name" required />
-        <Field label="Profesión o especialidad" name="profession" required />
+        <Field label="Nombre y apellido" name="name" autoComplete="name" maxLength={120} required />
+        <Field label="Profesión o especialidad" name="profession" maxLength={120} required />
         <div className="grid-2">
           <Field label="Mail" name="email" type="email" autoComplete="email" inputMode="email" required />
-          <Field label="Teléfono" name="phone" type="tel" autoComplete="tel" required />
+          <Field label="Teléfono" name="phone" type="tel" autoComplete="tel" maxLength={40} required />
         </div>
         <div className="grid-2">
           <Field label="CUIT" name="cuit" inputMode="numeric" placeholder="20-12345678-9" required />

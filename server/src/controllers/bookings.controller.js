@@ -60,11 +60,16 @@ export function bookingsController({ bookingsService, cancellationsService, paym
   });
 
   /** Cambiar un turno de día (la profesional, con las reglas del consultorio; la administradora, cualquiera). */
-  router.post('/:id/reschedule', validate({ params: idParams, body: rescheduleBody }), async (req, res) => {
-    res.json({
-      reservation: await bookingsService.reschedule(req.user, req.valid.params.id, req.valid.body),
-    });
-  });
+  router.post(
+    '/:id/reschedule',
+    requireApproved,
+    validate({ params: idParams, body: rescheduleBody }),
+    async (req, res) => {
+      res.json({
+        reservation: await bookingsService.reschedule(req.user, req.valid.params.id, req.valid.body),
+      });
+    },
+  );
 
   /** La profesional acepta el box al que la pasaron por un imprevisto. */
   router.post(

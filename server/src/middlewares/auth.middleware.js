@@ -1,5 +1,5 @@
 import { unauthorized, forbidden } from '../handlers/errors/custom-error.js';
-import { SESSION_COOKIE, verifySession } from '../utils/session.util.js';
+import { SESSION_COOKIE, isAging, verifySession } from '../utils/session.util.js';
 import { userDao } from '../DAO/mongo/user-mongo.dao.js';
 import { User } from '../DAO/mongo/models/index.js';
 
@@ -14,7 +14,11 @@ async function sessionUser(req) {
   const user = await userDao.findByIdForSession(payload.sub);
   if (!user || user.tokenVersion !== payload.v) return { user: null, expired: true };
   const view = req.get('X-Vista');
-  return { user: user.role === 'admin' && view ? exampleTenant() : user, expired: false };
+  return {
+    user: user.role === 'admin' && view ? exampleTenant() : user,
+    expired: false,
+    renew: isAging(payload) ? user : null,
+  };
 }
 
 /**
@@ -45,9 +49,14 @@ export async function requireAuth(req, _res, next) {
   next();
 }
 
-/** Como requireAuth, pero sin sesión sigue igual con req.user = null (para saber si hay alguien logueado). */
+/**
+ * Como requireAuth, pero sin sesión sigue igual con req.user = null (para saber si hay alguien logueado).
+ * req.renew: de quién es la sesión, si conviene renovarla.
+ */
 export async function optionalAuth(req, _res, next) {
-  req.user = (await sessionUser(req)).user;
+  const { user, renew } = await sessionUser(req);
+  req.user = user;
+  req.renew = renew;
   next();
 }
 

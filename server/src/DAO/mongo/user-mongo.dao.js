@@ -19,10 +19,6 @@ class UserMongoDao {
     return User.findOne({ email });
   }
 
-  existsByEmail(email) {
-    return User.exists({ email });
-  }
-
   create(data) {
     return User.create(data);
   }
@@ -57,12 +53,14 @@ class UserMongoDao {
     return User.findOne({ emailTokenHash: hash, emailTokenExpires: { $gt: now }, emailVerified: false });
   }
 
+  /** ¿Ese link ya se usó para confirmar una cuenta? */
+  existsConfirmedWith(hash) {
+    return User.exists({ emailTokenHash: hash, emailVerified: true });
+  }
+
+  /** El link queda anotado (ya no sirve para entrar): si lo vuelve a tocar, se le dice que ya está confirmado. */
   markEmailVerified(id) {
-    return User.findOneAndUpdate(
-      { _id: id },
-      { $set: { emailVerified: true }, $unset: { emailTokenHash: 1, emailTokenExpires: 1 } },
-      { returnDocument: 'after' },
-    );
+    return User.findOneAndUpdate({ _id: id }, { $set: { emailVerified: true } }, { returnDocument: 'after' });
   }
 
   /** Precio arreglado y datos fiscales (los cambia la administradora). */

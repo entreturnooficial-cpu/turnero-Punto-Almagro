@@ -1,4 +1,5 @@
 import { Navigate, Outlet, useLocation } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { useSession } from '../features/auth/index.js';
 import { PageLoader, ErrorState } from '../shared/ui/feedback.jsx';
 import { previewAs } from '../shared/preview.js';
@@ -21,14 +22,18 @@ function Pending({ result }) {
   );
 }
 
-/** Solo con sesión. Sin sesión, a /ingresar (y después vuelve a donde quería ir). */
+/** Solo con sesión. Sin sesión, a /ingresar (y después vuelve a donde quería ir, salvo que haya salido a propósito). */
 export function RequireAuth() {
   const result = useResolvedSession();
   const location = useLocation();
+  const qc = useQueryClient();
   if (result.state !== 'ready') return <Pending result={result} />;
   if (!result.user) {
     previewAs(null); // venció la sesión de la administradora: que al ingresar entre a su panel
-    return <Navigate to="/ingresar" replace state={{ from: location.pathname + location.search }} />;
+    const end = qc.getQueryData(['session-end']);
+    const state =
+      end === 'salio' ? null : { from: location.pathname + location.search, expired: end === 'vencida' };
+    return <Navigate to="/ingresar" replace state={state} />;
   }
   return <Outlet />;
 }
@@ -40,10 +45,14 @@ export function RequireRole({ role }) {
   return <Outlet />;
 }
 
-/** Inquilinos con la cuenta aprobada (RN01). Si no, la pantalla de estado de la cuenta. */
-export function RequireApproved() {
+/**
+ * Inquilinos con la cuenta aprobada (RN01). Si no, la pantalla de estado de la cuenta. orSuspended: también la
+ * suspendida, para lo que ya reservó: no puede reservar más, pero sí ver sus turnos, cancelarlos y pagar lo que debe.
+ */
+export function RequireApproved({ orSuspended = false }) {
   const { user } = useSession();
-  if (user?.role === 'tenant' && user.status !== 'aprobado') return <Navigate to="/cuenta" replace />;
+  const ok = user?.status === 'aprobado' || (orSuspended && user?.status === 'suspendido');
+  if (user?.role === 'tenant' && !ok) return <Navigate to="/cuenta" replace />;
   return <Outlet />;
 }
 

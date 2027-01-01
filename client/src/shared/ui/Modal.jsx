@@ -5,6 +5,9 @@ import { Icon } from './Icon.jsx';
 /** Modales abiertos, del más viejo al más nuevo: solo el de arriba atiende Escape y Tab. */
 const stack = [];
 
+/** Quien hace doble clic para abrirla, con el segundo toca el fondo: recién después de este rato, cierra. */
+const DOUBLE = 500;
+
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -24,6 +27,7 @@ export function Modal({
   stacked = false,
 }) {
   const ref = useRef(null);
+  const openedAt = useRef(0);
   const titleId = useId();
   // onClose suele ser una función nueva en cada render: se guarda aparte para no reiniciar el efecto
   // (eso movería el foco mientras se escribe).
@@ -36,6 +40,7 @@ export function Modal({
     if (!open) return undefined;
     const token = {};
     stack.push(token);
+    openedAt.current = performance.now();
     const previous = document.activeElement;
     document.body.classList.add('no-scroll');
     const modal = ref.current;
@@ -77,7 +82,9 @@ export function Modal({
   return createPortal(
     <div
       className={`modal-backdrop${stacked ? ' stacked' : ''}`}
-      onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}
+      onMouseDown={(e) =>
+        e.target === e.currentTarget && performance.now() - openedAt.current > DOUBLE && onClose?.()
+      }
     >
       <div
         ref={ref}

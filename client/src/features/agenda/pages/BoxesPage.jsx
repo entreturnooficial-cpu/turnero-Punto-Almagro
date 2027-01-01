@@ -4,7 +4,7 @@ import { EmptyState, ErrorState, PageLoader } from '../../../shared/ui/feedback.
 import { useFill } from '../../../shared/hooks/useFill.js';
 import { useNow } from '../../../shared/hooks/useNow.js';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
-import { hoursLabel, money, shortRange } from '../../../shared/utils/format.js';
+import { firstName, hoursLabel, money, shortRange } from '../../../shared/utils/format.js';
 import { useSession } from '../../auth/index.js';
 import { equipment } from '../../boxes/index.js';
 import { priceForBox, useSettings } from '../../settings/index.js';
@@ -15,8 +15,6 @@ import { BoxDoors } from '../components/BoxDoors.jsx';
 import { GearList, OfferPlate, WatchPlate } from '../components/DoorPlates.jsx';
 import { NextChip } from '../components/NextChip.jsx';
 import { nextText, outlook, whenText } from '../utils/one-box.js';
-
-const firstName = (user) => user.name.split(' ')[0];
 
 /** Ocupa la pantalla entera desde donde empieza (--free). */
 function Screen({ children }) {
@@ -115,7 +113,7 @@ export function TenantBoxesPage() {
   return (
     <BoxesPage
       base="/agenda"
-      title={`¿Dónde vas a atender, ${firstName(user)}?`}
+      title={`¿Dónde vas a atender, ${firstName(user.name)}?`}
       Plate={OfferPlate}
       says="ver turnos"
       seeks
@@ -149,7 +147,7 @@ export function AdminBoxesPage() {
   return (
     <BoxesPage
       base="/admin/agenda"
-      title={`¿Cuál querés ver, ${firstName(user)}?`}
+      title={`¿Cuál querés ver, ${firstName(user.name)}?`}
       aside={(boxes) => (
         <Link to={`/admin/agenda/${ALL}`}>
           {boxes.length === 2 ? 'Ver los dos juntos' : 'Ver todos juntos'}

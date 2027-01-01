@@ -16,6 +16,12 @@ export const NAV = {
   ],
 };
 
+/** Las secciones de cada uno. Con la cuenta suspendida, solo lo que ya reservó; sin aprobar, ninguna. */
+export function navFor(user) {
+  if (user.role === 'admin' || user.status === 'aprobado') return NAV[user.role];
+  return user.status === 'suspendido' ? NAV.tenant.filter((item) => item.to === '/mis-reservas') : [];
+}
+
 /** A dónde va cada usuario al entrar. */
 export function homeFor(user) {
   if (!user) return '/ingresar';

@@ -30,6 +30,7 @@ export function ReservationCard({
   onPayBalance,
   onPay,
   onReschedule,
+  canBook = true,
   canReschedule,
   onRemoveMachine,
   onConfirmBox,
@@ -85,7 +86,7 @@ export function ReservationCard({
         Confirmar cambio
       </button>,
     );
-  if (future && r.status === 'confirmada' && (canReschedule || r.needsAnswer))
+  if (future && r.status === 'confirmada' && (canReschedule || (canBook && r.needsAnswer)))
     actions.push(
       <button key="move" type="button" className="btn btn-ghost btn-sm" onClick={() => onReschedule(r)}>
         {r.needsAnswer ? 'Elegir otro día' : 'Cambiar de día'}

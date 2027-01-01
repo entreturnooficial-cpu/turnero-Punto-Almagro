@@ -1,8 +1,6 @@
 import { Icon } from '../../../../shared/ui/Icon.jsx';
 import { machineLabel } from '../../../settings/index.js';
-import { isPast, money, range, shortRange } from '../../../../shared/utils/format.js';
-
-const firstName = (name = '') => name.split(' ')[0];
+import { firstName, isPast, money, range, shortRange } from '../../../../shared/utils/format.js';
 
 /** Etiqueta corta del estado de pago de una reserva para la agenda. */
 function payTag(res) {

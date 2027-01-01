@@ -66,17 +66,22 @@ export const routes = [
                 element: <RequireRole role="tenant" />,
                 children: [
                   {
+                    element: <RequireApproved orSuspended />,
+                    children: [
+                      { path: '/mis-reservas', element: <MyReservationsPage /> },
+                      { path: '/pago/resultado', element: <PaymentResultPage /> },
+                      { path: '/pago/simulado', element: <SimulatedPaymentPage /> },
+                    ],
+                  },
+                  {
                     element: <RequireApproved />,
                     children: [
                       { path: '/agenda', element: <TenantBoxesPage /> },
                       { path: '/agenda/:boxId', element: <TenantAgendaPage /> },
-                      { path: '/mis-reservas', element: <MyReservationsPage /> },
                       { path: '/equipos', element: <MachinesPage /> },
                       // Antes se llamaban máquinas: los enlaces viejos siguen andando.
                       { path: '/maquinas', element: <Navigate to="/equipos" replace /> },
                       { path: '/reglamento', element: <RulesPage /> },
-                      { path: '/pago/resultado', element: <PaymentResultPage /> },
-                      { path: '/pago/simulado', element: <SimulatedPaymentPage /> },
                     ],
                   },
                 ],
@@ -85,6 +90,7 @@ export const routes = [
                 path: '/admin',
                 element: <RequireRole role="admin" />,
                 children: [
+                  { index: true, element: <Navigate to="/admin/agenda" replace /> },
                   { path: 'agenda', element: <AdminBoxesPage /> },
                   { path: 'agenda/:boxId', element: <AdminAgendaPage /> },
                   { path: 'pagos', element: <AdminPaymentsPage /> },

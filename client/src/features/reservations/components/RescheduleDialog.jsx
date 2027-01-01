@@ -5,7 +5,7 @@ import { Seg } from '../../../shared/ui/Seg.jsx';
 import { ErrorState, FormError, Spinner } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { useRefreshAll } from '../../../shared/hooks/useRefreshAll.js';
-import { addDays, fmtDate, money, range, today } from '../../../shared/utils/format.js';
+import { addDays, firstName, fmtDate, money, range, today } from '../../../shared/utils/format.js';
 import { agendaApi } from '../../agenda/api/agenda.api.js';
 import { adminReservationsApi } from '../api/reservations.api.js';
 import { reservationText } from '../utils/reservations.js';
@@ -72,7 +72,7 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false }) {
     },
   });
 
-  const who = r.tenant?.name?.split(' ')[0] ?? 'la profesional';
+  const who = firstName(r.tenant?.name) || 'la profesional';
   const duration = r.end - r.start;
   // Cada box vale distinto según cómo está equipado: la profesional se queda en el suyo.
   const fromBox = r.box?.id ?? r.box;

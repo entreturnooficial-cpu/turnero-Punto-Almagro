@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Modal } from '../../../shared/ui/Modal.jsx';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { PREVIEW_URL } from '../../../shared/preview.js';
+import { firstName } from '../../../shared/utils/format.js';
 import { useLogout } from '../hooks/useSession.js';
 
 const roleLabel = (u) =>
@@ -16,7 +17,7 @@ export function AccountMenu({ user }) {
       <button type="button" className="user-chip" onClick={() => setOpen(true)} aria-label="Tu cuenta">
         <span className={`avatar${user.role === 'admin' ? ' admin' : ''}`}>{user.name.charAt(0)}</span>
         <span className="user-name">
-          <strong>{user.name.split(' ')[0]}</strong>
+          <strong>{firstName(user.name)}</strong>
           <small>{roleLabel(user)}</small>
         </span>
       </button>
