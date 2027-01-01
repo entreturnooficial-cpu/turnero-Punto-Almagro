@@ -4,4 +4,5 @@ export { depositRule, quote, priceForBox, priceRangeText, policyLines, termsList
 export { isRented, machineLabel, rentalPrice } from './utils/machines.js';
 export { isAmount, parseAmount } from './utils/amount.js';
 export { SettingsPage } from './pages/SettingsPage.jsx';
+export { MpNotice } from './components/MpNotice.jsx';
 export { catalogApi } from './api/catalog.api.js';

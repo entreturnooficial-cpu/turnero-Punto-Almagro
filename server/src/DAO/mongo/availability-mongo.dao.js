@@ -65,11 +65,33 @@ class AvailabilityMongoDao {
     return Block.find({ box: boxId, recurring: true }).session(session);
   }
 
-  /** "Liberar solo este día" de un bloqueo semanal. */
-  addBlockException(id, date, session = null) {
+  /** Bloqueos sueltos de un box, desde una fecha, que pisan ese horario (cualquier día). */
+  findLooseBlocks(boxId, from, start, end, session = null) {
+    return Block.find({
+      box: boxId,
+      recurring: { $ne: true },
+      date: { $gte: from },
+      start: { $lt: end },
+      end: { $gt: start },
+    })
+      .sort({ date: 1 })
+      .session(session);
+  }
+
+  /** "Liberar solo este día" de un bloqueo semanal. forget: ya no tapa los ratos publicados que tenía anotados. */
+  addBlockException(id, date, session = null, { forget = false } = {}) {
     return Block.findOneAndUpdate(
       { _id: id, recurring: true },
-      { $addToSet: { exceptions: date } },
+      { $addToSet: { exceptions: date }, ...(forget && { $set: { replacedWindows: [] } }) },
+      { session, returnDocument: 'after' },
+    );
+  }
+
+  /** Ese día vuelve a estar bloqueado con los demás. Null si el bloqueo ya no existe o no lo tenía liberado. */
+  removeBlockException(id, date, session = null) {
+    return Block.findOneAndUpdate(
+      { _id: id, recurring: true, exceptions: date },
+      { $pull: { exceptions: date } },
       { session, returnDocument: 'after' },
     );
   }

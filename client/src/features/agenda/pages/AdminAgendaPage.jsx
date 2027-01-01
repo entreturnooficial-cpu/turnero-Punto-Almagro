@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
+import { useQueryClient } from '@tanstack/react-query';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { ErrorState } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
@@ -11,7 +12,13 @@ import { agendaApi } from '../api/agenda.api.js';
 import { useAgendaNav } from '../hooks/useAgendaNav.js';
 import { useUpcoming, useViewAgenda } from '../hooks/useAgenda.js';
 import { ALL, useBoxHere } from '../hooks/useBoxHere.js';
-import { useAddBlock, useAddWindow, useRemoveBlock, useRemoveWindow } from '../hooks/useAdminAgenda.js';
+import {
+  useAddBlock,
+  useAddWindow,
+  useBlockDayAgain,
+  useRemoveBlock,
+  useRemoveWindow,
+} from '../hooks/useAdminAgenda.js';
 import { BoxGone, BoxShow, BoxSwitch } from '../components/BoxShow.jsx';
 import { DayCalendar, Legend } from '../components/DayCalendar.jsx';
 import { MonthLegend, MonthView } from '../components/MonthView.jsx';
@@ -28,6 +35,7 @@ import { useTitle } from '../../../shared/hooks/useTitle.js';
 
 const BASE = '/admin/agenda';
 const HELP = 'Tocá cualquier bloque para ver o cambiar. Los profesionales solo ven «Ocupado».';
+const TWICE = 500; // dos toques en el mismo lugar más seguidos que esto, en milisegundos, son uno solo
 
 /**
  * Agenda de la administradora, de un box o de todos juntos: ve quién reservó, bloquea, publica ratos libres y reserva
@@ -41,12 +49,15 @@ export function AdminAgendaPage() {
   const settings = useSettings();
   const agenda = useViewAgenda(nav);
   const toast = useToast();
+  const qc = useQueryClient();
   const addBlock = useAddBlock();
   const removeBlock = useRemoveBlock();
+  const blockDayAgain = useBlockDayAgain();
   const addWindow = useAddWindow();
   const removeWindow = useRemoveWindow();
   const [dialog, setDialog] = useState(null);
   const [boxInfo, setBoxInfo] = useState(null);
+  const lastGap = useRef(null); // el último rato que tocó para publicar, y cuándo
   const close = () => setDialog(null);
   const s = settings.data;
   const {
@@ -61,6 +72,8 @@ export function AdminAgendaPage() {
   useTitle(here?.name ?? 'Agenda');
 
   const fail = (err) => toast(err.message, { kind: 'error' });
+  /** «Reintentar» pide de nuevo todo lo que falló en la pantalla: un solo toque la recupera entera. */
+  const retry = () => qc.refetchQueries({ type: 'active', predicate: (q) => q.state.status === 'error' });
 
   const namesOf = (ids) =>
     new Intl.ListFormat('es').format(boxes.filter((b) => ids.includes(b.id)).map((b) => b.name));
@@ -97,7 +110,14 @@ export function AdminAgendaPage() {
     });
 
   const onAction = (action, item, box, date) => {
+    // Dos toques en «Publicar» son uno: el segundo chocaría con el primero, o caería en el turno recién publicado.
+    const place = `${box.id} ${date} ${item.start}`;
+    const last = lastGap.current;
+    if (last?.place === place && (addWindow.isPending || performance.now() - last.at < TWICE)) return;
     const slot = { box, date, start: item.start, end: item.end };
+    // Cada ventana empieza sin el error que haya dejado la anterior.
+    removeBlock.reset();
+    removeWindow.reset();
     if (action === 'reservation') setDialog({ type: 'reservation', id: item.reservation.id });
     if (action === 'block')
       setDialog({
@@ -105,7 +125,10 @@ export function AdminAgendaPage() {
         slot: { ...slot, note: item.note, blockId: item.blockId, recurring: item.recurring },
       });
     if (action === 'free') setDialog({ type: 'free', slot: { ...slot, windowId: item.windowId } });
-    if (action === 'gap') publish({ boxId: box.id, date, start: item.start, end: item.end });
+    if (action === 'gap') {
+      lastGap.current = { place, at: performance.now() };
+      publish({ boxId: box.id, date, start: item.start, end: item.end });
+    }
   };
 
   const openRange = (kind, slot) =>
@@ -164,23 +187,41 @@ export function AdminAgendaPage() {
     show(values.date, [values.boxId]);
   };
 
+  /** El «Deshacer» de algo que se liberó: lo vuelve a bloquear, y avisa si no se pudo aunque haya cambiado de pantalla. */
+  const undoing = (blockAgain, done) => async () => {
+    try {
+      await blockAgain();
+      if (done) toast(done);
+    } catch (err) {
+      fail(err);
+    }
+  };
+
   const release = ({ blockId, box, date, start, end, note, recurring }, scope = 'all') =>
     removeBlock.mutate(
       { id: blockId, ...(recurring && { scope, date }) },
       {
-        onSuccess: () => {
+        // block: cómo estaba. free: si lo que se liberó se puede reservar (un día cerrado, por ejemplo, no).
+        onSuccess: ({ block, free }) => {
           close();
-          if (recurring) {
-            toast(
-              scope === 'day'
-                ? 'Liberaste ese día: el resto de las semanas sigue bloqueado.'
-                : 'Quitaste el bloqueo de todas las semanas.',
-            );
-            return;
-          }
-          toast('Horario liberado: ya se puede reservar.', {
-            undo: () =>
-              addBlock.mutate({ boxId: box.id, date, start, end, ...(note && { note }) }, { onError: fail }),
+          const again = { boxId: box.id, start, end, ...(note && { note }) };
+          if (!recurring)
+            return toast(free === false ? 'Horario liberado.' : 'Horario liberado: ya se puede reservar.', {
+              undo: undoing(() => addBlock.mutateAsync({ ...again, date })),
+            });
+          if (scope === 'day')
+            return toast('Liberaste ese día: el resto de las semanas sigue bloqueado.', {
+              undo: undoing(
+                () => blockDayAgain.mutateAsync({ id: blockId, date }),
+                'Listo, ese día sigue bloqueado.',
+              ),
+            });
+          const { fromDate, exceptions } = block;
+          toast('Quitaste el bloqueo de todas las semanas.', {
+            undo: undoing(
+              () => addBlock.mutateAsync({ ...again, date: fromDate, weekly: true, exceptions }),
+              'Listo, sigue bloqueado todas las semanas.',
+            ),
           });
         },
       },
@@ -220,13 +261,7 @@ export function AdminAgendaPage() {
       </div>
 
       {(agenda.error && !agenda.data) || (settings.error && !s) ? (
-        <ErrorState
-          error={agenda.error ?? settings.error}
-          onRetry={() => {
-            agenda.refetch();
-            settings.refetch();
-          }}
-        />
+        <ErrorState error={agenda.error ?? settings.error} onRetry={retry} />
       ) : nav.view === 'mes' ? (
         <MonthView agenda={shown} nav={nav} isFetching={agenda.isFetching} eventOf={adminEvent} />
       ) : nav.view === 'semana' ? (
@@ -360,7 +395,7 @@ export function AdminAgendaPage() {
         tools={tools}
         straight={nav.asked}
         same={nav.same}
-        failed={failed}
+        failed={failed && { ...failed, onRetry: retry }}
         slim
         all
       >

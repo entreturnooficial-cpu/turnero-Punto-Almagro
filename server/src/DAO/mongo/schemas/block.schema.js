@@ -16,6 +16,8 @@ export const blockSchema = new mongoose.Schema(
     note: { type: String, trim: true, default: '' },
     // Ratos libres que se quitaron al crear el bloqueo: se restauran si se deshace.
     replacedWindows: [{ start: Number, end: Number, _id: false }],
+    // Bloqueos sueltos que se comió uno semanal al crearlo: también vuelven si se deshace.
+    replacedBlocks: [{ date: String, start: Number, end: Number, note: String, _id: false }],
   },
   { timestamps: true },
 );

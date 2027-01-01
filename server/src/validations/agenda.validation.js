@@ -12,9 +12,11 @@ export const blockBody = z
     end: minute,
     note: z.string().trim().max(200).optional(),
     weekly: z.boolean().optional(),
+    exceptions: z.array(isoDate).max(1000).optional(), // los días que ya había liberado, al deshacer que lo quitó
   })
   .strict()
   .refine((b) => b.boxId || b.boxIds?.length, { message: 'Elegí al menos un consultorio.' });
+export const blockDayBody = z.object({ date: isoDate }).strict();
 export const undoQuery = z.object({
   undo: z.enum(['true', 'false']).optional(),
   scope: z.enum(['day', 'all']).optional(),

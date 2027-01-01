@@ -9,6 +9,33 @@
 .agenda-bar .alerts {
   margin-bottom: 0;
 }
+/* Sin Mercado Pago nadie puede reservar: el aviso va a lo ancho, arriba de todo. */
+:is(.agenda-bar, .doors-foot):has(> .mp-notice) {
+  flex-wrap: wrap;
+}
+.agenda-bar > .mp-notice {
+  flex: 1 0 100%;
+  margin: 0;
+}
+/* En la portada, lo de abajo de las puertas pasa arriba: en el celular, si no, habría que bajar para verlo. */
+.doors-page:has(.mp-notice) {
+  display: flex;
+  flex-direction: column;
+}
+.doors-page:has(.mp-notice) > .doors-foot {
+  order: -1;
+}
+.doors-foot > .mp-notice {
+  padding-block: 8px;
+}
+.doors-foot > .mp-notice ~ p {
+  display: none; /* «No hay solicitudes…»: con el aviso, algo para hacer hay */
+}
+@container app (max-width: 860px) {
+  .doors-page:has(.mp-notice) > .doors-foot {
+    padding-bottom: 12px;
+  }
+}
 .agenda-bar .seg {
   align-self: flex-end;
   flex: none;

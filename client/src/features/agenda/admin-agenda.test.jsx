@@ -191,7 +191,7 @@ describe('agenda de la administradora', () => {
     await user.click(await screen.findByRole('button', { name: 'Box 1 de 16:00 a 20:00: libre' }));
     await user.click(screen.getByRole('button', { name: /Reservar para un profesional/ }));
     const dialog = screen.getByRole('dialog', { name: 'Reservar para un profesional' });
-    expect(await within(dialog).findByRole('combobox')).toHaveDisplayValue('Laura Gómez · Psicóloga');
+    await user.selectOptions(await within(dialog).findByRole('combobox'), 'Laura Gómez · Psicóloga');
     await user.click(within(dialog).getByRole('radio', { name: /Seña/ }));
     expect(within(dialog).queryByRole('radio', { name: 'Transferencia' })).not.toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Reservar' }));
@@ -230,7 +230,8 @@ describe('agenda de la administradora', () => {
     await user.click(await screen.findByRole('button', { name: 'Box 1 de 16:00 a 20:00: libre' }));
     await user.click(screen.getByRole('button', { name: /Reservar para un profesional/ }));
     const dialog = screen.getByRole('dialog', { name: 'Reservar para un profesional' });
-    expect(await within(dialog).findByRole('radio', { name: total })).toBeInTheDocument();
+    await user.selectOptions(await within(dialog).findByRole('combobox'), 'Laura Gómez · Psicóloga');
+    expect(within(dialog).getByRole('radio', { name: total })).toBeInTheDocument();
   });
 
   it('quita un horario extra publicado', async () => {
