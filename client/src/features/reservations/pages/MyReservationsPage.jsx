@@ -170,7 +170,7 @@ export function MyReservationsPage() {
       {moving && (
         <RescheduleDialog
           reservation={fresh(moving)}
-          movesLeft={rules(moving).left}
+          movesLeft={rules(fresh(moving)).left}
           onClose={() => setMoving(null)}
         />
       )}

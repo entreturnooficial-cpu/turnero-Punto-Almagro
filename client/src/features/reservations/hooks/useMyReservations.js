@@ -56,12 +56,17 @@ export function useRemoveMachine() {
   });
 }
 
-/** Si no se pudo (por ejemplo, se lo volvieron a cambiar), también se trae de nuevo para que vea lo último. */
+/**
+ * Si no se pudo (por ejemplo, se lo volvieron a cambiar), también se trae de nuevo para que vea lo último. No se espera
+ * a que llegue: sin conexión, el aviso de que no se pudo tardaba lo que tardan los reintentos.
+ */
 export function useConfirmBoxChange() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: reservationsApi.confirmBoxChange,
-    onSettled: () => qc.invalidateQueries({ queryKey: MY_RESERVATIONS_KEY }),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: MY_RESERVATIONS_KEY });
+    },
   });
 }
 
