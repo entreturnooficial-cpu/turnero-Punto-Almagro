@@ -85,6 +85,6 @@ export function useToggleWait() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: agendaApi.toggleWait,
-    onSuccess: () => qc.invalidateQueries({ queryKey: AGENDA_KEY }),
+    onSettled: () => qc.invalidateQueries({ queryKey: AGENDA_KEY }), // también si falla: puede haberse liberado recién
   });
 }

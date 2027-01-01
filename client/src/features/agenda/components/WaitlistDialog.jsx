@@ -13,7 +13,7 @@ export function WaitlistDialog({ slot, onClose }) {
 
   const submit = () =>
     toggle.mutate(
-      { boxId: slot.box.id, date: slot.date, start: slot.start, end: slot.end },
+      { boxId: slot.box.id, date: slot.date, start: slot.start, end: slot.end, on: !on },
       {
         onSuccess: (waiting) => {
           toast(waiting ? 'Listo: te avisamos si se libera.' : 'Saliste de la lista de espera.');

@@ -158,7 +158,13 @@ describe('agenda de la inquilina', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Avisame si se libera' }));
     expect(await screen.findByText('Listo: te avisamos si se libera.')).toBeInTheDocument();
     const call = fetch.mock.calls.find(([url]) => url.endsWith('/waitlist/toggle'));
-    expect(JSON.parse(call[1].body)).toEqual({ boxId: 'b1', date: '2026-11-25', start: 720, end: 960 });
+    expect(JSON.parse(call[1].body)).toEqual({
+      boxId: 'b1',
+      date: '2026-11-25',
+      start: 720,
+      end: 960,
+      on: true,
+    });
   });
 
   it('si ya está en la lista, puede salir', async () => {
