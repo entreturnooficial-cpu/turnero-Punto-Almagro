@@ -944,6 +944,7 @@ textarea:focus {
   border-radius: 22px;
   width: min(540px, 100%);
   max-height: calc(100vh - 32px);
+  max-height: calc(100dvh - 32px);
   display: flex;
   flex-direction: column;
   box-shadow: var(--shadow-lg);
@@ -1466,7 +1467,9 @@ textarea:focus {
   .modal {
     width: 100%;
     border-radius: 22px 22px 0 0;
+    /* dvh y no vh: en iPhone, vh cuenta también lo que tapan las barras de Safari, y el título y la cruz quedaban afuera */
     max-height: 94vh;
+    max-height: 94dvh;
     animation: sheet 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
   }
   .modal-body {
