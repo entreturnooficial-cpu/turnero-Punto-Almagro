@@ -65,10 +65,12 @@ describe('Mercado Pago simulado (sin credenciales)', () => {
     expect(res.body.reservations[0]).toMatchObject({ status: 'confirmada', paid: 20000, balance: 20000 });
 
     const mail = t.ctx.mailer.to('laura@demo.com')[0];
-    expect(mail.subject).toBe('Reserva confirmada · Jue 26/11');
+    expect(mail.subject).toBe('Reserva confirmada · Jue 26/11, 8 a 12 h');
     expect(mail.text).toContain('Seña de $20.000 por Mercado Pago.');
-    expect(mail.text).toContain('Saldo a abonar antes de cada turno: $20.000');
-    expect(t.ctx.mailer.to('yanina@demo.com')[0].subject).toBe('Nueva reserva: Laura Gómez');
+    expect(mail.text).toContain('Saldo a abonar antes del turno: $20.000');
+    expect(t.ctx.mailer.to('yanina@demo.com')[0].subject).toBe(
+      'Nueva reserva: Laura Gómez · Jue 26/11, 8 a 12 h',
+    );
   });
 
   it('un pago aplicado dos veces cuenta una sola vez y el pago de más se devuelve entero', async () => {
@@ -81,7 +83,7 @@ describe('Mercado Pago simulado (sin credenciales)', () => {
     const refund = await Refund.findOne({ reason: 'sobrante' });
     expect(refund).toMatchObject({ amount: 40000, status: 'hecha', method: 'mp' });
     expect(t.ctx.mailer.to('laura@demo.com').map((m) => m.subject)).toEqual([
-      'Reserva confirmada · Jue 26/11',
+      'Reserva confirmada · Jue 26/11, 8 a 12 h',
       'Te devolvemos $40.000',
       'Te devolvimos $40.000',
     ]);
@@ -114,7 +116,7 @@ describe('Mercado Pago simulado (sin credenciales)', () => {
     expect(t.ctx.mailer.to('laura@demo.com')[0].subject).toBe('Te devolvemos $40.000');
     expect(await Refund.findOne({ reason: 'sobrante' })).toMatchObject({ amount: 40000, status: 'hecha' });
     const mail = t.ctx.mailer.to('yanina@demo.com')[0];
-    expect(mail.subject).toBe('Un pago que se devuelve: Laura Gómez');
+    expect(mail.subject).toBe('Un pago que se devuelve: Laura Gómez · Jue 26/11, 8 a 12 h');
     expect(mail.text).toMatch(/pero llegó cuando el turno ya no estaba disponible/);
   });
 
@@ -131,8 +133,12 @@ describe('Mercado Pago simulado (sin credenciales)', () => {
     expect(res.body.checkout).toMatchObject({ amount: 20000, provider: 'simulado' });
     const done = await simulate(t.martin, res.body.checkout.id);
     expect(done.body.reservations[0]).toMatchObject({ paid: 40000, balance: 0 });
-    expect(t.ctx.mailer.to('martin@demo.com')[0].subject).toBe('Pago del saldo registrado');
-    expect(t.ctx.mailer.to('yanina@demo.com')[0].subject).toBe('Saldo pagado: Martín Ruiz');
+    expect(t.ctx.mailer.to('martin@demo.com')[0].subject).toBe(
+      'Pago del saldo registrado · Sáb 28/11, 8 a 12 h',
+    );
+    expect(t.ctx.mailer.to('yanina@demo.com')[0].subject).toBe(
+      'Saldo pagado: Martín Ruiz · Sáb 28/11, 8 a 12 h',
+    );
   });
 
   it('el saldo de un turno que ya pasó se puede cobrar: por MP, o en efectivo desde Pagos', async () => {
@@ -185,7 +191,7 @@ describe('Mercado Pago simulado (sin credenciales)', () => {
       const mail = t.ctx.mailer.to('martin@demo.com').find((m) => m.subject === 'Te devolvemos $20.000');
       expect(JSON.stringify(mail)).toContain('el saldo de ese turno ya estaba pagado');
       expect(t.ctx.mailer.to('yanina@demo.com').map((m) => m.subject)).toContain(
-        'Saldo pagado de más: Martín Ruiz',
+        'Saldo pagado de más: Martín Ruiz · Sáb 28/11, 8 a 12 h',
       );
     });
 

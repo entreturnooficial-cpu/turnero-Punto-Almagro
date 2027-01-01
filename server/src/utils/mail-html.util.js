@@ -49,7 +49,7 @@ const paragraph = (html) =>
 // "Box 2 · Martes 1 de diciembre · 08:00 a 12:00", con "• ", "Antes: " o "Ahora: " adelante.
 const TURN = /^(?:• |(Antes|Ahora): )?(.+) · (\p{L}+) (\d{1,2}) de (\p{L}+) · (\d\d:\d\d a \d\d:\d\d)$/u;
 const FACT =
-  /^(Teléfono|Mail|CAE|Abonado|Saldo|Saldo a abonar antes de cada turno|Devolución a realizar): (.+)$/;
+  /^(Teléfono|Mail|CAE|Abonado|Saldo|Saldo a abonar antes de(?:l| cada) turno|Devolución a realizar): (.+)$/;
 
 /** Un turno: la hojita del calendario (como en la app) y al lado el box y el horario. */
 function turnCard([, when, box, day, number, month, hours]) {

@@ -137,9 +137,11 @@ describe('alquilar', () => {
     expect((await hoursOf(laura, turn)).mine).toEqual([{ start: at(10), end: at(12) }]);
 
     const [mail] = ctx.mailer.to('laura@demo.com');
-    expect(mail.subject).toBe('Equipo alquilado · Jue 10/12');
+    expect(mail.subject).toBe('Equipo alquilado · Jue 10/12, 10 a 12 h');
     expect(mail.text).toContain(`${LASER} de 10:00 a 12:00`);
-    expect(ctx.mailer.to('yanina@demo.com')[0].subject).toBe('Equipo alquilado: Laura Gómez');
+    expect(ctx.mailer.to('yanina@demo.com')[0].subject).toBe(
+      'Equipo alquilado: Laura Gómez · Jue 10/12, 10 a 12 h',
+    );
     // Yanina ve en la agenda a qué hora va la máquina a ese box.
     const agenda = JSON.stringify((await yanina.get(`/api/agenda?from=${FAR}&to=${FAR}`)).body);
     expect(agenda).toContain(JSON.stringify({ name: LASER, start: at(10), end: at(12) }));
@@ -275,7 +277,9 @@ describe('pagos que llegan tarde o de más', () => {
     expect((await Checkout.findById(checkout.id)).status).toBe('sin_maquina');
     expect(mp.refunds).toEqual([{ paymentId, amount: 10000 }]);
     expect(ctx.mailer.to('laura@demo.com')[0].subject).toBe('Te devolvemos $10.000');
-    expect(ctx.mailer.to('yanina@demo.com')[0].subject).toBe('Devolver pago de un equipo: Laura Gómez');
+    expect(ctx.mailer.to('yanina@demo.com')[0].subject).toMatch(
+      /^Devolver pago de un equipo: Laura Gómez · /,
+    );
   });
 
   it('si elige otras horas antes de pagar, suelta las primeras; si paga las dos, vuelve la segunda', async () => {
@@ -436,7 +440,7 @@ describe('quitarla sin cancelar el turno', () => {
     expect(mp.refunds).toEqual([{ paymentId, amount: 10000 }]);
     expect((await Refund.findOne({ reservation: turn })).reason).toBe('maquina');
     expect(ctx.mailer.to('laura@demo.com')[0].text).toContain('El turno sigue en pie.');
-    expect(ctx.mailer.to('yanina@demo.com')[0].subject).toBe('Quitó un equipo: Laura Gómez');
+    expect(ctx.mailer.to('yanina@demo.com')[0].subject).toMatch(/^Quitó un equipo: Laura Gómez · /);
 
     expect((await remove(laura, turn, 10)).status).toBe(404); // repetirlo no devuelve dos veces
     expect(mp.refunds).toHaveLength(1);

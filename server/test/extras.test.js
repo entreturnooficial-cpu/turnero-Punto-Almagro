@@ -44,7 +44,7 @@ describe('campanita y mails enviados', () => {
     expect(res.body.emails).toHaveLength(1);
     expect(res.body.emails[0]).toMatchObject({
       to: 'martin@demo.com',
-      subject: 'Reserva cancelada · Jue 3/12',
+      subject: 'Reserva cancelada · Jue 3/12, 16 a 20 h',
     });
     expect((await t.laura.get('/api/notifications/emails')).status).toBe(403);
   });
@@ -72,7 +72,9 @@ describe('lista de espera', () => {
     await waitFor(t.laura, t.b1, '2026-12-03', 16, 20);
     const r = await Reservation.findOne({ tenant: t.data.users.martin._id, date: '2026-12-03' });
     await t.martin.post(`/api/bookings/${r._id}/cancel`);
-    expect(t.ctx.mailer.to('laura@demo.com').at(-1).subject).toBe('¡Se liberó un horario que esperabas!');
+    expect(t.ctx.mailer.to('laura@demo.com').at(-1).subject).toBe(
+      '¡Se liberó un horario que esperabas! · Jue 3/12, 16 a 20 h',
+    );
 
     await waitFor(t.martin, t.b1, '2026-12-01', 8, 12);
     const ag = await t.yanina.get('/api/agenda?from=2026-12-01&to=2026-12-01');
@@ -130,7 +132,7 @@ describe('reserva cargada por Yanina', () => {
       method: 'efectivo',
     });
     const mail = t.ctx.mailer.to('sofia@demo.com')[0];
-    expect(mail.subject).toBe('Te reservaron un turno · Sáb 28/11');
+    expect(mail.subject).toBe('Te reservaron un turno · Sáb 28/11, 8 a 12 h');
     expect(mail.text).toContain('Abonado: $20.000 en efectivo.');
     expect(mail.text).toContain('Saldo: $20.000.');
   });
@@ -174,7 +176,7 @@ describe('tareas automáticas', () => {
     t.ctx.setNow(new Date(FIXED_NOW.getTime() + 16 * 60 * 1000));
     expect(await jobs.expireHolds()).toBe(1);
     expect((await Reservation.findById(booked.body.reservations[0].id)).status).toBe('vencida');
-    expect(t.ctx.mailer.to('martin@demo.com')[0].subject).toBe('¡Se liberó un horario que esperabas!');
+    expect(t.ctx.mailer.to('martin@demo.com')[0].subject).toMatch(/^¡Se liberó un horario que esperabas!/);
     expect(await jobs.expireHolds()).toBe(0);
   });
 
@@ -183,7 +185,7 @@ describe('tareas automáticas', () => {
     const res = await t.yanina.post('/api/stats/reminders');
     expect(res.body.sent).toBe(1);
     const mail = t.ctx.mailer.to('martin@demo.com')[0];
-    expect(mail.subject).toBe('Recordatorio: mañana tenés turno');
+    expect(mail.subject).toBe('Recordatorio: mañana tenés turno · Sáb 28/11, 8 a 12 h');
     expect(mail.text).toContain('Tenés un saldo pendiente de $20.000.');
     expect((await t.yanina.post('/api/stats/reminders')).body.sent).toBe(0);
     expect((await t.laura.post('/api/stats/reminders')).status).toBe(403);

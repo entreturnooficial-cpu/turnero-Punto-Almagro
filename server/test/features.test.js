@@ -563,9 +563,9 @@ describe('cambiar un turno de día', () => {
       .send({ boxId: t.b2, date: '2026-12-04', start: H(8), end: H(12) });
     expect(res.status).toBe(200);
     expect(res.body.reservation).toMatchObject({ date: '2026-12-04', paid: 40000, rescheduleCount: 1 });
-    expect(t.ctx.mailer.to('yanina@demo.com').some((m) => m.subject === 'Cambio de día: Laura Gómez')).toBe(
-      true,
-    );
+    expect(
+      t.ctx.mailer.to('yanina@demo.com').some((m) => /^Cambio de día: Laura Gómez/.test(m.subject)),
+    ).toBe(true);
     const again = await t.laura
       .post(`/api/bookings/${r.id}/reschedule`)
       .send({ boxId: t.b2, date: '2026-12-05', start: H(8), end: H(12) });
@@ -1068,7 +1068,7 @@ describe('devoluciones automáticas por Mercado Pago', () => {
     const res = await t.book(t.laura, { method: 'mp', dates: ['2026-12-10'] });
     await t.yanina.post(`/api/bookings/${res.body.reservations[0].id}/cancel`);
     const mail = t.ctx.mailer.to('laura@demo.com').at(-1);
-    expect(mail.subject).toBe('Reserva cancelada · Jue 10/12');
+    expect(mail.subject).toBe('Reserva cancelada · Jue 10/12, 8 a 12 h');
     expect(mail.text).toMatch(/La administración canceló tu reserva/);
     expect(mail.text).toMatch(/todavía no se había abonado nada/);
   });
