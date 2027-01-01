@@ -450,6 +450,7 @@ function SettingsForm({ settings }) {
         cancelLabel="Seguir acá"
         onOk={() => leaving.proceed()}
         onClose={() => leaving.reset()}
+        onBack={false}
       >
         <p>Hiciste cambios en los horarios, la seña o las reglas y todavía no los guardaste.</p>
       </ConfirmDialog>

@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockApi, renderApp } from '../../test/renderApp.jsx';
 import { NOW, boxes, settings } from '../../test/fixtures.js';
@@ -301,6 +301,19 @@ describe('ajustes', () => {
     await user.click(screen.getAllByRole('link', { name: 'Pagos' })[0]);
     await user.click(await screen.findByRole('button', { name: 'Salir sin guardar' }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Pagos' })).toBeInTheDocument();
+  });
+
+  it('con el «atrás» del celular también pregunta, y «Salir sin guardar» sale', async () => {
+    mockApi(adminApi());
+    const { router } = renderApp('/admin/pagos');
+    const user = userEvent.setup();
+    await user.click((await screen.findAllByRole('link', { name: 'Ajustes' }))[0]);
+    await user.selectOptions(await screen.findByLabelText('¿Cuándo se puede dejar seña?'), '4');
+    await act(() => router.navigate(-1));
+    expect(await screen.findByRole('dialog', { name: '¿Salir sin guardar?' })).toBeInTheDocument();
+    await act(() => router.navigate(-1)); // otra vez: la pregunta sigue
+    await user.click(await screen.findByRole('button', { name: 'Salir sin guardar' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/admin/pagos'));
   });
 
   it('si se cambió algo en otro lado, lo pone al día y no lo pisa', async () => {

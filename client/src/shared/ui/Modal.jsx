@@ -29,7 +29,8 @@ function BackCloses({ onBack }) {
 
 /**
  * Ventana modal (en el celular se abre como hoja desde abajo). Cierra con Escape o tocando afuera,
- * y mantiene el foco adentro mientras está abierta. onBack: qué hace «atrás», si no es cerrarla.
+ * y mantiene el foco adentro mientras está abierta. onBack: qué hace «atrás», si no es cerrarla (false: nada; la
+ * pregunta por lo que no se guardó ya frena la salida, y dos frenos juntos no dejaban salir).
  */
 export function Modal({
   open,
@@ -103,7 +104,7 @@ export function Modal({
         e.target === e.currentTarget && performance.now() - openedAt.current > DOUBLE && onClose?.()
       }
     >
-      <BackCloses onBack={onBack} />
+      {onBack && <BackCloses onBack={onBack} />}
       <div
         ref={ref}
         className={`modal${wide ? ' wide' : ''} ${className}`.trim()}
@@ -135,6 +136,7 @@ export function ConfirmDialog({
   cancelLabel = 'Volver',
   onOk,
   onClose,
+  onBack,
   danger = false,
   busy = false,
   okDisabled = false,
@@ -144,6 +146,7 @@ export function ConfirmDialog({
       open={open}
       title={title}
       onClose={onClose}
+      onBack={onBack}
       footer={
         <>
           <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>
