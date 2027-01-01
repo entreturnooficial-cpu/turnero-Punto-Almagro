@@ -4,14 +4,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { ErrorState, FormError, PageLoader, SuccessMark } from '../../../shared/ui/feedback.jsx';
 import { money } from '../../../shared/utils/format.js';
 import { paymentsApi } from '../api/payments.api.js';
-import { resultFor } from '../utils/result.js';
+import { expiredText, holdText, progressOf, resultFor } from '../utils/result.js';
 import { openCheckout } from '../utils/openCheckout.js';
 import { CheckoutSummary } from '../components/CheckoutSummary.jsx';
+import { useNow } from '../../../shared/hooks/useNow.js';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
 
 /** Cuánto se espera el aviso de Mercado Pago antes de decir "te avisamos por mail". */
 const WAIT_MS = 60_000;
-const FAILED = ['rejected', 'cancelled', 'failure', 'null'];
 
 /**
  * Vuelta de Mercado Pago (/pago/resultado?checkout=…). Pregunta el estado del pago a la API
@@ -30,18 +30,16 @@ export function PaymentResultPage() {
   }, []);
   const qc = useQueryClient();
   const navigate = useNavigate();
+  const now = useNow(); // el plazo para pagar se puede vencer mirando esta pantalla
   const [retry, setRetry] = useState({ busy: false, error: null });
 
   const query = useQuery({
     queryKey: ['checkout', id],
     queryFn: () => paymentsApi.status(id, { sync: true }),
     enabled: Boolean(id),
-    refetchInterval: (q) => {
-      const c = q.state.data?.checkout;
-      if (!c || c.status !== 'abierto' || FAILED.includes(mpStatus) || c.lastPaymentStatus === 'rejected')
-        return false;
-      return expired ? false : 3000;
-    },
+    gcTime: 0, // si vuelve con «atrás», se pregunta de nuevo: en el medio la pudo pagar con otro link
+    refetchInterval: ({ state }) =>
+      !expired && state.data && progressOf(state.data, mpStatus).waiting ? 3000 : false,
   });
 
   const status = query.data?.checkout.status;
@@ -60,41 +58,30 @@ export function PaymentResultPage() {
     );
   }
   if (query.isPending) return <PageLoader />;
-  if (query.error) return <ErrorState error={query.error} onRetry={query.refetch} />;
+  // Si una de las preguntas falla, se sigue mostrando lo último que se supo.
+  if (query.error && !query.data) return <ErrorState error={query.error} onRetry={query.refetch} />;
 
   const { checkout, reservations } = query.data;
   const result = resultFor(checkout);
   const summary = <CheckoutSummary checkout={checkout} reservations={reservations} />;
+  const { over, failed, payable: left, waiting } = progressOf(query.data, mpStatus, now);
+  const payable = retry.error?.code === 'HOLD_EXPIRED' ? null : left; // el plazo lo dice el servidor
 
-  if (checkout.status === 'aprobado') {
+  if (over) {
     return (
-      <ResultLayout kind="ok" title={result.title(reservations.length)}>
+      <ResultLayout kind={over.kind} title={over.title}>
+        <p>{over.text}</p>
+        {summary}
+      </ResultLayout>
+    );
+  }
+  if (checkout.status === 'aprobado' && !waiting) {
+    return (
+      <ResultLayout
+        kind="ok"
+        title={result.title(reservations.filter((r) => r.status !== 'cancelada').length)}
+      >
         <p>{result.text}</p>
-        {summary}
-      </ResultLayout>
-    );
-  }
-  if (checkout.status === 'sin_turno') {
-    return (
-      <ResultLayout kind="warn" title="El pago llegó tarde">
-        <p>
-          Recibimos tu pago de {money(checkout.amount)}, pero llegó después de que venciera el tiempo para
-          pagar y el turno ya lo reservó otra persona. Te vamos a devolver el total.
-        </p>
-        {summary}
-      </ResultLayout>
-    );
-  }
-  if (checkout.status === 'saldo_de_mas') {
-    return (
-      <ResultLayout kind="warn" title="Te devolvemos este pago">
-        <p>
-          Recibimos tu pago de {money(checkout.amount)}, pero ya no hacía falta:{' '}
-          {reservations[0]?.status === 'confirmada'
-            ? 'el saldo de ese turno ya estaba pagado'
-            : 'esa reserva ya estaba cancelada'}
-          . Te lo devolvemos entero por Mercado Pago; puede tardar unos días en verse.
-        </p>
         {summary}
       </ResultLayout>
     );
@@ -113,23 +100,23 @@ export function PaymentResultPage() {
   if (checkout.status === 'monto_incorrecto') {
     return (
       <ResultLayout kind="warn" title="Hubo un problema con el pago">
-        <p>El monto que llegó no coincide con el de la reserva. La administración lo revisa y te contacta.</p>
+        <p>
+          El monto que llegó no coincide con el que había que pagar. Te lo devolvemos entero por Mercado Pago;
+          puede tardar unos días en verse.
+        </p>
         {summary}
       </ResultLayout>
     );
   }
 
-  // Sigue abierto: rechazado, abandonado o esperando el aviso de Mercado Pago.
-  const failed = FAILED.includes(mpStatus) || checkout.lastPaymentStatus === 'rejected';
-  const waitingLong = !failed && expired;
-  const canPay = reservations.length > 0 && reservations.every(result.pending);
-
+  // Sigue abierto: rechazado, abandonado o esperando el aviso de Mercado Pago (o se cobró y falta que pase a la reserva).
   const payAgain = async () => {
     setRetry({ busy: true, error: null });
     try {
-      openCheckout(await result.again(checkout, reservations[0]), navigate);
+      openCheckout(await result.again(checkout, payable[0]), navigate);
     } catch (err) {
-      setRetry({ busy: false, error: err.message });
+      setRetry({ busy: false, error: err });
+      query.refetch(); // si fue porque ya está paga o se canceló, que se vea
     }
   };
 
@@ -139,7 +126,7 @@ export function PaymentResultPage() {
         kind="warn"
         title="El pago no se completó"
         actions={
-          canPay && (
+          payable && (
             <button type="button" className="btn btn-primary" onClick={payAgain} disabled={retry.busy}>
               {retry.busy && <span className="spinner" aria-hidden="true" />}
               Probar de nuevo
@@ -147,23 +134,29 @@ export function PaymentResultPage() {
           )
         }
       >
-        <p>{canPay ? result.failed : result.closed}</p>
-        <FormError>{retry.error}</FormError>
+        <p>{payable ? result.failed(payable) : expiredText(reservations)}</p>
+        <FormError>{payable && retry.error?.message}</FormError>
         {summary}
       </ResultLayout>
     );
   }
 
+  const charged = checkout.status === 'aprobado';
+  const later = 'Apenas se acredite, te avisamos por mail y lo vas a ver en Mis reservas.';
+  const hold = expired && !charged && holdText(reservations, now);
   return (
     <ResultLayout
-      kind={waitingLong ? 'warn' : 'loading'}
-      title={waitingLong ? 'Tu pago se está procesando' : 'Confirmando tu pago…'}
+      kind={expired ? 'warn' : 'loading'}
+      title={expired ? 'Tu pago se está procesando' : 'Confirmando tu pago…'}
     >
       <p>
-        {waitingLong
-          ? 'Mercado Pago todavía no nos confirmó el pago. Apenas se acredite, te avisamos por mail y lo vas a ver en Mis reservas.'
-          : 'Estamos esperando la confirmación de Mercado Pago. Es cuestión de segundos.'}
+        {charged
+          ? `Mercado Pago ya aprobó el pago y lo estamos anotando. ${expired ? later : 'Es cuestión de segundos.'}`
+          : expired
+            ? `Mercado Pago todavía no nos confirmó el pago. ${later}`
+            : 'Estamos esperando la confirmación de Mercado Pago. Es cuestión de segundos.'}
       </p>
+      {hold && <p>{hold}</p>}
       {summary}
     </ResultLayout>
   );
