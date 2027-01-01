@@ -5,6 +5,7 @@ import { availabilityDao } from '../DAO/mongo/availability-mongo.dao.js';
 import { userDao } from '../DAO/mongo/user-mongo.dao.js';
 import { isSlotFree, quote } from '../utils/agenda.util.js';
 import { isActive } from '../utils/reservation.util.js';
+import { money } from '../utils/money.util.js';
 import { fmtDateShort, range } from '../utils/time.util.js';
 import { badRequest, conflict, forbidden, notFound } from '../handlers/errors/custom-error.js';
 import * as T from '../utils/mail-templates.util.js';
@@ -199,7 +200,14 @@ export function createPaymentsService({
         { paymentId: payment.id, amount: paidAmount, expected: checkout.amount },
         'Monto de MP incorrecto',
       );
-      await notifier.notifyAdmins(...T.pagoSinTurnoParaAdmin(tenant, paidAmount, payment.id));
+      const why = `no coincide con lo que tenía que pagar (${money(checkout.amount)})`;
+      await refundsService?.surplus({
+        payment,
+        tenantId: checkout.tenant,
+        mpAccount: checkout.mpAccount,
+        why,
+      });
+      await notifier.notifyAdmins(...T.pagoSinTurnoParaAdmin(tenant, paidAmount, payment.id, why));
       return checkoutDao.findById(checkout._id);
     }
 
@@ -285,14 +293,20 @@ export function createPaymentsService({
 
     if (!confirmed) {
       await checkoutDao.setStatus(checkout._id, 'sin_turno');
-      // Llegó tarde y el turno ya no estaba (o se canceló mientras pagaba): se devuelve entero, solo.
+      // Llegó tarde y el turno ya no estaba, se canceló mientras pagaba o lo pagó con otro link: se devuelve entero, solo.
+      const now = await reservationDao.findByIds(checkout.reservations);
+      const why = now.every((r) => r.status === 'confirmada')
+        ? 'ese turno ya estaba pagado'
+        : now.some((r) => r.status === 'cancelada')
+          ? 'esa reserva ya estaba cancelada'
+          : 'llegó cuando el turno ya no estaba disponible';
       await refundsService?.surplus({
         payment,
         tenantId: checkout.tenant,
         mpAccount: checkout.mpAccount,
-        why: 'llegó cuando el turno ya no estaba disponible',
+        why,
       });
-      await notifier.notifyAdmins(...T.pagoSinTurnoParaAdmin(tenant, checkout.amount, payment.id));
+      await notifier.notifyAdmins(...T.pagoSinTurnoParaAdmin(tenant, checkout.amount, payment.id, why));
       return checkoutDao.findById(checkout._id);
     }
     const done = await reservationDao.findByIds(checkout.reservations);

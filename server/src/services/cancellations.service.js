@@ -85,12 +85,14 @@ export function createCancellationsService({
 
     const tenant = r.tenant;
     const unpaidHold = r.status === 'pendiente_pago' && refund.amount === 0;
-    if (!unpaidHold) {
-      await notifier.notify(tenant, ...T.reservaCancelada(tenant, r, refund, byAdmin));
-      if (!byAdmin) await notifier.notifyAdmins(...T.cancelacionParaAdmin(tenant, r, refund));
-    }
     // Lo pagado por Mercado Pago se devuelve solo; lo que cobró la administradora en efectivo lo devuelve ella.
-    if (refund.amount > 0) await refundsService?.planForCancellation(updated, refund.amount);
+    const refunds = refund.amount > 0 ? await refundsService.planForCancellation(updated, refund.amount) : [];
+    // Si suelta ella un turno que no pagó, no hace falta contárselo a nadie; si se lo saca la administración, sí.
+    if (!unpaidHold || byAdmin)
+      await notifier.notify(tenant, ...T.reservaCancelada(tenant, r, refund, byAdmin));
+    if (!unpaidHold && !byAdmin)
+      await notifier.notifyAdmins(...T.cancelacionParaAdmin(tenant, r, refund, refunds));
+    await refundsService.processNow(refunds);
     await hooks.slotFreed?.(r.box._id, r.date);
     return { reservation: bookingsService.toDto(updated), refund };
   }
@@ -143,7 +145,7 @@ export function createCancellationsService({
       };
     });
     await notifier.notify(r.tenant, ...T.maquinaQuitada(r.tenant, r, machine, byAdmin));
-    if (!byAdmin) await notifier.notifyAdmins(...T.maquinaQuitadaParaAdmin(r.tenant, r, machine));
+    if (!byAdmin) await notifier.notifyAdmins(...T.maquinaQuitadaParaAdmin(r.tenant, r, machine, refunds));
     await refundsService.processNow(refunds);
     return { reservation: bookingsService.toDto(updated), refund };
   }

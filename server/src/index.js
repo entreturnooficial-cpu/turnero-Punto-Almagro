@@ -46,7 +46,11 @@ const server = app.listen(env.PORT, () => logger.info(`API escuchando en http://
 async function shutdown(signal) {
   logger.info(`${signal}: cerrando`);
   stopJobs();
-  server.close();
+  // Lo que se está atendiendo (un pago, una cancelación) termina antes de cerrar la base. A lo sumo, 10 segundos.
+  await Promise.race([
+    new Promise((done) => server.close(done)),
+    new Promise((done) => setTimeout(done, 10_000)),
+  ]);
   await disconnectDb();
   process.exit(0);
 }

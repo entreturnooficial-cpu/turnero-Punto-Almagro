@@ -113,7 +113,9 @@ describe('Mercado Pago simulado (sin credenciales)', () => {
     expect(res.body.reservations[0].status).toBe('pendiente_pago');
     expect(t.ctx.mailer.to('laura@demo.com')[0].subject).toBe('Te devolvemos $40.000');
     expect(await Refund.findOne({ reason: 'sobrante' })).toMatchObject({ amount: 40000, status: 'hecha' });
-    expect(t.ctx.mailer.to('yanina@demo.com')[0].subject).toBe('Devolver pago sin turno: Laura Gómez');
+    const mail = t.ctx.mailer.to('yanina@demo.com')[0];
+    expect(mail.subject).toBe('Un pago que se devuelve: Laura Gómez');
+    expect(mail.text).toMatch(/pero llegó cuando el turno ya no estaba disponible/);
   });
 
   it('nadie simula pagos ajenos', async () => {

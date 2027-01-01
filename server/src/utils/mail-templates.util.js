@@ -72,10 +72,26 @@ export const reservaCancelada = (t, r, refund, byAdmin) => [
   look('Tu reserva', 'danger', ...MIS_RESERVAS),
 ];
 
-export const cancelacionParaAdmin = (t, r, refund) => [
+/** Qué tiene que hacer la administradora con lo que se devuelve: nada con lo de Mercado Pago (sale solo), pagar lo de efectivo. */
+function refundsText(refunds) {
+  const sum = (method) => refunds.filter((x) => x.method === method).reduce((a, x) => a + x.amount, 0);
+  const [auto, byHand] = [sum('mp'), sum('manual')];
+  return [
+    auto > 0 && `El sistema le devuelve ${money(auto)} por Mercado Pago: no tenés que hacer nada.`,
+    byHand > 0 &&
+      `Le tenés que devolver ${money(byHand)} en mano, porque lo cobraste en efectivo. Cuando lo hagas, marcalo en Pagos.`,
+    !auto && !byHand && 'No corresponde devolución.',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+const refundsButton = (refunds, r) =>
+  refunds.some((x) => x.method === 'manual') ? DEVOLUCIONES : enAgenda(r);
+
+export const cancelacionParaAdmin = (t, r, refund, refunds) => [
   `Cancelación: ${t.name}`,
-  `${t.name} canceló su reserva:\n${reservationText(r)}\n\n${refund.rule}\nDevolución a realizar: ${money(refund.amount)}.`,
-  look('Cancelación', 'danger', ...(refund.amount > 0 ? DEVOLUCIONES : enAgenda(r))),
+  `${t.name} canceló su reserva:\n${reservationText(r)}\n\n${refund.rule}\n${refundsText(refunds)}`,
+  look('Cancelación', 'danger', ...refundsButton(refunds, r)),
 ];
 
 export const devolucionHecha = (t, r) => [
@@ -131,9 +147,10 @@ export const saldoDeMasParaAdmin = (t, r, amount, why) => [
   look('Devolución', 'warn', ...DEVOLUCIONES),
 ];
 
-export const pagoSinTurnoParaAdmin = (t, amount, paymentId) => [
-  `Devolver pago sin turno: ${t.name}`,
-  `${t.name} pagó ${money(amount)} por Mercado Pago (pago N.º ${paymentId}), pero el turno ya lo había tomado otra persona.\n\nEl sistema le devuelve el total por Mercado Pago (lo ves en Pagos → Devoluciones).`,
+/** why: por qué no correspondía («ese turno ya estaba pagado»). */
+export const pagoSinTurnoParaAdmin = (t, amount, paymentId, why) => [
+  `Un pago que se devuelve: ${t.name}`,
+  `${t.name} pagó ${money(amount)} por Mercado Pago (pago N.º ${paymentId}), pero ${why}.\n\nEl sistema le devuelve ese pago entero por Mercado Pago: no tenés que hacer nada. Si no pudiera, lo vas a ver en Pagos → Devoluciones.`,
   look('Devolución', 'warn', ...DEVOLUCIONES),
 ];
 
@@ -167,10 +184,10 @@ export const maquinaQuitada = (t, r, m, byAdmin) => [
   look('Tu reserva', 'warn', ...MIS_RESERVAS),
 ];
 
-export const maquinaQuitadaParaAdmin = (t, r, m) => [
+export const maquinaQuitadaParaAdmin = (t, r, m, refunds) => [
   `Quitó un equipo: ${t.name}`,
-  `${t.name} quitó ${rentalText(m)} de su turno:\n${reservationText(r)}\n\nEl turno sigue en pie. Corresponde devolverle ${money(m.amount)}.`,
-  look('Equipo liberado', 'warn', ...DEVOLUCIONES),
+  `${t.name} quitó ${rentalText(m)} de su turno:\n${reservationText(r)}\n\nEl turno sigue en pie.\n${refundsText(refunds)}`,
+  look('Equipo liberado', 'warn', ...refundsButton(refunds, r)),
 ];
 
 /* ---------- Lista de espera, reservas de la admin y recordatorios ---------- */
@@ -290,6 +307,15 @@ export const devolucionMpHecha = (t, amount, text) => [
   `Hola ${t.name}:
 
 Te devolvimos ${money(amount)} por Mercado Pago${text ? ` (${text})` : ''}. Puede tardar unos días en verse en tu cuenta o tu tarjeta.`,
+  look('Devolución', 'ok', ...MIS_RESERVAS),
+];
+
+/** La que marcó como hecha la administradora: en mano (cash) o desde su Mercado Pago. */
+export const devolucionAMano = (t, amount, cash) => [
+  `Te devolvimos ${money(amount)}`,
+  `Hola ${t.name}:
+
+Te devolvimos ${money(amount)}${cash ? ' en efectivo' : '. Puede tardar unos días en verse en tu cuenta o tu tarjeta'}.`,
   look('Devolución', 'ok', ...MIS_RESERVAS),
 ];
 

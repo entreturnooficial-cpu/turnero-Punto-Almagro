@@ -64,12 +64,15 @@ class RefundMongoDao {
   existsSurplus(mpPaymentId) {
     return Refund.exists({ mpPaymentId, reason: 'sobrante' });
   }
-  /** Toma una devolución automática para procesarla (una sola vuelta a la vez). */
+  /**
+   * Toma una devolución automática para procesarla (una sola vuelta a la vez). También la que quedó «procesando» con el
+   * candado vencido: el servidor se reinició en el medio. La clave fija evita que se devuelva dos veces.
+   */
   claimDue(now, lockMs) {
     return Refund.findOneAndUpdate(
       {
         method: 'mp',
-        status: { $in: ['pendiente', 'fallida'] },
+        status: { $in: ['pendiente', 'fallida', 'procesando'] },
         $and: [
           { $or: [{ nextAttemptAt: null }, { nextAttemptAt: { $lte: now } }] },
           { $or: [{ lockedUntil: null }, { lockedUntil: { $lte: now } }] },
@@ -87,7 +90,7 @@ class RefundMongoDao {
       {
         _id: id,
         method: 'mp',
-        status: { $in: ['pendiente', 'fallida'] },
+        status: { $in: ['pendiente', 'fallida', 'procesando'] },
         $or: [{ lockedUntil: null }, { lockedUntil: { $lte: now } }],
       },
       {

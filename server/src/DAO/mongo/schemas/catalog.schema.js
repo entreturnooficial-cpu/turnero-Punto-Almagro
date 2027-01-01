@@ -90,6 +90,8 @@ export const refundSchema = new mongoose.Schema(
   },
   { timestamps: true },
 );
+// Un pago que no correspondía se devuelve una sola vez, aunque Mercado Pago mande dos avisos en el mismo instante.
+refundSchema.index({ mpPaymentId: 1 }, { unique: true, partialFilterExpression: { reason: 'sobrante' } });
 refundSchema.set(
   'toJSON',
   jsonOptions((r) => {

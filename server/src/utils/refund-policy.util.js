@@ -57,7 +57,13 @@ export const leftDeposit = (r) =>
 export function refundFor(settings, r, now, { byAdmin = false } = {}) {
   const paid = amountPaid(r);
   const s = settings;
-  if (byAdmin) return { amount: paid, rule: 'Cancelado por la administración: se devuelve todo lo abonado.' };
+  if (byAdmin)
+    return {
+      amount: paid,
+      rule: paid
+        ? 'Cancelado por la administración: se devuelve todo lo abonado.'
+        : 'Cancelado por la administración: todavía no se había abonado nada.',
+    };
   if (paid === 0) return { amount: 0, rule: 'Todavía no habías abonado nada: no corresponde devolución.' };
   if (awaitsAnswer(r))
     return {

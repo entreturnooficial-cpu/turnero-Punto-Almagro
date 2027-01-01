@@ -16,6 +16,18 @@ const REASON_TEXT = {
 };
 const isSimulated = (paymentId) => String(paymentId ?? '').startsWith('sim-');
 
+/** Por qué no salió, para la administradora: los textos de Mercado Pago vienen en inglés, y el de la cuenta es para quien reserva. */
+function whyFailed(err) {
+  if (err?.code === 'MP_SIN_CUENTA')
+    return 'tu Mercado Pago no está conectado. Conectalo en Ajustes y la devolución sale sola';
+  const said = String(err?.message ?? err?.cause?.[0]?.description ?? 'Mercado Pago no respondió').slice(
+    0,
+    200,
+  );
+  if (/insufficient|not enough|balance/i.test(said)) return 'no hay saldo suficiente en tu Mercado Pago';
+  return said.replace(/\.+$/, '');
+}
+
 /**
  * Devoluciones. Las de lo pagado por Mercado Pago las hace el sistema con la API de Mercado Pago,
  * con la misma cuenta con la que se cobró y una clave fija por devolución (repetirla no devuelve dos
@@ -80,12 +92,8 @@ export function createRefundsService({ logger, notifier, clock, mpGateway }) {
     for (const x of refunds.filter((c) => c.method === 'mp')) await processOne(x._id).catch(() => {});
   }
 
-  /** Lo que corresponde devolver por una cancelación. */
-  async function planForCancellation(r, amount) {
-    const created = await plan(r, amount, 'cancelacion');
-    await processNow(created);
-    return created;
-  }
+  /** Lo que corresponde devolver por una cancelación. Queda anotado; processNow lo intenta en el momento. */
+  const planForCancellation = (r, amount) => plan(r, amount, 'cancelacion');
 
   /** La diferencia, si la administradora lo pasó a un box más barato. Se anota en la misma transacción. */
   const planBoxChange = (r, amount, session) => plan(r, amount, 'cambio_box', session);
@@ -111,17 +119,23 @@ export function createRefundsService({ logger, notifier, clock, mpGateway }) {
   async function surplus({ payment, tenantId, mpAccount, why }) {
     const paymentId = String(payment.id);
     if (await refundDao.existsSurplus(paymentId)) return null;
-    const [created] = await refundDao.createMany([
-      {
-        tenant: tenantId,
-        amount: Number(payment.transaction_amount),
-        reason: 'sobrante',
-        method: 'mp',
-        mpPaymentId: paymentId,
-        mpAccount: mpAccount ?? null,
-        idempotencyKey: randomUUID(),
-      },
-    ]);
+    let created;
+    try {
+      [created] = await refundDao.createMany([
+        {
+          tenant: tenantId,
+          amount: Number(payment.transaction_amount),
+          reason: 'sobrante',
+          method: 'mp',
+          mpPaymentId: paymentId,
+          mpAccount: mpAccount ?? null,
+          idempotencyKey: randomUUID(),
+        },
+      ]);
+    } catch (err) {
+      if (err?.code === 11000) return null; // dos avisos en el mismo instante: ya la anotó el otro
+      throw err;
+    }
     const tenant = await userDao.findById(tenantId);
     if (tenant) await notifier.notify(tenant, ...T.pagoSobrante(tenant, created.amount, why));
     await processOne(created._id).catch(() => {});
@@ -149,6 +163,7 @@ export function createRefundsService({ logger, notifier, clock, mpGateway }) {
           );
         }
         const res = await mp.refundPayment(refund.mpPaymentId, refund.amount, refund.idempotencyKey);
+        if (['rejected', 'cancelled'].includes(res?.status)) throw new Error('Mercado Pago la rechazó');
         mpRefundId = res?.id ?? null;
       }
       const done = await refundDao.markDone(refund._id, { mpRefundId, doneAt: clock(), doneBy: 'sistema' });
@@ -162,11 +177,9 @@ export function createRefundsService({ logger, notifier, clock, mpGateway }) {
     } catch (err) {
       const attempts = refund.attempts ?? 1;
       const wait = attempts <= 3 ? 10 * MIN : 6 * 60 * MIN;
-      const lastError = String(
-        err?.message ?? err?.cause?.[0]?.description ?? 'Mercado Pago no respondió',
-      ).slice(0, 200);
+      const lastError = whyFailed(err);
       logger.warn(
-        { refundId: String(refund._id), attempts, lastError },
+        { refundId: String(refund._id), attempts, lastError, err },
         'No se pudo hacer una devolución de Mercado Pago',
       );
       return refundDao.markFailed(refund._id, {
@@ -226,12 +239,7 @@ export function createRefundsService({ logger, notifier, clock, mpGateway }) {
     const done = await refundDao.markDone(id, { doneAt: clock(), doneBy: 'admin' });
     const tenant = await userDao.findById(refund.tenant);
     if (tenant)
-      await notifier.notify(
-        tenant,
-        ...T.devolucionMpHecha(tenant, refund.amount, '').map((x, i) =>
-          i === 1 ? x.replace(' por Mercado Pago', '') : x,
-        ),
-      );
+      await notifier.notify(tenant, ...T.devolucionAMano(tenant, refund.amount, refund.method === 'manual'));
     await closeReservationIfDone(refund.reservation);
     return done;
   }
