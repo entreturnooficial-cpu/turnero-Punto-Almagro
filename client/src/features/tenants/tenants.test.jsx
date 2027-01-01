@@ -65,6 +65,27 @@ describe('profesionales', () => {
     expect(await within(card).findByText('Yatay 100, CABA', {}, { timeout: 4000 })).toBeInTheDocument();
   });
 
+  it('rechazar una solicitud también se confirma, y se puede volver sin hacer nada', async () => {
+    const fetch = mockApi(
+      adminApi({ 'PATCH /users/u3/status': (b) => [200, { user: { ...tenants[2], ...b } }] }),
+    );
+    renderApp('/admin/profesionales');
+    const user = userEvent.setup();
+    const row = (await screen.findByText('Paula Herrera')).closest('article');
+    await user.click(within(row).getByRole('button', { name: 'Rechazar' }));
+    const ask = await screen.findByRole('dialog', { name: '¿Rechazar la solicitud de Paula Herrera?' });
+    await user.click(within(ask).getByRole('button', { name: 'Volver' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    const sent = () => fetch.mock.calls.filter(([url]) => url.endsWith('/users/u3/status'));
+    expect(sent()).toHaveLength(0);
+    await user.click(within(row).getByRole('button', { name: 'Rechazar' }));
+    await user.click(await screen.findByRole('button', { name: 'Sí, rechazar' }));
+    expect(
+      await screen.findByText('Se rechazó la cuenta de Paula Herrera. Se le avisó por mail.'),
+    ).toBeInTheDocument();
+    expect(JSON.parse(sent()[0][1].body)).toEqual({ status: 'rechazado' });
+  });
+
   it('muestra la tabla con reservas activas, suspende y vuelve a habilitar', async () => {
     const fetch = mockApi(
       adminApi({
@@ -78,6 +99,11 @@ describe('profesionales', () => {
     expect(within(laura).getByRole('cell', { name: '1' })).toBeInTheDocument();
     expect(within(laura).getByText('Aprobado')).toBeInTheDocument();
     await user.click(within(laura).getByRole('button', { name: 'Suspender' }));
+    // Le sale un mail: se confirma, y se avisa qué pasa con lo que ya tiene reservado.
+    const ask = await screen.findByRole('dialog', { name: '¿Suspender a Laura Gómez?' });
+    expect(ask).toHaveTextContent('Tiene una reserva por delante, que sigue en pie.');
+    expect(fetch.mock.calls.some(([url]) => url.endsWith('/users/u1/status'))).toBe(false);
+    await user.click(within(ask).getByRole('button', { name: 'Sí, suspender' }));
     expect(
       await screen.findByText('Se suspendió la cuenta de Laura Gómez. Se le avisó por mail.'),
     ).toBeInTheDocument();

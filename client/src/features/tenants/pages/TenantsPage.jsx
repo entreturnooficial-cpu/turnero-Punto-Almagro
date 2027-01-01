@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { ErrorState, PageLoader, StatusBadge } from '../../../shared/ui/feedback.jsx';
+import { ConfirmDialog } from '../../../shared/ui/Modal.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { useNow } from '../../../shared/hooks/useNow.js';
 import { isPast, money, today } from '../../../shared/utils/format.js';
@@ -9,11 +10,24 @@ import { useSetUserStatus, useTenants } from '../hooks/useTenants.js';
 import { AgreedPrice } from '../components/AgreedPrice.jsx';
 import { TenantCard } from '../components/TenantCard.jsx';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
+import '../styles/tenants.css';
 
 const DONE = {
   aprobado: 'Se aprobó',
   rechazado: 'Se rechazó',
   suspendido: 'Se suspendió',
+};
+const ASK = {
+  rechazado: {
+    title: '¿Rechazar la solicitud de',
+    text: 'Le llega un mail que dice que no fue aprobada. Si cambiás de idea, podés habilitar la cuenta desde la lista.',
+    ok: 'Sí, rechazar',
+  },
+  suspendido: {
+    title: '¿Suspender a',
+    text: 'No va a poder reservar hasta que vuelvas a habilitar su cuenta. Le llega un mail para avisarle.',
+    ok: 'Sí, suspender',
+  },
 };
 const accountStatus = (s) => (s === 'pendiente' ? 'pendiente_cuenta' : s);
 
@@ -27,12 +41,16 @@ export function TenantsPage() {
   const now = useNow();
   const [cardId, setCardId] = useState(null);
   const [detail, setDetail] = useState(null);
+  const [asking, setAsking] = useState(null); // { user, status }: rechazar y suspender se confirman, porque sale un mail
 
   const change = (u, status) =>
     setStatus.mutate(
       { id: u.id, status },
       {
-        onSuccess: () => toast(`${DONE[status]} la cuenta de ${u.name}. Se le avisó por mail.`),
+        onSuccess: () => {
+          setAsking(null);
+          toast(`${DONE[status]} la cuenta de ${u.name}. Se le avisó por mail.`);
+        },
         onError: (err) => toast(err.message, { kind: 'error' }),
       },
     );
@@ -75,7 +93,7 @@ export function TenantsPage() {
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"
-                    onClick={() => change(u, 'rechazado')}
+                    onClick={() => setAsking({ user: u, status: 'rechazado' })}
                     disabled={setStatus.isPending}
                   >
                     Rechazar
@@ -101,7 +119,7 @@ export function TenantsPage() {
           <h2 className="section-title">Todos</h2>
           {others.length ? (
             <div className="table-wrap">
-              <table>
+              <table className="tenants-table">
                 <thead>
                   <tr>
                     <th>Profesional</th>
@@ -129,7 +147,7 @@ export function TenantsPage() {
                           </>
                         )}
                       </td>
-                      <td className="small">
+                      <td className="small tenant-contact">
                         {u.email}
                         {u.phone && (
                           <>
@@ -138,11 +156,11 @@ export function TenantsPage() {
                           </>
                         )}
                       </td>
-                      <td className="small">
+                      <td className="small" data-label="Precio arreglado">
                         <AgreedPrice user={u} />
                       </td>
-                      <td>{upcoming.data ? active(u) : '…'}</td>
-                      <td>
+                      <td data-label="Reservas">{upcoming.data ? active(u) : '…'}</td>
+                      <td data-label="Debe">
                         {u.debt > 0 ? (
                           <span className={u.overdueDebt > 0 ? 'warn-text' : ''}>
                             {money(u.debt)}
@@ -154,7 +172,7 @@ export function TenantsPage() {
                           '—'
                         )}
                       </td>
-                      <td>
+                      <td className="tenant-status">
                         <StatusBadge status={accountStatus(u.status)} />
                       </td>
                       <td className="right">
@@ -162,7 +180,7 @@ export function TenantsPage() {
                           <button
                             type="button"
                             className="link-btn"
-                            onClick={() => change(u, 'suspendido')}
+                            onClick={() => setAsking({ user: u, status: 'suspendido' })}
                             disabled={setStatus.isPending}
                           >
                             Suspender
@@ -199,6 +217,26 @@ export function TenantsPage() {
         />
       )}
       {detail && <ReservationDetailDialog id={detail} onClose={() => setDetail(null)} />}
+      {asking && (
+        <ConfirmDialog
+          open
+          danger
+          title={`${ASK[asking.status].title} ${asking.user.name}?`}
+          okLabel={ASK[asking.status].ok}
+          busy={setStatus.isPending}
+          onOk={() => change(asking.user, asking.status)}
+          onClose={() => setAsking(null)}
+        >
+          <p>{ASK[asking.status].text}</p>
+          {asking.status === 'suspendido' && active(asking.user) > 0 && (
+            <p className="muted small tenant-ahead">
+              {active(asking.user) === 1
+                ? 'Tiene una reserva por delante, que sigue en pie. Si no va a venir, cancelala desde la agenda.'
+                : `Tiene ${active(asking.user)} reservas por delante, que siguen en pie. Si no va a venir, cancelalas desde la agenda.`}
+            </p>
+          )}
+        </ConfirmDialog>
+      )}
     </>
   );
 }

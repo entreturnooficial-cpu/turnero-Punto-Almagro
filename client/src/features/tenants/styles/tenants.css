@@ -1,0 +1,50 @@
+.tenant-ahead {
+  margin-top: 8px;
+}
+
+/* En el celular cada profesional es una tarjeta: la tabla entera no entra y el estado y «Suspender» quedaban afuera. */
+@container app (max-width: 720px) {
+  .tenants-table,
+  .tenants-table tbody {
+    display: block;
+  }
+  .tenants-table thead {
+    display: none;
+  }
+  .tenants-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px 12px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .tenants-table tr:last-child {
+    border-bottom: 0;
+  }
+  .tenants-table td,
+  .tenants-table tr:last-child td {
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+  .tenants-table td:first-child {
+    grid-column: 1 / 3;
+  }
+  .tenants-table .tenant-status {
+    grid-area: 1 / 3;
+    justify-self: end;
+  }
+  .tenants-table .tenant-contact,
+  .tenants-table td:last-child {
+    grid-column: 1 / -1;
+  }
+  .tenants-table .tenant-contact {
+    overflow-wrap: anywhere;
+  }
+  .tenants-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: 0.78rem;
+  }
+}
