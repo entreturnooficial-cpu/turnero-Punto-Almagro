@@ -122,7 +122,8 @@ describe('reservar en dos pasos (solo Mercado Pago)', () => {
     expect(
       await within(dialog).findByText('Las fechas ocupadas o cerradas se saltean. Se reservan 3 de 4.'),
     ).toBeInTheDocument();
-    expect(within(dialog).getByText('3 semanas', { exact: false })).toBeInTheDocument();
+    // No son tres seguidas: dice cuáles.
+    expect(within(dialog).getByText('Mié 25/11, mié 2/12 y mié 16/12')).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole('button', { name: /Todo ahora/ }));
     await user.click(within(dialog).getByRole('checkbox'));

@@ -1,6 +1,7 @@
 import {
   DAYS,
   DAYS_SHORT,
+  addDays,
   fmtDate,
   fmtDateShort,
   hoursLabel,
@@ -27,26 +28,26 @@ function listWeekdays(dates) {
 const dayMonth = (d) => `${Number(d.slice(8))}/${Number(d.slice(5, 7))}`;
 
 /**
- * Resumen del turno: box, día (o "cada martes desde el 25/11" si son varias semanas, "cada mié y
- * jue desde el 25/11" si se repiten varios días, o la lista de días si se sumaron sueltos), horario
- * y total. weeks: cuántas semanas se repite. style lleva el color del box (--box).
+ * Resumen del turno: box, día (o "cada martes desde el 25/11" si son varias semanas seguidas, "cada mié y
+ * jue desde el 25/11" si se repiten varios días, o la lista de días si se sumaron sueltos o se saltea alguna
+ * semana), horario y total. weeks: cuántas semanas se repite. style lleva el color del box (--box).
  */
 export function Ticket({ boxName, style, dates, weeks = 1, start, end, total }) {
   const n = dates.length;
   const first = dates[0];
-  // Todas las fechas en el mismo día de la semana: es la reserva fija semanal.
-  const sameDay = n > 1 && dates.every((d) => weekday(d) === weekday(first));
+  // Todas las semanas el mismo día, sin saltear ninguna: es la reserva fija semanal.
+  const weekly = n > 1 && dates.every((d, i) => d === addDays(first, i * 7));
   // Varios días de la semana que se repiten las semanas elegidas.
-  const repeated = n > 1 && !sameDay && weeks > 1;
+  const repeated = weeks > 1 && dates.some((d) => weekday(d) !== weekday(first));
   const when =
     n === 1
       ? fmtDate(first)
-      : sameDay
+      : weekly
         ? `Cada ${DAYS[weekday(first)].toLowerCase()} desde el ${dayMonth(first)}`
         : repeated
           ? `Cada ${listWeekdays(dates)} desde el ${dayMonth(first)}`
           : listDates(dates);
-  const count = sameDay ? `${n} semanas` : repeated ? `${weeks} semanas` : `${n} días`;
+  const count = weekly ? `${n} semanas` : repeated ? `${weeks} semanas` : `${n} días`;
   return (
     <div className="ticket" style={style}>
       <div>

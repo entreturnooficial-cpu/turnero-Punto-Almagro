@@ -54,8 +54,8 @@ export function DaysPicker({
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
 
   const kindOf = (d) => {
-    if (d === base) return 'base';
     const st = d < t ? 'no' : states[d];
+    if (d === base) return st && st !== 'libre' ? 'ocupado' : 'base'; // se lo pueden ganar mientras elige
     if (included.includes(d) && st === 'libre') return 'serie';
     if (extra.includes(d)) return st === 'libre' ? 'on' : 'gone';
     if (st === 'libre') return full ? 'tope' : 'libre';

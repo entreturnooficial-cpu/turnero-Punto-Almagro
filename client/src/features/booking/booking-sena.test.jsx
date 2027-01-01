@@ -133,7 +133,11 @@ describe('desde cuántos turnos se puede dejar seña', () => {
     expect(note).not.toHaveTextContent('ocupadas');
     expect(dialog.getAllByText(/todavía no se puede reservar/)).toHaveLength(2);
     expect(dialog.queryByText(/ocupado o cerrado/)).not.toBeInTheDocument();
-    expect(dialog.getByRole('button', { name: /Seña del 30%/ })).toBeEnabled(); // pidió 4: cuentan igual
+    // Se van a reservar dos: con esos no alcanza para la seña.
+    expect(dialog.getByRole('button', { name: /Seña del 30%/ })).toBeDisabled();
+    expect(dialog.getByRole('button', { name: /Seña del 30%/ })).toHaveTextContent(
+      'Reservando 4 turnos o más juntos',
+    );
   });
 
   it('en un rato publicado solo para ese día no ofrece fijarlo', async () => {
