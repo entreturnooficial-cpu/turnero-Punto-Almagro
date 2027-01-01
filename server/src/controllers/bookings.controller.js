@@ -5,6 +5,7 @@ import { idParams } from '../validations/common.validation.js';
 import {
   bookBody,
   adminBookBody,
+  cancelBody,
   listBookingsQuery,
   rescheduleBody,
   confirmBoxChangeBody,
@@ -135,8 +136,8 @@ export function bookingsController({ bookingsService, cancellationsService, paym
     res.json(await cancellationsService.preview(req.user, req.valid.params.id));
   });
 
-  router.post('/:id/cancel', validate({ params: idParams }), async (req, res) => {
-    res.json(await cancellationsService.cancel(req.user, req.valid.params.id));
+  router.post('/:id/cancel', validate({ params: idParams, body: cancelBody }), async (req, res) => {
+    res.json(await cancellationsService.cancel(req.user, req.valid.params.id, req.valid.body));
   });
 
   router.post('/:id/refunded', requireRole('admin'), validate({ params: idParams }), async (req, res) => {

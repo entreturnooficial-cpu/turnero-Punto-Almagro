@@ -26,8 +26,13 @@ export function RemoveMachineDialog({ reservation, machine, isAdmin = false, onC
         );
         onClose();
       },
+      // Si pasó el plazo mientras miraba, la API no lo quita: que no siga diciendo cuánto se devuelve.
+      onError: (err) => {
+        if (err.status) preview.refetch();
+      },
     });
 
+  const error = (remove.error ?? preview.error)?.message;
   return (
     <ConfirmDialog
       open
@@ -36,7 +41,7 @@ export function RemoveMachineDialog({ reservation, machine, isAdmin = false, onC
       cancelLabel="No, mantener"
       danger
       busy={remove.isPending}
-      okDisabled={!preview.data?.allowed}
+      okDisabled={!preview.data?.allowed || preview.isFetching || preview.isError}
       onOk={ok}
       onClose={onClose}
     >
@@ -45,8 +50,7 @@ export function RemoveMachineDialog({ reservation, machine, isAdmin = false, onC
       </p>
       <p className="muted small">{reservationText(reservation)}. El turno sigue en pie.</p>
       {preview.isPending && <Spinner label="Calculando la devolución…" />}
-      {preview.error && <FormError>{preview.error.message}</FormError>}
-      {preview.data && (
+      {preview.data && !preview.error && (
         <>
           <p className="muted">{preview.data.rule}</p>
           {preview.data.allowed && (
@@ -57,7 +61,7 @@ export function RemoveMachineDialog({ reservation, machine, isAdmin = false, onC
           )}
         </>
       )}
-      <FormError>{remove.error?.message}</FormError>
+      <FormError>{error !== preview.data?.rule && error}</FormError>
     </ConfirmDialog>
   );
 }

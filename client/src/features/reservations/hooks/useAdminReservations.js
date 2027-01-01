@@ -16,12 +16,19 @@ export function useBookings(filters) {
   return useQuery({ queryKey: ['bookings', filters], queryFn: () => adminReservationsApi.list(filters) });
 }
 
+/** Si no se pudo porque la reserva cambió mientras la miraba, también se trae todo de nuevo. */
 function useAdminMutation(mutationFn) {
   const refresh = useRefreshAll();
-  return useMutation({ mutationFn, onSuccess: refresh });
+  return useMutation({
+    mutationFn,
+    onSuccess: refresh,
+    onError: (err) => {
+      if (err.status) refresh();
+    },
+  });
 }
 
 export const useRegisterBalance = () =>
   useAdminMutation(({ id, method }) => adminReservationsApi.registerBalance(id, method));
 export const useMarkRefunded = () => useAdminMutation((id) => adminReservationsApi.markRefunded(id));
-export const useAdminCancel = () => useAdminMutation((id) => reservationsApi.cancel(id));
+export const useAdminCancel = () => useAdminMutation(reservationsApi.cancel);

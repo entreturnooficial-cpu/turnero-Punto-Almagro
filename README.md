@@ -110,7 +110,7 @@ Con las credenciales **de prueba** de Mercado Pago se usa el checkout real de sa
 | Dejó seña | Se devuelve la seña | No se devuelve |
 | Pagó el total | Se devuelve el 100 % | Se devuelve el 50 % |
 
-Si cancela la administradora, se devuelve todo lo abonado.
+Si cancela la administradora, se devuelve todo lo abonado. Si ella adelanta un turno sin que se lo hayan pedido, los días de anticipación (para la devolución y para cambiarlo de día) se cuentan desde la fecha que tenía antes.
 
 ## Estructura
 

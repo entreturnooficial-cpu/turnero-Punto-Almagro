@@ -13,14 +13,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const sabado = reservation({ id: 'r2', date: '2026-11-28', service: 'Sesión de kinesiología' });
+// Faltan más de 3 días, que es hasta cuándo se puede cambiar.
+const lunes = reservation({ id: 'r2', date: '2026-11-30', service: 'Sesión de kinesiología' });
 
 describe('cambiar de día', () => {
   it('muestra los horarios libres de la misma duración y mueve el turno', async () => {
     const fetch = mockApi(
       tenantApi({
-        'GET /bookings/mine': () => [200, { reservations: [sabado] }],
-        'POST /bookings/r2/reschedule': (body) => [200, { reservation: { ...sabado, ...body } }],
+        'GET /bookings/mine': () => [200, { reservations: [lunes] }],
+        'POST /bookings/r2/reschedule': (body) => [200, { reservation: { ...lunes, ...body } }],
       }),
     );
     renderApp('/mis-reservas');
@@ -40,10 +41,7 @@ describe('cambiar de día', () => {
   it('ofrece solo su mismo consultorio', async () => {
     mockApi(
       tenantApi({
-        'GET /bookings/mine': () => [
-          200,
-          { reservations: [{ ...sabado, box: { id: 'b2', name: 'Box 2' } }] },
-        ],
+        'GET /bookings/mine': () => [200, { reservations: [{ ...lunes, box: { id: 'b2', name: 'Box 2' } }] }],
       }),
     );
     renderApp('/mis-reservas');
@@ -106,7 +104,7 @@ describe('cambiar de día', () => {
     mockApi(
       tenantApi({
         'GET /settings': () => [200, { settings: { ...settings, rescheduleMax: 1 } }],
-        'GET /bookings/mine': () => [200, { reservations: [{ ...sabado, rescheduleCount: 1 }] }],
+        'GET /bookings/mine': () => [200, { reservations: [{ ...lunes, rescheduleCount: 1 }] }],
       }),
     );
     renderApp('/mis-reservas');

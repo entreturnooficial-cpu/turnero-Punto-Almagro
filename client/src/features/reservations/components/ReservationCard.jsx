@@ -2,6 +2,7 @@ import { Icon } from '../../../shared/ui/Icon.jsx';
 import { StatusBadge } from '../../../shared/ui/feedback.jsx';
 import {
   DAYS_SHORT,
+  daysText,
   fmtDate,
   fmtTime,
   isPast,
@@ -18,6 +19,8 @@ import { gcalUrl, isActive, payLabel, statusKey } from '../utils/reservations.js
  * (pagar por Mercado Pago lo pendiente o el saldo, cambiar de día, agendarla en Google Calendar, cancelar).
  * Si la administración la pasó de box por un imprevisto (needsAnswer), pregunta si le sirve: la puede
  * confirmar, elegir otro día o cancelar.
+ * Mientras está en curso dice «Ahora» y ya no se puede cambiar ni cancelar.
+ * moves: los cambios de día que le quedan y si todavía está a tiempo (moveRules); sin esto, no se ofrece.
  * Las máquinas alquiladas por horas van en su renglón, con «Quitar» (onRemoveMachine).
  * groupLabel: si se reservó junto con otras ("Semanal" o "Varios días").
  */
@@ -31,7 +34,7 @@ export function ReservationCard({
   onPay,
   onReschedule,
   canBook = true,
-  canReschedule,
+  moves,
   onRemoveMachine,
   onConfirmBox,
   confirming,
@@ -39,7 +42,10 @@ export function ReservationCard({
 }) {
   const future = !isPast(r.date, r.start);
   const active = isActive(r, now);
+  const ongoing = active && !future && !isPast(r.date, r.end);
   const holding = active && r.status === 'pendiente_pago';
+  const asking = r.needsAnswer && future;
+  const canMove = future && r.status === 'confirmada' && !asking && moves?.left > 0;
   const pctOf = (n) => (r.total ? Math.round((n / r.total) * 100) : 0);
   const pct = pctOf(r.paid);
   const month = new Intl.DateTimeFormat('es-AR', { month: 'short', timeZone: 'UTC' })
@@ -47,7 +53,8 @@ export function ReservationCard({
     .replace('.', '');
 
   const actions = [];
-  if (future && holding)
+  // La que espera el pago se puede pagar mientras dure el plazo, aunque el turno ya haya empezado.
+  if (holding)
     actions.push(
       <button key="pay" type="button" className="btn btn-primary btn-sm" onClick={() => onPay(r)}>
         <Icon name="lock" size={16} />
@@ -61,7 +68,7 @@ export function ReservationCard({
         Pagar saldo {money(r.balance)}
       </button>,
     );
-  if (future && active && !holding && !r.needsAnswer)
+  if (future && active && !holding && !asking)
     actions.push(
       <a
         key="gcal"
@@ -74,7 +81,7 @@ export function ReservationCard({
         Agregar a Google Calendar
       </a>,
     );
-  if (r.needsAnswer)
+  if (asking)
     actions.unshift(
       <button
         key="confirm"
@@ -86,16 +93,16 @@ export function ReservationCard({
         Confirmar cambio
       </button>,
     );
-  if (future && r.status === 'confirmada' && (canReschedule || (canBook && r.needsAnswer)))
+  if ((canMove && !moves.late) || (canBook && asking))
     actions.push(
       <button key="move" type="button" className="btn btn-ghost btn-sm" onClick={() => onReschedule(r)}>
-        {r.needsAnswer ? 'Elegir otro día' : 'Cambiar de día'}
+        {asking ? 'Elegir otro día' : 'Cambiar de día'}
       </button>,
     );
   if (future && active)
     actions.push(
       <button key="cancel" type="button" className="btn btn-ghost btn-sm" onClick={() => onCancel(r)}>
-        {r.needsAnswer ? 'Cancelar turno' : 'Cancelar'}
+        {asking ? 'Cancelar turno' : 'Cancelar'}
       </button>,
     );
 
@@ -103,8 +110,9 @@ export function ReservationCard({
   const rented = (r.machines ?? []).filter(isRented);
 
   const holdTime = holding ? fmtTime(r.holdUntil) : null;
+  const when = ongoing ? 'Ahora' : future && active && relDays(r.date);
   return (
-    <article className={`res-card${active ? '' : ' faded'}${r.needsAnswer ? ' ask' : ''}`} style={style}>
+    <article className={`res-card${active ? '' : ' faded'}${asking ? ' ask' : ''}`} style={style}>
       <div className="res-date" aria-hidden="true">
         <span>{DAYS_SHORT[weekday(r.date)]}</span>
         <strong>{Number(r.date.slice(8))}</strong>
@@ -112,7 +120,7 @@ export function ReservationCard({
       </div>
       <div className="res-info">
         <div className="res-top">
-          {future && active && relDays(r.date) && <span className="when">{relDays(r.date)}</span>}
+          {when && <span className="when">{when}</span>}
           <StatusBadge status={statusKey(r, now)} />
           {groupLabel && <span className="badge muted">{groupLabel}</span>}
         </div>
@@ -144,7 +152,7 @@ export function ReservationCard({
             )}
           </p>
         ))}
-        {r.needsAnswer && (
+        {asking && (
           <p className="small">
             Tuvimos un imprevisto y te cambiamos el turno. Antes era{' '}
             <strong>
@@ -175,6 +183,11 @@ export function ReservationCard({
               {money(r.paid)} de {money(r.total)}
             </span>
           </div>
+        )}
+        {canMove && moves.late && (
+          <p className="small muted">
+            Ya no se puede cambiar de día: se podía hasta {daysText(moves.days)} antes.
+          </p>
         )}
         {r.cancel && (
           <p className="small muted">

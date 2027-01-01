@@ -833,7 +833,7 @@ describe('cambiar un turno de día', () => {
     it('si lo pidió ella, o Yanina lo deja donde estaba, no hay nada que confirmar', async () => {
       const asked = await move(t.yanina, to(t.b3, { requested: true }));
       expect(asked.body.reservation.needsAnswer).toBe(false);
-      expect(mails('laura').at(-1).subject).toMatch(/^Tu turno cambió de día/);
+      expect(mails('laura').at(-1).subject).toMatch(/^Cambió tu turno/);
       await move(t.yanina, to(t.b1));
       expect((await get()).needsAnswer).toBe(true);
       await move(t.yanina, to(t.b3));

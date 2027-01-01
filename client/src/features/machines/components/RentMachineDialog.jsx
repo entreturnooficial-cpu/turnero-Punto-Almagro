@@ -3,7 +3,14 @@ import { Link, useNavigate } from 'react-router';
 import { Modal } from '../../../shared/ui/Modal.jsx';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { EmptyState, ErrorState, FormError, Spinner } from '../../../shared/ui/feedback.jsx';
-import { fmtDateShort, hoursLabel, isPast, money, shortRange } from '../../../shared/utils/format.js';
+import {
+  daysText,
+  fmtDateShort,
+  hoursLabel,
+  isPast,
+  money,
+  shortRange,
+} from '../../../shared/utils/format.js';
 import { openCheckout } from '../../payments/checkout.js';
 import { useMyReservations } from '../../reservations/index.js';
 import { rentalPrice, useSettings } from '../../settings/index.js';
@@ -16,6 +23,18 @@ const rentableTurns = (reservations = []) =>
   reservations
     .filter((r) => r.status === 'confirmada' && !isPast(r.date, r.end))
     .sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start);
+
+/** Hasta cuándo la puede quitar del turno (removable: si la alquila ahora, ¿todavía está a tiempo?). */
+function removalText(removable, days) {
+  if (removable)
+    return days
+      ? `Si lo quitás del turno con ${daysText(days)} o más de anticipación, se devuelve todo; después ya no se puede quitar.`
+      : 'Si lo quitás antes de que empiece el turno, se devuelve todo; después ya no se puede quitar.';
+  const why = days
+    ? `${days === 1 ? 'falta' : 'faltan'} menos de ${daysText(days)} para ese turno`
+    : 'ese turno ya empezó';
+  return `Como ${why}, después no lo vas a poder quitar.`;
+}
 
 /**
  * Alquilar una máquina por horas: en cuál de sus turnos la usa y a qué hora. Paga solo esas horas, por Mercado
@@ -169,12 +188,7 @@ function RentHours({ slot, picked, onPick, onPay, error, cancelDays }) {
             {picked ? `Pagar ${money(amount)} con Mercado Pago` : 'Elegí las horas'}
           </button>
           {cancelDays !== undefined && (
-            <p className="small muted">
-              El equipo se paga entero.{' '}
-              {removable
-                ? `Si lo quitás del turno con ${cancelDays} días o más de anticipación, se devuelve todo; después ya no se puede quitar.`
-                : `Como faltan menos de ${cancelDays} días para ese turno, después no lo vas a poder quitar.`}
-            </p>
+            <p className="small muted">El equipo se paga entero. {removalText(removable, cancelDays)}</p>
           )}
         </>
       )}

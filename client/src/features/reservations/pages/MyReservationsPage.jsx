@@ -4,12 +4,12 @@ import { Icon } from '../../../shared/ui/Icon.jsx';
 import { EmptyState, ErrorState, PageLoader } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { useNow } from '../../../shared/hooks/useNow.js';
-import { weekday } from '../../../shared/utils/format.js';
+import { isPast, weekday } from '../../../shared/utils/format.js';
 import { useBoxes, boxStyle } from '../../boxes/index.js';
 import { useSession } from '../../auth/index.js';
-import { useSettings, quote } from '../../settings/index.js';
+import { useSettings } from '../../settings/index.js';
 import { useConfirmBoxChange, useMyReservations } from '../hooks/useMyReservations.js';
-import { splitReservations } from '../utils/reservations.js';
+import { moveRules, splitReservations } from '../utils/reservations.js';
 import { ReservationCard } from '../components/ReservationCard.jsx';
 import { CancelDialog } from '../components/CancelDialog.jsx';
 import { RescheduleDialog } from '../components/RescheduleDialog.jsx';
@@ -30,7 +30,7 @@ export function MyReservationsPage() {
   const now = useNow();
   const [cancelling, setCancelling] = useState(null);
   const [moving, setMoving] = useState(null);
-  const [paying, setPaying] = useState(null); // { reservation, kind, amount }
+  const [paying, setPaying] = useState(null); // { turns, each, kind }
   const [removing, setRemoving] = useState(null); // { reservation, machine }
 
   const confirmBox = useConfirmBoxChange();
@@ -38,8 +38,8 @@ export function MyReservationsPage() {
 
   const list = query.data ?? [];
   const { upcoming, owing, rest } = splitReservations(list, now);
-  const asking = upcoming.filter((r) => r.needsAnswer);
-  const others = upcoming.filter((r) => !r.needsAnswer);
+  const asking = upcoming.filter((r) => r.needsAnswer && !isPast(r.date, r.start));
+  const others = upcoming.filter((r) => !asking.includes(r));
 
   const onConfirmBox = (r) =>
     confirmBox.mutate(
@@ -60,20 +60,15 @@ export function MyReservationsPage() {
     return dates.every((d) => weekday(d) === weekday(dates[0])) ? 'Semanal' : 'Varios días';
   };
 
-  /** Lo que falta pagar de una reserva retenida (y de los otros días que se reservaron con ella). */
-  const dueFor = (r) => {
-    if (!settings) return 0;
-    const q = quote(settings, r.start, r.end, {
-      pricePerHour: r.pricePerHour ?? settings.pricePerHour,
-      machines: r.machines ?? [],
-    });
-    // La reserva guarda su precio y su seña al crearse (por el box y las máquinas).
-    const each = r.payType === 'total' ? (r.total ?? q.total) : (r.deposit ?? q.deposit);
-    const group = r.groupId
-      ? list.filter((x) => x.groupId === r.groupId && x.status === 'pendiente_pago')
-      : [r];
-    return each * Math.max(1, group.length);
-  };
+  /** Lo que se paga de una reserva retenida: va junta con los otros días que se reservaron con ella. */
+  const dueFor = (r) => ({
+    turns: r.groupId ? list.filter((x) => x.groupId === r.groupId && x.status === 'pendiente_pago') : [r],
+    each: r.payType === 'total' ? r.total : r.deposit, // los guarda la reserva al crearse
+    kind: 'reserva',
+  });
+
+  const rules = (r) => moveRules(r, settings);
+  const fresh = (r) => list.find((x) => x.id === r.id) ?? r; // como está ahora, si cambió mientras elegía
 
   const card = (r) => (
     <ReservationCard
@@ -89,9 +84,9 @@ export function MyReservationsPage() {
       confirming={confirmBox.isPending}
       boxName={boxes?.find((b) => b.id === r.boxChange?.from?.box)?.name}
       canBook={canBook}
-      canReschedule={canBook && (settings?.rescheduleMax ?? 0) > (r.rescheduleCount ?? 0)}
-      onPayBalance={(x) => setPaying({ reservation: x, kind: 'saldo', amount: x.balance })}
-      onPay={(x) => setPaying({ reservation: x, kind: 'reserva', amount: dueFor(x) })}
+      moves={canBook ? rules(r) : undefined}
+      onPayBalance={(x) => setPaying({ turns: [x], each: x.balance, kind: 'saldo' })}
+      onPay={(x) => setPaying(dueFor(x))}
     />
   );
 
@@ -170,15 +165,17 @@ export function MyReservationsPage() {
         </>
       )}
 
-      <CancelDialog reservation={cancelling} onClose={() => setCancelling(null)} />
-      {moving && <RescheduleDialog reservation={moving} onClose={() => setMoving(null)} />}
+      {/* Se arman al abrirse: si no, cada una empezaba con el error de la anterior. */}
+      {cancelling && <CancelDialog reservation={cancelling} onClose={() => setCancelling(null)} />}
+      {moving && (
+        <RescheduleDialog
+          reservation={fresh(moving)}
+          movesLeft={rules(moving).left}
+          onClose={() => setMoving(null)}
+        />
+      )}
       {removing && <RemoveMachineDialog {...removing} onClose={() => setRemoving(null)} />}
-      <PayDialog
-        reservation={paying?.reservation}
-        kind={paying?.kind}
-        amount={paying?.amount}
-        onClose={() => setPaying(null)}
-      />
+      {paying && <PayDialog {...paying} onClose={() => setPaying(null)} />}
     </>
   );
 }
