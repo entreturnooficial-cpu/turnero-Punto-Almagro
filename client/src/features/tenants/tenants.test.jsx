@@ -102,7 +102,7 @@ describe('profesionales', () => {
     await user.click(within(laura).getByRole('button', { name: 'Suspender' }));
     // Le sale un mail: se confirma, y se avisa qué pasa con lo que ya tiene reservado.
     const ask = await screen.findByRole('dialog', { name: '¿Suspender a Laura Gómez?' });
-    expect(ask).toHaveTextContent('Tiene una reserva por delante, que sigue en pie.');
+    expect(ask).toHaveTextContent('Tiene una reserva por delante: si está confirmada, sigue en pie.');
     expect(fetch.mock.calls.some(([url]) => url.endsWith('/users/u1/status'))).toBe(false);
     await user.click(within(ask).getByRole('button', { name: 'Sí, suspender' }));
     expect(

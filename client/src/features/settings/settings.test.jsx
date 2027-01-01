@@ -303,6 +303,26 @@ describe('ajustes', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Pagos' })).toBeInTheDocument();
   });
 
+  it('una CUIT con guiones o un espacio de más se guardan, y no queda diciendo que falta guardar', async () => {
+    let saved = { ...settings, billing: { cuit: '' } };
+    const fetch = mockApi(
+      adminApi({
+        'GET /settings': () => [200, { settings: saved }],
+        'PATCH /settings': (b) => [200, { settings: (saved = { ...saved, ...b }) }],
+      }),
+    );
+    renderApp('/admin/ajustes');
+    const user = userEvent.setup();
+    const terms = await screen.findByLabelText(/Un punto por línea/);
+    await user.type(terms, ' '); // solo un espacio: no es un cambio
+    expect(screen.queryByText('Tenés cambios sin guardar.')).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText('CUIT del consultorio'), '20-12345678-6');
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
+    expect(patchBody(fetch, '/settings').billing.cuit).toBe('20123456786');
+    await waitFor(() => expect(screen.queryByText('Tenés cambios sin guardar.')).not.toBeInTheDocument());
+  });
+
   it('con el «atrás» del celular también pregunta, y «Salir sin guardar» sale', async () => {
     mockApi(adminApi());
     const { router } = renderApp('/admin/pagos');

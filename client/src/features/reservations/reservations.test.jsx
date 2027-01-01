@@ -106,6 +106,7 @@ describe('mis reservas', () => {
               id: 'c7',
               url: 'http://localhost:5173/pago/simulado?checkout=c7',
               provider: 'simulado',
+              amount: 28000,
             },
           },
         ],

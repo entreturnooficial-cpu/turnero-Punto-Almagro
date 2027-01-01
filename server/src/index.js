@@ -39,7 +39,7 @@ logger.info(
 
 const services = createServices({ env, logger });
 const app = createApp({ env, logger, services });
-await initModels();
+await initModels(logger);
 const stopJobs = startJobs({ ...services, logger });
 const server = app.listen(env.PORT, () => logger.info(`API escuchando en http://localhost:${env.PORT}`));
 

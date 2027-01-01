@@ -24,7 +24,7 @@ const ASK = {
   },
   suspendido: {
     title: '¿Suspender a',
-    text: 'No va a poder reservar hasta que vuelvas a habilitar su cuenta. Le llega un mail para avisarle.',
+    text: 'No va a poder reservar hasta que vuelvas a habilitar su cuenta, y lo que todavía no pagó se libera. Le llega un mail para avisarle.',
     ok: 'Sí, suspender',
   },
 };
@@ -265,8 +265,8 @@ export function TenantsPage() {
           {asking.status === 'suspendido' && ahead > 0 && (
             <p className="muted small tenant-ahead">
               {ahead === 1
-                ? 'Tiene una reserva por delante, que sigue en pie. Si no va a venir, cancelala desde la agenda.'
-                : `Tiene ${ahead} reservas por delante, que siguen en pie. Si no va a venir, cancelalas desde la agenda.`}
+                ? 'Tiene una reserva por delante: si está confirmada, sigue en pie. Si no va a venir, cancelala desde la agenda.'
+                : `Tiene ${ahead} reservas por delante: las confirmadas siguen en pie. Si no va a venir, cancelalas desde la agenda.`}
             </p>
           )}
         </ConfirmDialog>

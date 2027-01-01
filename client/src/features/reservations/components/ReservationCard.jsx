@@ -159,7 +159,8 @@ export function ReservationCard({
               {boxName ?? 'en otro consultorio'} · {fmtDate(r.boxChange.from.date)} ·{' '}
               {shortRange(r.boxChange.from.start, r.boxChange.from.end)}
             </strong>
-            . Si no te sirve, podés elegir otro día o cancelarlo y te devolvemos todo lo que pagaste.
+            . Si no te sirve, podés {canBook && 'elegir otro día o '}cancelarlo y te devolvemos todo lo que
+            pagaste.
           </p>
         )}
         {holding && (

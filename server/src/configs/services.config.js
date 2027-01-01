@@ -86,6 +86,17 @@ export function createServices({
   const invoicesService = createInvoicesService({ env, logger, notifier, clock, settingsService, arca });
   // Cuando la administradora aprueba una cuenta, su domicilio fiscal se trae de ARCA (sin hacerla esperar).
   hooks.tenantApproved = (user) => invoicesService.fillAddressFromArca(user);
+  const cancellationsService = createCancellationsService({
+    refundsService,
+    settingsService,
+    availabilityService,
+    machinesService,
+    bookingsService,
+    notifier,
+    hooks,
+    clock,
+  });
+  hooks.tenantSuspended = cancellationsService.dropUnpaid;
 
   return {
     clock,
@@ -113,6 +124,7 @@ export function createServices({
       mpAccountService,
       refundsService,
       paymentsService,
+      waitlistService,
       notifier,
       hooks,
       logger,
@@ -120,15 +132,6 @@ export function createServices({
       backupService,
     }),
     paymentsService,
-    cancellationsService: createCancellationsService({
-      refundsService,
-      settingsService,
-      availabilityService,
-      machinesService,
-      bookingsService,
-      notifier,
-      hooks,
-      clock,
-    }),
+    cancellationsService,
   };
 }

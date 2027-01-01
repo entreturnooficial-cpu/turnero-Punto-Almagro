@@ -64,19 +64,21 @@ describe('cuentas: los caminos que se cruzan', () => {
     expect(toOwner()).toHaveLength(0);
   });
 
-  it('si pide acceso otra vez sin haber confirmado, vale lo último que escribió', async () => {
+  it('si pide acceso otra vez sin haber confirmado, no cambia nada y el mail se lo explica', async () => {
     await signUp();
-    const res = await signUp({ password: 'la-segunda-1', phone: '11 4444-9999' });
-    expect(res.status).toBe(201);
-    const [first, second] = mails('Confirmá tu mail');
-    expect((await post('/confirm', { token: tokenIn(first) })).status).toBe(400);
+    const res = await signUp({ password: 'la-de-otra-1', phone: '11 4444-9999', name: 'Otra Persona' });
+    expect(res.status).toBe(201); // lo mismo que si no tuviera cuenta
+    const [second] = mails('Confirmá tu mail').filter((m) => /Ya habías pedido acceso/.test(m.text));
+    expect(second.text).toMatch(/Hola Paula Herrera:[^]*la contraseña que pusiste la primera vez/);
     expect((await post('/confirm', { token: tokenIn(second) })).status).toBe(200);
-    expect((await login()).status).toBe(401);
-    expect((await login('la-segunda-1')).status).toBe(200);
-    expect(await User.find({ email: PAULA.email })).toMatchObject([{ phone: '11 4444-9999' }]);
-    // Con la cuenta confirmada, pedirlo de nuevo no cambia nada.
+    // Alguien que solo sabía el mail no le puso su contraseña ni su teléfono.
+    expect((await login('la-de-otra-1')).status).toBe(401);
+    expect((await login()).status).toBe(200);
+    expect(await User.find({ email: PAULA.email })).toMatchObject([{ phone: PAULA.phone, name: PAULA.name }]);
+    // Con la cuenta confirmada, pedirlo de nuevo no manda nada.
+    const sent = ctx.mailer.to(PAULA.email).length;
     await signUp({ password: 'la-tercera-1' });
-    expect((await login('la-tercera-1')).status).toBe(401);
+    expect(ctx.mailer.to(PAULA.email)).toHaveLength(sent);
   });
 
   it('dice qué está mal: largo, teléfono incompleto, CUIT de ceros', async () => {

@@ -1,7 +1,7 @@
 import { Reservation } from './models/reservation.model.js';
 
 const BOX = { path: 'box', select: 'name' };
-const TENANT = { path: 'tenant', select: 'name email phone profession' };
+const TENANT = { path: 'tenant', select: 'name email phone profession status' };
 const TENANT_SHORT = { path: 'tenant', select: 'name profession' };
 
 /** Filtro de "ocupa el horario" (equivale a isActive de utils/reservation.util.js). */
@@ -58,6 +58,11 @@ class ReservationMongoDao {
     })
       .populate(BOX)
       .sort({ date: 1 });
+  }
+
+  /** Los turnos de una profesional que esperan el pago. */
+  findUnpaid(tenantId) {
+    return Reservation.find({ tenant: tenantId, status: 'pendiente_pago' }).sort({ date: 1 });
   }
 
   /** Lo que retuvo desde ese momento y no pagó: vencidas, con el plazo pasado, o que soltó ella. */

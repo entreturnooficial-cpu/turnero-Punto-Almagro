@@ -81,7 +81,6 @@ export function createCancellationsService({
     const settings = await settingsService.get();
     const refund = refundFor(settings, r, now(), { byAdmin });
     if (shown !== undefined && shown !== refund.amount) throw refundChanged(refund);
-    const whole = await leftWithoutDeposit(r, settings, byAdmin);
     const updated = await reservationDao.cancel(
       r,
       {
@@ -96,7 +95,8 @@ export function createCancellationsService({
     // Si dos pedidos llegan juntos, solo uno cancela. Tampoco si en el medio entró un pago o se quitó una máquina.
     if (!updated) throw conflict('La reserva cambió mientras la cancelabas. Revisala de nuevo.');
 
-    if (whole) await reservationDao.payGroupInFull(r.groupId);
+    // Recién ahora, con este ya cancelado: si cancela dos a la vez, el último ve lo que hizo el otro.
+    if (await leftWithoutDeposit(r, settings, byAdmin)) await reservationDao.payGroupInFull(r.groupId);
 
     const tenant = r.tenant;
     const unpaidHold = r.status === 'pendiente_pago' && refund.amount === 0;
@@ -110,6 +110,22 @@ export function createCancellationsService({
     await refundsService.processNow(refunds);
     await hooks.slotFreed?.(r.box._id, r.date);
     return { reservation: bookingsService.toDto(updated), refund };
+  }
+
+  /**
+   * Al suspender una cuenta se suelta lo que tenía esperando el pago: si no, podía pagarlo igual y quedarse con turnos
+   * nuevos. Si lo paga con un link que había dejado abierto, se le devuelve. Devuelve cuántos turnos soltó.
+   */
+  async function dropUnpaid(tenant) {
+    const rule = 'Se suspendió la cuenta antes de que se pagara.';
+    let count = 0;
+    for (const r of await reservationDao.findUnpaid(tenant._id)) {
+      const data = { at: clock(), by: 'admin', refund: 0, rule, refunded: true };
+      if (!(await reservationDao.cancel(r, data))) continue; // justo la pagó o se venció
+      count++;
+      await hooks.slotFreed?.(r.box, r.date);
+    }
+    return count;
   }
 
   /** La administradora marca que ya hizo la devolución ("Ya la devolví"). */
@@ -165,5 +181,5 @@ export function createCancellationsService({
     return { reservation: bookingsService.toDto(updated), refund };
   }
 
-  return { preview, cancel, markRefunded, previewMachine, removeMachine };
+  return { preview, cancel, dropUnpaid, markRefunded, previewMachine, removeMachine };
 }

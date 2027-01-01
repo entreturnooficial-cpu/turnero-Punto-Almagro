@@ -25,7 +25,7 @@ describe('profesionales: la lista', () => {
     expect(await screen.findByRole('cell', { name: '612' })).toBeInTheDocument();
     await userEvent.setup().click(screen.getByRole('button', { name: 'Suspender' }));
     expect(screen.getByRole('dialog')).toHaveTextContent(
-      'Tiene 612 reservas por delante, que siguen en pie.',
+      'Tiene 612 reservas por delante: las confirmadas siguen en pie.',
     );
     expect(fetch.mock.calls.some(([url]) => /\/bookings\?/.test(url))).toBe(false);
   });

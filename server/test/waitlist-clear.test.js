@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { loginAs, makeApp, seed } from './helpers.js';
-import { User, WaitlistEntry } from '../src/DAO/mongo/models/index.js';
+import { Box, User, WaitlistEntry } from '../src/DAO/mongo/models/index.js';
 
 const H = (h) => h * 60;
 
@@ -52,6 +52,30 @@ describe('lista de espera: hace lo que dice el botón', () => {
     await ask(true, '2026-12-03');
     await User.updateOne({ email: 'laura@demo.com' }, { status: 'suspendido' });
     await yanina.delete(`/api/agenda/blocks/${near._id ?? near.id}`);
+    expect(freed()).toHaveLength(0);
+  });
+
+  it('lo que se liberó antes de tiempo se avisa cuando esa semana se habilita, una sola vez', async () => {
+    await yanina.patch('/api/settings').send({ bookingWeeksAhead: 1 }); // hasta el domingo 6/12
+    const far = (await block('2026-12-10')).body.block;
+    await ask(true, '2026-12-10');
+    await yanina.delete(`/api/agenda/blocks/${far._id ?? far.id}`);
+    const daily = () => ctx.services.jobsService.notifyOpened();
+    await daily();
+    expect(freed()).toHaveLength(0);
+    ctx.setNow(new Date('2026-11-30T12:00:00Z')); // el lunes siguiente ya entra
+    await daily();
+    await daily();
+    expect(freed()).toHaveLength(1);
+    expect(freed()[0].text).toMatch(/Jueves 10 de diciembre/);
+  });
+
+  it('de un consultorio que se desactivó, no avisa', async () => {
+    const near = (await block()).body.block;
+    await ask(true);
+    await Box.updateOne({ _id: box }, { active: false });
+    await yanina.delete(`/api/agenda/blocks/${near._id ?? near.id}`);
+    await ctx.services.jobsService.notifyOpened();
     expect(freed()).toHaveLength(0);
   });
 });

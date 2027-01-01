@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import request from 'supertest';
 import { makeApp, seed, loginAs, FIXED_NOW } from './helpers.js';
-import { Box, Checkout, Machine, Refund, Reservation } from '../src/DAO/mongo/models/index.js';
+import { Box, Checkout, Machine, Refund, Reservation, User } from '../src/DAO/mongo/models/index.js';
 
 /*
  * Pagos que llegan cuando ya no se los espera: después del plazo, con Mercado Pago caído, o con el servidor cortado en el
@@ -476,5 +476,57 @@ describe('pagar una reserva que ya no espera el pago', () => {
     const dropped = await book(laura, { dates: ['2026-12-14'] });
     await laura.post(`/api/bookings/${dropped.id}/cancel`);
     expect((await errorOf(dropped.id)).message).toBe('Esa reserva ya está cancelada.');
+  });
+});
+
+describe('otro pago con un link que ya se usó', () => {
+  it('si llega en dos partes, las dos vuelven y nadie dice que el turno está pagado', async () => {
+    const turn = await book(laura);
+    await notice(mp.pay(turn.checkout, { id: '9001', amount: 15000 }));
+    await notice(mp.pay(turn.checkout, { id: '9002', amount: 25000 }));
+    await notice('9002'); // el mismo aviso, repetido
+    expect(mp.refunds.map((r) => r.amount)).toEqual([15000, 25000]);
+    expect((await saved(turn.id)).status).toBe('pendiente_pago');
+    const [second] = mails('laura', /^Te devolvemos \$25\.000/);
+    expect(second.text).toMatch(
+      /ese link de pago ya se había usado; si te falta pagar, hacelo desde Mis reservas/,
+    );
+    expect(mails('laura', /^Te devolvemos/)).toHaveLength(2);
+    expect(mails('yanina', /^Un pago que se devuelve/)).toHaveLength(2);
+    expect(mails('yanina', /./).some((m) => /ya estaba pagado/.test(m.text))).toBe(false);
+  });
+
+  it('si la primera vez quedó pago, sí: el segundo está repetido', async () => {
+    const turn = await paidTurn(laura);
+    await notice(mp.pay(turn.checkout, { id: '9002' }));
+    const [repeated] = mails('laura', /^Te devolvemos/);
+    expect(repeated.text).toMatch(/\(ese turno ya estaba pagado\)/);
+  });
+});
+
+describe('suspender una cuenta que tiene turnos sin pagar', () => {
+  const suspend = async () =>
+    yanina.patch(`/api/users/${(await User.findOne({ email: 'laura@demo.com' }))._id}/status`).send({
+      status: 'suspendido',
+    });
+
+  it('se liberan: no los puede pagar y quedárselos, y si usa un link abierto se le devuelve', async () => {
+    const paid = await paidTurn(laura, { dates: ['2026-12-11'] });
+    const turn = await book(laura, { dates: [DAY, '2026-12-17'], payType: 'sena' });
+    expect((await suspend()).status).toBe(200);
+    for (const id of turn.ids) expect((await saved(id)).status).toBe('cancelada');
+    expect((await saved(paid.id)).status).toBe('confirmada'); // lo pagado sigue en pie
+    const [mail] = mails('laura', /^Tu cuenta fue suspendida/);
+    expect(mail.text).toMatch(/Los 2 turnos que te faltaba pagar se liberaron\./);
+    expect((await book(martin)).id).toBeTruthy(); // ya lo puede tomar otra
+
+    await notice(mp.pay(turn.checkout));
+    expect(mp.refunds).toEqual([{ paymentId: '9001', amount: 40000 }]);
+    for (const id of turn.ids) expect((await saved(id)).status).toBe('cancelada');
+  });
+
+  it('sin nada pendiente, el mail es el de siempre', async () => {
+    await suspend();
+    expect(mails('laura', /^Tu cuenta fue suspendida/)[0].text).not.toMatch(/liber/);
   });
 });

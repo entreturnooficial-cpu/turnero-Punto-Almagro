@@ -106,6 +106,19 @@ describe('alquilar una máquina por horas', () => {
     expect(dialog.getByText(/después no lo vas a poder quitar/)).toBeInTheDocument();
   });
 
+  it('si el precio cambió mientras elegía, lo dice en vez de llevarla a pagar otra cosa', async () => {
+    const checkout = { id: 'c1', provider: 'simulado', amount: 4500, url: '/pago/simulado?checkout=c1' };
+    const { user, dialog, hour } = await openRent({
+      'POST /bookings/t1/machines': () => [201, { checkout }],
+    });
+    await user.click(await hour('10 a 11'));
+    await user.click(dialog.getByRole('button', { name: 'Pagar $3.000 con Mercado Pago' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent(
+      'El precio del equipo cambió: ahora son $4.500.',
+    );
+    expect(dialog.getByRole('button', { name: 'Elegí las horas' })).toBeDisabled();
+  });
+
   it('si otra la tomó recién, lo dice y vuelve a mostrar las horas', async () => {
     let busy = [];
     const { user, dialog, hour } = await openRent({

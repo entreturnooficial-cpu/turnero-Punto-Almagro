@@ -59,7 +59,12 @@ export function RentMachineDialog({ machine, onClose }) {
   };
   const pay = () =>
     rent.mutate(
-      { turnId: turn.id, machineId: machine.id, ...picked },
+      {
+        turnId: turn.id,
+        machineId: machine.id,
+        ...picked,
+        shown: rentalPrice(picked, slot.data.machine.pricePerHour),
+      },
       {
         // Lo que se alquila no aparece en Mis reservas hasta que se paga: si vuelve sin pagar, queda acá.
         onSuccess: (checkout) => openCheckout(checkout, navigate, { back: null }),

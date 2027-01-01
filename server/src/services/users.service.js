@@ -53,7 +53,8 @@ export function createUsersService({ notifier, clock = () => new Date(), hooks =
     if (user.role !== 'tenant') throw badRequest('Solo se puede cambiar el estado de los profesionales.');
     if (user.status === status) return { user };
     const updated = await userDao.updateStatus(id, status);
-    const mailed = await notifier.notify(updated, ...cambioDeEstado[status](updated));
+    const dropped = status === 'suspendido' ? ((await hooks.tenantSuspended?.(updated)) ?? 0) : 0;
+    const mailed = await notifier.notify(updated, ...cambioDeEstado[status](updated, dropped));
     // El domicilio fiscal se busca en ARCA por detrás, recién con la cuenta aprobada (si falla, lo carga la dueña).
     if (status === 'aprobado') void hooks.tenantApproved?.(updated);
     return { user: updated, mailed };

@@ -27,6 +27,16 @@ class WaitlistMongoDao {
     return (await WaitlistEntry.distinct('date', { box: boxId, date: { $gte: from } })).sort();
   }
 
+  /** Los boxes y días, desde una fecha, en los que alguien espera un horario: [{ box, date }]. */
+  async findDays(from) {
+    const groups = await WaitlistEntry.aggregate([
+      { $match: { date: { $gte: from } } },
+      { $group: { _id: { box: '$box', date: '$date' } } },
+      { $sort: { '_id.date': 1 } },
+    ]);
+    return groups.map((g) => g._id);
+  }
+
   /** Borra la entrada para avisar una sola vez. Devuelve null si otro proceso ya la tomó. */
   claim(id) {
     return WaitlistEntry.findOneAndDelete({ _id: id });

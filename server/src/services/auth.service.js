@@ -19,7 +19,8 @@ export function createAuthService({ env, notifier, settingsService }) {
   /**
    * Pedir acceso: crea la cuenta (pendiente de aprobación) pero no entra hasta confirmar el mail.
    * Si el mail ya tiene cuenta responde lo mismo y no manda nada: así nadie averigua quién tiene cuenta. Si la había
-   * pedido y nunca confirmó el mail, vale lo último que escribió y sale un link nuevo.
+   * pedido y nunca confirmó el mail, sale otro link que se lo explica. Lo que escribió la primera vez no cambia: si no,
+   * cualquiera que sepa el mail le podía poner su contraseña antes de que lo confirme.
    * Guarda la constancia de que aceptó el aviso de datos personales (Ley 25.326).
    */
   async function register(data, meta = {}) {
@@ -28,30 +29,28 @@ export function createAuthService({ env, notifier, settingsService }) {
       throw conflict('El aviso de datos personales cambió recién. Leelo de nuevo y aceptalo.');
     }
     const before = await userDao.findByEmail(data.email);
-    const unconfirmed = before?.emailVerified === false && before.status === 'pendiente';
-    if (before && !unconfirmed) return { pending: true, email: data.email };
+    if (before) {
+      if (before.emailVerified === false && before.status === 'pendiente')
+        await sendLink(before, { again: true });
+      return { pending: true, email: data.email };
+    }
     const token = crypto.randomBytes(32).toString('base64url');
-    const answers = {
-      name: data.name,
-      phone: data.phone,
-      profession: data.profession,
-      cuit: normalizeCuit(data.cuit),
-      ivaCondition: data.ivaCondition,
-      emailTokenHash: sha256(token),
-      emailTokenExpires: new Date(Date.now() + EMAIL_TTL_MS),
-      passwordHash: await hashPassword(data.password),
-    };
     let user;
     try {
-      user = unconfirmed
-        ? await userDao.updateProfile(before._id, answers)
-        : await userDao.create({
-            role: 'tenant',
-            status: 'pendiente',
-            email: data.email,
-            emailVerified: false,
-            ...answers,
-          });
+      user = await userDao.create({
+        role: 'tenant',
+        status: 'pendiente',
+        email: data.email,
+        emailVerified: false,
+        name: data.name,
+        phone: data.phone,
+        profession: data.profession,
+        cuit: normalizeCuit(data.cuit),
+        ivaCondition: data.ivaCondition,
+        emailTokenHash: sha256(token),
+        emailTokenExpires: new Date(Date.now() + EMAIL_TTL_MS),
+        passwordHash: await hashPassword(data.password),
+      });
     } catch (err) {
       if (err?.code === 11000) return { pending: true, email: data.email };
       throw err;
@@ -85,13 +84,20 @@ export function createAuthService({ env, notifier, settingsService }) {
     throw badRequest('El link para confirmar el mail venció o ya se usó. Pedí otro desde Ingresar.');
   }
 
+  /** Otro link para confirmar el mail (el anterior deja de servir). again: porque volvió a pedir acceso. */
+  async function sendLink(user, { again = false } = {}) {
+    const token = crypto.randomBytes(32).toString('base64url');
+    await userDao.setEmailToken(user._id, sha256(token), new Date(Date.now() + EMAIL_TTL_MS));
+    await notifier.notify(
+      user,
+      ...T.confirmarMail(user, `${env.CLIENT_URL}/confirmar?token=${token}`, { again }),
+    );
+  }
+
   /** "Mandarlo de nuevo". Responde lo mismo exista o no la cuenta. */
   async function resendConfirmation({ email }) {
     const user = await userDao.findByEmail(email);
-    if (!user || user.emailVerified !== false) return;
-    const token = crypto.randomBytes(32).toString('base64url');
-    await userDao.setEmailToken(user._id, sha256(token), new Date(Date.now() + EMAIL_TTL_MS));
-    await notifier.notify(user, ...T.confirmarMail(user, `${env.CLIENT_URL}/confirmar?token=${token}`));
+    if (user?.emailVerified === false) await sendLink(user);
   }
 
   /** Aceptar la versión vigente del aviso de datos personales (queda la constancia). */

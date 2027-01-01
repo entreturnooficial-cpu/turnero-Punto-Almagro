@@ -11,13 +11,15 @@ import { reservationText } from '../utils/reservations.js';
 /**
  * Ir a pagar por Mercado Pago: el saldo de una reserva confirmada (kind 'saldo') o una reserva
  * que quedó esperando el pago (kind 'reserva'). turns: las que se pagan juntas, each lo que se paga por cada una.
+ * Si desde otra pantalla cambió cuánto es (canceló una y las demás se pagan enteras), no se va: lo dice y lo confirma.
  */
 export function PayDialog({ turns, each, kind, onClose }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [state, setState] = useState({ busy: false, error: null });
+  const [changed, setChanged] = useState(null); // el monto de ahora, si no es el que se mostraba
   const [reservation] = turns;
-  const amount = each * turns.length;
+  const amount = changed ?? each * turns.length;
 
   const go = async () => {
     setState({ busy: true, error: null });
@@ -26,6 +28,12 @@ export function PayDialog({ turns, each, kind, onClose }) {
         kind === 'saldo'
           ? await paymentsApi.balance(reservation.id)
           : await paymentsApi.checkoutForBooking(reservation.id);
+      if (checkout.amount !== amount) {
+        setChanged(checkout.amount);
+        setState({ busy: false, error: `El monto cambió: ahora son ${money(checkout.amount)}.` });
+        qc.invalidateQueries({ queryKey: MY_RESERVATIONS_KEY });
+        return;
+      }
       openCheckout(checkout, navigate);
     } catch (err) {
       setState({ busy: false, error: err.message });
@@ -34,7 +42,7 @@ export function PayDialog({ turns, each, kind, onClose }) {
     }
   };
 
-  const more = turns.length - 1;
+  const more = changed === null ? turns.length - 1 : 0; // con otro monto, cuántas eran ya no vale
   return (
     <ConfirmDialog
       open

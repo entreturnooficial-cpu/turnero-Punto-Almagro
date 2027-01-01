@@ -23,6 +23,7 @@ const UNMARKED_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 const hasPayment = (r, paymentId) => r.payments.some((p) => p.mpPaymentId === String(paymentId));
 
 const alreadyPaid = (many) => (many ? 'esos turnos ya estaban pagados' : 'ese turno ya estaba pagado');
+const USED_LINK = 'ese link de pago ya se había usado';
 /** Por qué un pago no pudo confirmar esas reservas, como están ahora. */
 function whyNotConfirmed(rs) {
   const many = rs.length > 1;
@@ -206,6 +207,23 @@ export function createPaymentsService({
     refundsService?.surplus({ payment, tenantId: checkout.tenant, mpAccount: checkout.mpAccount, why });
 
   /**
+   * Otro pago con un link que ya se usó: pagó dos veces, o el primero no había servido (llegó de a partes, o cuando ya no
+   * se podía). En ese caso lo que quería pagar puede seguir sin pagar: no se le dice que ya está, y se entera también la
+   * administradora.
+   */
+  async function giveBackAgain(checkout, payment) {
+    const { status, takenAt, settledAt } = checkout;
+    if (status === 'aprobado' && (settledAt || !takenAt))
+      return giveBack(checkout, payment, alreadyPaid(checkout.reservations.length > 1));
+    const why = `${USED_LINK}; si te falta pagar, hacelo desde Mis reservas`;
+    if (!(await giveBack(checkout, payment, why))) return null; // ya estaba anotado
+    const tenant = await userDao.findById(checkout.tenant);
+    const rs = await reservationDao.findByIds(checkout.reservations);
+    const amount = Number(payment.transaction_amount);
+    return notifier.notifyAdmins(...T.pagoSinTurnoParaAdmin(tenant, amount, payment.id, USED_LINK, rs));
+  }
+
+  /**
    * Aplica un pago informado por Mercado Pago (o simulado). Idempotente: si el checkout ya se
    * procesó, no hace nada. Solo los pagos aprobados mueven reservas. Son dos partes: tomar el cobro y
    * aplicarlo (settle).
@@ -225,10 +243,9 @@ export function createPaymentsService({
     // Si dos avisos llegan juntos, uno solo procesa el pago.
     const claimed = await checkoutDao.claim(checkout._id, payment.id, clock());
     if (claimed) return settle(claimed, payment);
-    // Ya se había procesado. Si es OTRO pago aprobado para lo mismo (pagó dos veces), se devuelve entero.
+    // Ya se había procesado. Si es OTRO pago aprobado con el mismo link, se devuelve entero.
     const fresh = await checkoutDao.findById(checkout._id);
-    if (fresh?.mpPaymentId && fresh.mpPaymentId !== String(payment.id))
-      await giveBack(checkout, payment, alreadyPaid(checkout.reservations.length > 1));
+    if (fresh?.mpPaymentId && fresh.mpPaymentId !== String(payment.id)) await giveBackAgain(fresh, payment);
     return fresh ?? checkout;
   }
 

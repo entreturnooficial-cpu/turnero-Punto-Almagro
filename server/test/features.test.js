@@ -465,6 +465,16 @@ describe('reglas de reserva configurables', () => {
     expect(await due(booked[0])).toBe(40000);
   });
 
+  it('si cancela dos a la vez desde dos pantallas, tampoco queda seña para menos', async () => {
+    await Reservation.deleteMany({ tenant: t.data.users.laura._id });
+    await t.yanina.patch('/api/settings').send({ depositFrom: 3 });
+    const four = ['2026-11-30', '2026-12-07', '2026-12-14', '2026-12-21'];
+    const booked = (await t.book(t.laura, { dates: four, payType: 'sena' })).body.reservations;
+    await Promise.all(booked.slice(2).map((r) => t.laura.post(`/api/bookings/${r.id}/cancel`)));
+    const left = await Reservation.find({ tenant: t.data.users.laura._id, status: 'pendiente_pago' });
+    expect(left.map((r) => r.payType)).toEqual(['total', 'total']);
+  });
+
   it('si fijó menos porque había semanas ocupadas, o si cancela la administradora, la seña sigue', async () => {
     await Reservation.deleteMany({ tenant: t.data.users.laura._id });
     await t.yanina.patch('/api/settings').send({ depositFrom: 4 });

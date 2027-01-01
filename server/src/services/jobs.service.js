@@ -12,6 +12,7 @@ export function createJobsService({
   mpAccountService,
   refundsService,
   paymentsService,
+  waitlistService,
   backupService,
   notifier,
   hooks,
@@ -84,5 +85,6 @@ export function createJobsService({
     refreshMpToken,
     expireHolds,
     sendReminders,
+    notifyOpened: waitlistService.notifyOpened,
   };
 }

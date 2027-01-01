@@ -96,5 +96,6 @@ La URL base es la variable `baseUrl` (`http://localhost:4000/api`). Para el link
 | Cuándo | Qué |
 |---|---|
 | Cada minuto | Termina los pagos que quedaron a medias (si el servidor se cortó justo), confirma los que Mercado Pago ya aprobó, vence las reservas no pagadas y avisa a la lista de espera |
+| Todos los días a las 9 | Avisa a la lista de espera lo que se liberó antes de que esa semana se pudiera reservar |
 | Todos los días a las 10 (y a las 11, 12 y 13, los que no hayan salido) | Recordatorio del turno de mañana |
 | Cada hora | Avisa a Yanina las transferencias con más de 24 h sin verificar |

@@ -50,9 +50,16 @@ export const cambioDeEstado = {
     `Hola ${u.name}:\n\nPor el momento tu solicitud no fue aprobada. Ante cualquier duda, comunicate con la administración.`,
     look('Tu solicitud', 'danger'),
   ],
-  suspendido: (u) => [
+  /** dropped: cuántos turnos sin pagar se le liberaron. */
+  suspendido: (u, dropped = 0) => [
     'Tu cuenta fue suspendida',
-    `Hola ${u.name}:\n\nTu cuenta fue suspendida y no vas a poder hacer nuevas reservas. Comunicate con la administración para más información.`,
+    `Hola ${u.name}:\n\nTu cuenta fue suspendida y no vas a poder hacer nuevas reservas.${
+      dropped > 1
+        ? ` Los ${dropped} turnos que te faltaba pagar se liberaron.`
+        : dropped
+          ? ' El turno que te faltaba pagar se liberó.'
+          : ''
+    } Comunicate con la administración para más información.`,
     look('Tu cuenta', 'danger'),
   ],
 };
@@ -319,7 +326,7 @@ Ahora: ${slotText(after)}
 
 Lo que pagaste sigue valiendo.${newPriceText(before, after)}
 
-Decinos si te sirve. Desde acá podés confirmar el cambio, elegir otro día o cancelar (si cancelás, te devolvemos todo lo que pagaste):
+Decinos si te sirve. Desde acá podés confirmar el cambio${t.status === 'suspendido' ? '' : ', elegir otro día'} o cancelar (si cancelás, te devolvemos todo lo que pagaste):
 ${link}
 
 Si no respondés, el turno queda como te lo dejamos.`,
@@ -371,13 +378,18 @@ Recibimos un pago de ${money(amount)} por Mercado Pago que no correspondía (${w
 
 /* ---------- Cuenta: confirmar el mail ---------- */
 
-export const confirmarMail = (u, link) => [
+/** again: ya había pedido acceso con ese mail y no lo confirmó. Valen los datos de la primera vez. */
+export const confirmarMail = (u, link, { again = false } = {}) => [
   'Confirmá tu mail',
   `Hola ${u.name}:
 
-Para terminar de pedir acceso al consultorio, confirmá tu mail acá (vence en 24 horas):
+${again ? 'Ya habías pedido acceso al consultorio con este mail. Para terminar' : 'Para terminar de pedir acceso al consultorio'}, confirmá tu mail acá (vence en 24 horas):
 ${link}
-
+${
+  again
+    ? '\nValen los datos y la contraseña que pusiste la primera vez. Si no te la acordás, después de confirmar entrá a Ingresar y tocá «¿Olvidaste tu contraseña?».\n'
+    : ''
+}
 Si no fuiste vos, ignorá este mensaje.`,
   lookLink('Falta un paso', 'warn', 'Confirmar mi mail', link),
 ];

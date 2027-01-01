@@ -181,7 +181,12 @@ function SettingsForm({ settings }) {
   const [saved, setSaved] = useState(latest);
   const [f, setF] = useState(latest);
   const [tried, setTried] = useState(false); // quiso guardar con algo mal: se le dice hasta que lo corrija
-  const unsaved = Object.keys(f).some((k) => !same(f[k], saved[k]));
+  // Hay cambios si habría algo para mandar: una CUIT con guiones o un espacio al final no lo son. Con algo mal escrito no
+  // se puede saber, y se compara lo que se ve.
+  const { patch: draft } = toPatch(f, saved);
+  const unsaved = draft
+    ? Object.keys(changesIn(draft, saved)).length > 0
+    : Object.keys(f).some((k) => !same(f[k], saved[k]));
   if (saved !== latest) {
     // Se guardó acá o en otro lado: se pone al día lo que en este formulario no se tocó.
     setSaved(latest);

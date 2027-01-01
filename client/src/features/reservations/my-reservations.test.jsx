@@ -123,6 +123,39 @@ describe('pagar lo que quedó esperando el pago', () => {
     expect(await pay.findByRole('alert')).toHaveTextContent('Se venció el tiempo para pagar.');
     expect(await screen.findByText('Venció el plazo de pago')).toBeInTheDocument();
   });
+
+  it('si desde otra pantalla cambió cuánto es, no va a Mercado Pago sin decirlo', async () => {
+    const list = [hold('a1', '2026-12-01'), hold('a2', '2026-12-08'), hold('a3', '2026-12-15')];
+    // En la compu canceló uno: los otros dos se pagan enteros.
+    const checkout = { id: 'c1', provider: 'simulado', amount: 80000, url: '/pago/simulado?checkout=c1' };
+    const ask = vi.fn(() => [200, { checkout }]);
+    const { user } = open({ list, 'POST /bookings/a1/checkout': ask });
+    await user.click((await screen.findAllByRole('button', { name: 'Pagar' }))[0]);
+    const pay = dialog('Pagar reserva');
+    await user.click(pay.getByRole('button', { name: 'Pagar $36.000' }));
+    expect(await pay.findByRole('alert')).toHaveTextContent('El monto cambió: ahora son $80.000.');
+    expect(pay.queryByText(/3 × /)).not.toBeInTheDocument();
+    expect(ask).toHaveBeenCalledTimes(1);
+    await user.click(pay.getByRole('button', { name: 'Pagar $80.000' })); // ahora sí
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(ask).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('con la cuenta suspendida', () => {
+  it('no le ofrece lo que no puede: elegir otro día', async () => {
+    const boxChange = { status: 'pendiente', from: { box: 'b1', date: '2026-12-10', start: 480, end: 720 } };
+    const { laura } = await import('../../test/fixtures.js');
+    open({
+      list: [{ ...next, needsAnswer: true, boxChange }],
+      'GET /auth/session': () => [200, { user: { ...laura, status: 'suspendido' } }],
+    });
+    expect(
+      await screen.findByText(/Si no te sirve, podés cancelarlo y te devolvemos todo/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirmar cambio' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Elegir otro día' })).not.toBeInTheDocument();
+  });
 });
 
 describe('si algo cambió mientras miraba', () => {

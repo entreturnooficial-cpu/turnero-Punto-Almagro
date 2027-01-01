@@ -36,16 +36,18 @@ export function createWaitlistService({ availabilityService, notifier, logger })
 
   /**
    * Cuando se libera algo en un box y día, avisa a quienes esperaban un horario que ahora tiene un
-   * turno libre que lo pisa (notifyWaitlist de la demo). Cada aviso se manda una sola vez. No se avisa de un día que
-   * todavía no se puede reservar (sigue anotada) ni a quien ya no puede reservar.
+   * turno libre que lo pisa (notifyWaitlist de la demo). Cada aviso se manda una sola vez. De un día que todavía no se
+   * puede reservar no se avisa: sigue anotada, y le llega cuando se habilita (notifyOpened). Tampoco a quien ya no puede
+   * reservar, ni de un box que se desactivó.
    */
   async function notifyFreed(boxId, date) {
     const waiting = await waitlistDao.findByBoxDate(boxId, date);
     if (!waiting.length) return 0;
     const { settings, now } = await availabilityService.dayInput(boxId, date);
     if (date > addDays(startOfWeek(now.date), (settings.bookingWeeksAhead ?? 8) * 7 + 6)) return 0;
-    const free = await freeTurns(boxId, date);
     const box = await boxDao.findById(boxId);
+    if (!box?.active) return 0;
+    const free = await freeTurns(boxId, date);
     let sent = 0;
     for (const entry of waiting) {
       const slot = free.find((f) => overlap(f, entry));
@@ -77,5 +79,14 @@ export function createWaitlistService({ availabilityService, notifier, logger })
     }
   }
 
-  return { toggle, mine, notifyFreed, onSlotFreed };
+  /**
+   * Una pasada por todo lo que alguien espera, una vez por día: avisa lo que se había liberado cuando esa semana todavía
+   * no se podía reservar, o si se abrió un día que estaba cerrado.
+   */
+  async function notifyOpened() {
+    for (const { box, date } of await waitlistDao.findDays(availabilityService.now().date))
+      await onSlotFreed(box, date);
+  }
+
+  return { toggle, mine, notifyFreed, notifyOpened, onSlotFreed };
 }
