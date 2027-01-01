@@ -10,6 +10,7 @@
  * - Suma /__e2e/day: reparte días futuros sin datos, uno distinto por pedido, para que cada test
  *   tenga una agenda propia aunque corran en paralelo o se repitan (--repeat-each).
  *   /__e2e/day?week=1 reparte una semana entera (devuelve el lunes).
+ * - /__e2e/mails?to=… da los mails que le llegaron a alguien, con sus links.
  *
  * Variables opcionales: E2E_API_PORT (4100), E2E_CLIENT_URL (http://localhost:5180).
  */
@@ -66,7 +67,17 @@ await connectDb(env.MONGODB_URI);
 await initModels();
 const { week } = await seedDatabase({ password: SEED_PASSWORD });
 
+// Los mails quedan acá, enteros: en «Mails enviados» el link para entrar a una cuenta va tapado.
+const mails = [];
+const mailer = {
+  provider: 'consola',
+  async send({ to, subject, text }) {
+    mails.push({ to, subject, text });
+    return { provider: 'consola', ok: true };
+  },
+};
 const services = createServices({
+  mailer,
   env,
   logger,
   storage: createStorage(env, { localDir: uploadsDir }),
@@ -101,6 +112,7 @@ const outer = express();
 outer.get('/__e2e/day', (req, res) =>
   res.json({ date: req.query.week ? nextFreeWeek() : nextFreeDay(), today: localNow().date }),
 );
+outer.get('/__e2e/mails', (req, res) => res.json(mails.filter((m) => m.to === req.query.to)));
 outer.get('/__e2e/health', (_req, res) => res.json({ ok: true, week }));
 outer.use(app);
 

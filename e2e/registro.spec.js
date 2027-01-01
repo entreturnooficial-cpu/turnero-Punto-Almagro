@@ -1,10 +1,9 @@
-import { test, expect, USERS, loginByForm } from './support/fixtures.js';
+import { test, expect, API_URL, USERS, loginByForm } from './support/fixtures.js';
 import { toasts } from './support/pages.js';
 
 test('registro → confirma el mail → solicitud en revisión → Yanina aprueba → la persona entra', async ({
   page,
   openAs,
-  adminApi,
 }, testInfo) => {
   const stamp = `${Date.now()}${testInfo.repeatEachIndex}${testInfo.workerIndex}`;
   const person = {
@@ -32,10 +31,10 @@ test('registro → confirma el mail → solicitud en revisión → Yanina aprueb
   // 2. Tiene que confirmar el mail: sin eso no puede entrar.
   await expect(page.getByRole('heading', { name: 'Confirmá tu mail' })).toBeVisible();
   await expect(page.getByText(person.email)).toBeVisible();
-  const mails = await (await adminApi.get('/api/notifications/emails')).json();
-  const mail = mails.emails.find((m) => m.to === person.email);
+  const inbox = `${API_URL}/__e2e/mails?to=${encodeURIComponent(person.email)}`;
+  const [mail] = await (await page.request.get(inbox)).json();
   expect(mail, 'llegó el mail para confirmar').toBeTruthy();
-  const link = mail.body.match(/\/confirmar\?token=[\w-]+/)?.[0];
+  const link = mail.text.match(/\/confirmar\?token=[\w-]+/)?.[0];
   expect(link, 'el mail trae el link').toBeTruthy();
   await page.goto(link);
 
