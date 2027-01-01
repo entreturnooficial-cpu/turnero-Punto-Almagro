@@ -1,14 +1,14 @@
 import { Link, useBeforeUnload, useBlocker } from 'react-router';
 import { useMemo, useRef, useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ErrorState, FormError, PageLoader } from '../../../shared/ui/feedback.jsx';
 import { ConfirmDialog } from '../../../shared/ui/Modal.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { useRefreshAll } from '../../../shared/hooks/useRefreshAll.js';
 import { DAYS, DAYS_SHORT, minToStr, strToMin, weekday } from '../../../shared/utils/format.js';
 import { useBoxes } from '../../boxes/index.js';
-import { adminSettingsApi } from '../api/settings.api.js';
-import { FRESH, useHolidays, useSettings } from '../hooks/useSettings.js';
+import { adminSettingsApi, settingsApi } from '../api/settings.api.js';
+import { FRESH, SETTINGS_KEY, useHolidays, useSettings } from '../hooks/useSettings.js';
 import { BrandingPanel } from '../components/BrandingPanel.jsx';
 import { LinkPanel } from '../components/LinkPanel.jsx';
 import { Icon } from '../../../shared/ui/Icon.jsx';
@@ -154,10 +154,34 @@ function toPatch(f, saved) {
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-/** Lo que cambió respecto de lo guardado: así no se pisa lo que se haya tocado en otra pestaña o desde el celular. */
-function changesIn(patch, saved) {
-  const before = toPatch(saved, saved).patch ?? {};
-  return Object.fromEntries(Object.entries(patch).filter(([k, v]) => !same(v, before[k])));
+/**
+ * Lo que cambió respecto de lo guardado: así no se pisa lo que se haya tocado en otra pestaña o desde el celular. De los
+ * datos de facturación también va cada uno por su lado (el servidor los junta).
+ */
+function changesIn({ billing, ...patch }, saved) {
+  const { billing: billingBefore = {}, ...before } = toPatch(saved, saved).patch ?? {};
+  const diff = (a, b) => Object.fromEntries(Object.entries(a).filter(([k, v]) => !same(v, b[k])));
+  const changed = diff(billing, billingBefore);
+  return { ...diff(patch, before), ...(Object.keys(changed).length > 0 && { billing: changed }) };
+}
+
+const DAY_LISTS = ['openDays', 'openHolidays', 'closedDates'];
+
+/**
+ * Guarda lo que cambió. Las listas de días se juntan con lo que haya en ese momento, agregando y sacando lo que se tocó acá:
+ * si se cerró otra fecha desde el celular, no se vuelve a abrir.
+ */
+async function saveChanges({ patch, saved }) {
+  const lists = DAY_LISTS.filter((k) => k in patch);
+  if (!lists.length) return adminSettingsApi.update(patch);
+  const now = await settingsApi.get();
+  const joined = lists.map((k) => {
+    const added = patch[k].filter((d) => !saved[k].includes(d));
+    const removed = saved[k].filter((d) => !patch[k].includes(d));
+    const days = [...new Set([...(now[k] ?? []), ...added])].filter((d) => !removed.includes(d));
+    return [k, days.sort((a, b) => (a < b ? -1 : 1))];
+  });
+  return adminSettingsApi.update({ ...patch, ...Object.fromEntries(joined) });
 }
 
 /** Destildar un día no cancela lo que ya está reservado: se avisa, como al cerrar una fecha. */
@@ -213,9 +237,12 @@ function SettingsForm({ settings }) {
   };
   const [checkTerms, setCheckTerms] = useState(false);
   const termsRef = useRef(null);
+  const qc = useQueryClient();
   const save = useMutation({
-    mutationFn: adminSettingsApi.update,
-    onSuccess: (_settings, patch) => {
+    mutationFn: saveChanges,
+    onSuccess: (now, { patch }) => {
+      // Lo que quedó guardado se sabe ya, sin esperar a pedirlo de nuevo: si no, seguía diciendo que faltaba guardar.
+      qc.setQueryData(SETTINGS_KEY, (old) => ({ ...old, ...now }));
       refresh();
       // El cartel de los términos ya dice que se guardó: con el aviso encima no se podía leer.
       if (!('terms' in patch) && IN_TERMS.some((k) => k in patch)) setCheckTerms(true);
@@ -234,7 +261,7 @@ function SettingsForm({ settings }) {
     e.preventDefault();
     const { error, patch } = toPatch(f, saved);
     setTried(Boolean(error));
-    if (!error) save.mutate(changesIn(patch, saved));
+    if (!error) save.mutate({ patch: changesIn(patch, saved), saved });
   };
   const problem = tried && toPatch(f, saved).error;
 

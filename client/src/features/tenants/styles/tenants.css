@@ -7,8 +7,8 @@ input.tenants-search {
   margin-bottom: 12px;
 }
 
-/* En el celular cada profesional es una tarjeta: la tabla entera no entra y el estado y «Suspender» quedaban afuera. */
-@container app (max-width: 720px) {
+/* En el celular y en una tablet parada, cada profesional es una tarjeta: en la tabla, «Suspender» quedaba afuera. */
+@container app (max-width: 900px) {
   .tenants-table,
   .tenants-table tbody {
     display: block;

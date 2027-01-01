@@ -65,6 +65,15 @@ describe('la sesión y los cortes', () => {
     expect(router.state.location.state.from).toBe('/mis-reservas');
   });
 
+  it('también si venció con la página quieta: al volver se sabe sin que nada dé error', async () => {
+    await open('/mis-reservas');
+    await screen.findByRole('heading', { level: 1, name: 'Mis reservas' });
+    answer.session = () => [200, { user: null }];
+    await queryClient.refetchQueries({ queryKey: ['session'] });
+    expect(await screen.findByText(/^Tu sesión venció\. Ingresá de nuevo/)).toBeInTheDocument();
+    expect(router.state.location.state.from).toBe('/mis-reservas');
+  });
+
   it('si sale, quien entra después no cae en la pantalla de la anterior', async () => {
     await open('/mis-reservas');
     const user = userEvent.setup();

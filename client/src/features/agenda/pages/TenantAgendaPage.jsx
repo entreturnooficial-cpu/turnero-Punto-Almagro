@@ -63,6 +63,7 @@ export function TenantAgendaPage() {
   useEffect(() => {
     if (nav.explicit) picked.current = !stale;
     if (picked.current || nav.view === 'mes' || next === undefined) return;
+    if (next?.date < today()) return; // la agenda que se ve es la de aquel día: se espera la de hoy
     picked.current = true;
     if (stale || (next && next.date !== today())) nav.goTo(next?.date ?? today(), true);
   }, [next, nav, stale]);

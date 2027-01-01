@@ -358,7 +358,8 @@ export function AdminAgendaPage() {
           busy={addWindow.isPending}
           onClose={() => {
             close();
-            dialog.onLeave?.();
+            // Si la cerró con «atrás», el navegador todavía lo está deshaciendo: cambiar de página ahora los cruzaría.
+            if (dialog.onLeave) setTimeout(dialog.onLeave, 100);
           }}
           onPublish={(g) =>
             publish({ boxId: dialog.box.id, date: dialog.date, start: g.start, end: g.end }, () =>

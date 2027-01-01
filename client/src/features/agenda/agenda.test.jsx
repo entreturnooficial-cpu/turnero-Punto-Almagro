@@ -313,6 +313,23 @@ describe('la agenda llena', () => {
     expect(screen.queryByRole('button', { name: 'Ir a ese día' })).not.toBeInTheDocument();
   });
 
+  it('busca hasta el último día que se puede reservar, aunque sea muy adelante', async () => {
+    mockApi(tenantApi(fullUntil('2027-01-12'))); // se reserva hasta ocho semanas: el domingo 24/1
+    renderApp('/agenda');
+    expect(await within(await door('Box 1')).findByText('Mar 12/1, 8 a 12 h')).toBeInTheDocument();
+  });
+
+  it('si no se pudo averiguar qué hay más adelante, no dice que no hay lugar', async () => {
+    const { 'GET /agenda': full } = fullUntil('2026-12-15');
+    const later = vi.fn(() => [500, { error: { message: 'Ocurrió un error inesperado.' } }]);
+    mockApi(tenantApi({ 'GET /agenda': (b, q) => (q.get('from') > '2026-12-07' ? later() : full(b, q)) }));
+    renderApp('/agenda');
+    const one = within(await door('Box 1'));
+    await waitFor(() => expect(later).toHaveBeenCalled());
+    await act(async () => {});
+    expect(one.queryByText('Sin lugar por ahora')).not.toBeInTheDocument();
+  });
+
   it('un día cerrado lleva al próximo turno libre', async () => {
     mockApi(tenantApi());
     renderApp('/agenda/b1?vista=dia&dia=2026-11-29');
@@ -369,6 +386,35 @@ describe('la agenda en el celular', () => {
     vi.setSystemTime(new Date('2026-12-02T00:30:00Z'));
     await act(() => qc.invalidateQueries());
     await waitFor(() => expect(router.state.location.search).toBe('?dia=2026-12-02&vista=semana'));
+  });
+
+  it('mientras llega la agenda de hoy, no va y viene a la fecha vieja', async () => {
+    let wait = null; // la agenda nueva tarda
+    mockApi(
+      tenantApi({
+        'GET /agenda': async (_b, q) => {
+          await wait;
+          const a = agendaFor(q);
+          const over = (d) => (d.date <= '2026-11-25' ? { ...d, boxes: { b1: [], b2: [] } } : d);
+          return [200, { ...a, days: a.days.map(over) }];
+        },
+      }),
+    );
+    const { router } = renderApp('/agenda/b1');
+    await waitFor(() => expect(router.state.location.search).toBe('?dia=2026-11-26&vista=semana'));
+    let moves = 0;
+    router.subscribe(() => moves++);
+    let arrive;
+    wait = new Promise((done) => (arrive = done));
+    vi.setSystemTime(new Date('2026-12-01T13:00:00Z')); // volvió el martes siguiente
+    await act(async () => {
+      const { pathname, search, state } = router.state.location;
+      await router.navigate(pathname + search, { replace: true, state }); // se vuelve a dibujar, ya en otro día
+      await new Promise((done) => setTimeout(done, 50));
+    });
+    expect(moves).toBeLessThan(6);
+    await act(async () => arrive());
+    await waitFor(() => expect(router.state.location.search).toBe('?vista=semana')); // la de hoy
   });
 
   it('el turno que falta pagar se ve antes que el próximo', async () => {

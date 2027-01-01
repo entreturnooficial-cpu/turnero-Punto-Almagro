@@ -1540,6 +1540,12 @@ html[data-vt='cross'][data-vt-side='left'] {
     --tabs: calc(66px + env(safe-area-inset-bottom, 0px));
   }
 }
+/* Con las seis secciones de la administradora, las pestañas van abajo también en tablet (base.css). */
+@container app (max-width: 900px) {
+  .container:has(~ .tabbar > :nth-child(6)) :is(.doors-page, .room) {
+    --tabs: calc(66px + env(safe-area-inset-bottom, 0px));
+  }
+}
 
 /* ---------- Menos movimiento: nada se corre, todo se funde ---------- */
 @media (prefers-reduced-motion: reduce) {

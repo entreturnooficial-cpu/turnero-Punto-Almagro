@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useSession } from '../features/auth/index.js';
@@ -27,12 +28,17 @@ export function RequireAuth() {
   const result = useResolvedSession();
   const location = useLocation();
   const qc = useQueryClient();
+  // Si estaba adentro y ya no, se le venció: a veces se sabe al volver a la pestaña, sin que nada dé error.
+  const [wasIn, setWasIn] = useState(false);
+  if (result.user && !wasIn) setWasIn(true);
   if (result.state !== 'ready') return <Pending result={result} />;
   if (!result.user) {
     previewAs(null); // venció la sesión de la administradora: que al ingresar entre a su panel
     const end = qc.getQueryData(['session-end']);
     const state =
-      end === 'salio' ? null : { from: location.pathname + location.search, expired: end === 'vencida' };
+      end === 'salio'
+        ? null
+        : { from: location.pathname + location.search, expired: wasIn || end === 'vencida' };
     return <Navigate to="/ingresar" replace state={state} />;
   }
   return <Outlet />;

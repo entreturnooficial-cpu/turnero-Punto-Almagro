@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { agendaApi } from '../api/agenda.api.js';
-import { addDays, daysBetween, monthRange, today } from '../../../shared/utils/format.js';
+import { addDays, daysBetween, monthRange, startOfWeek, today } from '../../../shared/utils/format.js';
+import { useSettings } from '../../settings/index.js';
 import { outlook } from '../utils/one-box.js';
 
 export const AGENDA_KEY = ['agenda'];
@@ -31,16 +32,43 @@ export function useUpcoming({ enabled = true } = {}) {
   return useRange(today(), addDays(today(), 13), enabled);
 }
 
+const MONTH = 28; // de a cuántos días se busca más adelante
+
+/** El primer turno libre de esos boxes pasadas las dos semanas que ya se vieron, de a cuatro semanas y hasta last. */
+async function findLater(ids, last) {
+  const found = {};
+  for (let from = addDays(today(), 14); from <= last; from = addDays(from, MONTH)) {
+    const missing = ids.filter((id) => !found[id]);
+    if (!missing.length) break;
+    const to = addDays(from, MONTH - 1);
+    const agenda = await agendaApi.range(from, to < last ? to : last);
+    for (const id of missing) found[id] = outlook(agenda, id).next;
+  }
+  return found;
+}
+
 /**
  * El primer turno que se puede reservar en cada box: { [id]: turno }. Sale de las próximas dos semanas (upcoming) y, si
- * alguno no tiene lugar, de las cuatro que siguen, que se piden recién ahí. null: no hay; undefined: todavía no se sabe.
+ * alguno no tiene lugar, se sigue buscando hasta el último día que se puede reservar. null: no hay; undefined: todavía no
+ * se sabe, o no se pudo averiguar.
  */
 export function useNextFree(upcoming, ids) {
+  const { data: settings } = useSettings();
+  const last = settings && addDays(startOfWeek(today()), (settings.bookingWeeksAhead ?? 8) * 7 + 6);
   const soon = ids.map((id) => outlook(upcoming.data, id)?.next);
-  const full = Boolean(upcoming.data) && soon.some((next) => !next);
-  const later = useRange(addDays(today(), 14), addDays(today(), 41), full);
-  const after = (id) => (later.isError ? null : outlook(later.data, id)?.next);
-  return Object.fromEntries(ids.map((id, i) => [id, soon[i] ?? (full ? after(id) : undefined)]));
+  const full = upcoming.data ? ids.filter((_, i) => !soon[i]) : [];
+  const later = useQuery({
+    queryKey: [...AGENDA_KEY, 'later', full.join(), today(), last],
+    queryFn: () => findLater(full, last),
+    enabled: full.length > 0 && Boolean(last),
+    refetchInterval: 5 * 60_000,
+  });
+  return Object.fromEntries(
+    ids.map((id, i) => [
+      id,
+      soon[i] ?? (later.data && full.includes(id) ? (later.data[id] ?? null) : undefined),
+    ]),
+  );
 }
 
 /**

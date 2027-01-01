@@ -303,6 +303,46 @@ describe('ajustes', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Pagos' })).toBeInTheDocument();
   });
 
+  it('una fecha que se cerró desde el celular no se vuelve a abrir, y de la facturación va solo lo que cambió', async () => {
+    const billing = { cuit: '20123456786', businessName: 'Uno', address: 'Calle 1', pointOfSale: 4 };
+    let saved = { ...settings, closedDates: ['2026-12-10'], billing };
+    const fetch = mockApi(
+      adminApi({
+        'GET /settings': () => [200, { settings: saved }],
+        'PATCH /settings': (b) => [200, { settings: (saved = { ...saved, ...b, billing }) }],
+      }),
+    );
+    renderApp('/admin/ajustes');
+    const user = userEvent.setup();
+    const address = await screen.findByLabelText('Domicilio comercial');
+    saved = { ...saved, closedDates: ['2026-12-10', '2026-12-16'] }; // mientras tanto, desde el celular
+    fireEvent.change(screen.getByLabelText('Cerrar otro día'), { target: { value: '2026-12-21' } });
+    await user.type(address, '23');
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
+    expect(patchBody(fetch, '/settings')).toEqual({
+      closedDates: ['2026-12-10', '2026-12-16', '2026-12-21'],
+      billing: { address: 'Calle 123' },
+    });
+  });
+
+  it('apenas guarda, ya no dice que falta guardar: aunque tarde en volver a pedir los Ajustes', async () => {
+    let slow = false;
+    mockApi(
+      adminApi({
+        'GET /settings': () => (slow ? new Promise(() => {}) : [200, { settings }]),
+        'PATCH /settings': (b) => [200, { settings: { ...settings, ...b } }],
+      }),
+    );
+    renderApp('/admin/ajustes');
+    const user = userEvent.setup();
+    fireEvent.change(await screen.findByLabelText('Abre'), { target: { value: '09:00' } });
+    slow = true;
+    await user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    expect(await screen.findByText('Cambios guardados.')).toBeInTheDocument();
+    expect(screen.queryByText('Tenés cambios sin guardar.')).not.toBeInTheDocument();
+  });
+
   it('una CUIT con guiones o un espacio de más se guardan, y no queda diciendo que falta guardar', async () => {
     let saved = { ...settings, billing: { cuit: '' } };
     const fetch = mockApi(

@@ -80,8 +80,16 @@
   flex: 1 0 100%;
   margin: 0;
 }
-@container app (max-width: 720px) {
+/* Al pasar de campo con Tab, que el que sigue no quede atrás de la barra. */
+.settings:has(.form-actions.unsaved) :is(input, select, textarea, button) {
+  scroll-margin-bottom: 110px;
+}
+/* Las pestañas de la administradora van abajo hasta 900 px (base.css). */
+@container app (max-width: 900px) {
   .settings .form-actions.unsaved {
     bottom: calc(76px + env(safe-area-inset-bottom, 0px)); /* arriba de las pestañas */
+  }
+  .settings:has(.form-actions.unsaved) :is(input, select, textarea, button) {
+    scroll-margin-bottom: 190px;
   }
 }
