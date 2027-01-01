@@ -12,9 +12,12 @@
   background: var(--surface);
   border: 1px solid var(--line);
 }
-/* Historial: se atenúa solo la fecha para no bajar el contraste del texto. */
+/* Historial: la fecha pierde el color del consultorio, pero se lee igual. */
 .res-card.faded .res-date {
-  opacity: 0.6;
+  border-top-color: var(--line-strong);
+}
+.res-card.faded .res-date strong {
+  color: var(--muted);
 }
 .res-date {
   flex: none;

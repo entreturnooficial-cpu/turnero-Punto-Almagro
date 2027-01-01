@@ -16,8 +16,10 @@
   border-radius: 14px;
   background: var(--surface-2);
 }
-.box-card.off > :not(.box-card-foot) {
-  opacity: 0.65;
+/* Desactivado: se apagan las fotos, no lo que hay que leer. */
+.box-card.off :is(.photos-main, .photos-thumbs img) {
+  filter: grayscale(1);
+  opacity: 0.5;
 }
 .box-card p {
   margin: 0;

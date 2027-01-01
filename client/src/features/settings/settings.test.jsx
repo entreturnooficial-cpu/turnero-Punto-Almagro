@@ -43,6 +43,30 @@ describe('ajustes', () => {
     expect(screen.queryByLabelText('CBU o CVU')).not.toBeInTheDocument();
   });
 
+  it('sin la hora en que abre o cierra no guarda, y cerrar a las 00:00 es a la medianoche', async () => {
+    const patches = [];
+    mockApi(
+      adminApi({
+        'PATCH /settings': (b) => {
+          patches.push(b);
+          return [200, { settings: { ...settings, ...b } }];
+        },
+      }),
+    );
+    renderApp('/admin/ajustes');
+    const user = userEvent.setup();
+    const save = async () => user.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+    fireEvent.change(await screen.findByLabelText('Abre'), { target: { value: '' } });
+    await save();
+    expect(screen.getByText('Completá a qué hora abre y a qué hora cierra.')).toBeInTheDocument();
+    expect(patches).toHaveLength(0); // antes se guardaba que abría a las 00:00
+    fireEvent.change(screen.getByLabelText('Abre'), { target: { value: '08:00' } });
+    fireEvent.change(screen.getByLabelText('Cierra'), { target: { value: '00:00' } });
+    await save();
+    await waitFor(() => expect(patches).toHaveLength(1));
+    expect(patches[0]).toMatchObject({ openMin: 480, closeMin: 1440 });
+  });
+
   it('guarda el mínimo para alquilar una máquina y si se mueve de un consultorio a otro', async () => {
     const fetch = mockApi(adminApi({ 'PATCH /settings': (b) => [200, { settings: { ...settings, ...b } }] }));
     renderApp('/admin/ajustes');

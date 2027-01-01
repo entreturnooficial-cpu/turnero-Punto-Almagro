@@ -14,6 +14,7 @@ body {
   font-family: var(--font);
   font-size: 15px;
   line-height: 1.5;
+  overflow-wrap: break-word; /* un mail o un nombre larguísimo no ensancha la página */
   -webkit-font-smoothing: antialiased;
 }
 body.no-scroll #app {
@@ -53,6 +54,17 @@ h1 {
   font-weight: 700;
   font-size: 2rem;
   letter-spacing: -0.02em;
+}
+/* Los nombres los escribe la gente: una palabra larguísima se parte antes que ensanchar la página. */
+.res-info h3,
+.info-box h3,
+.door-words h2,
+.room-words h1,
+.next-chip strong,
+.next-list span,
+.link-btn.plain {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 p {
   margin: 0;
@@ -374,7 +386,7 @@ code {
   color: var(--accent-strong);
 }
 .nav-count {
-  background: var(--now);
+  background: var(--now-text);
   color: var(--surface);
   border-radius: 999px;
   font-size: 0.7rem;
@@ -508,7 +520,7 @@ code {
   position: absolute;
   top: 4px;
   right: 4px;
-  background: var(--now);
+  background: var(--now-text);
   color: var(--surface);
   font-size: 0.66rem;
   font-weight: 700;
@@ -555,12 +567,21 @@ code {
   height: 52px;
   font-size: 1.3rem;
 }
+.user-name {
+  max-width: 150px;
+}
+.user-name :is(strong, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .user-name strong {
   display: block;
   font-size: 0.88rem;
   line-height: 1.15;
 }
 .user-name small {
+  display: block;
   color: var(--muted);
   font-size: 0.74rem;
 }
@@ -1552,7 +1573,11 @@ textarea[aria-invalid='true'] {
   gap: 8px;
 }
 .catalog-item.off {
-  opacity: 0.65;
+  background: var(--surface-2);
+}
+.catalog-item.off .photos-thumbs img {
+  filter: grayscale(1);
+  opacity: 0.5;
 }
 .catalog-item.new {
   border-style: dashed;
@@ -1709,5 +1734,26 @@ textarea[aria-invalid='true'] {
 @container app (max-width: 720px) {
   .preview-bar {
     justify-content: flex-start;
+  }
+}
+
+/* ============ Con el dedo ============ */
+@media (pointer: coarse) {
+  /* Con menos de 16 px, el iPhone agranda la página entera al tocar un campo y queda corrida. */
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+  /* Los botones que son solo texto miden 20 px de alto: se agranda lo que se puede tocar, no lo que se ve. */
+  .link-btn,
+  button.inline-link {
+    position: relative;
+  }
+  .link-btn::after,
+  button.inline-link::after {
+    content: '';
+    position: absolute;
+    inset: -9px -6px;
   }
 }

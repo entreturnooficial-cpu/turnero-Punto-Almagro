@@ -31,13 +31,14 @@ const DEPOSIT_FROM = [
   ['', 'Nunca: se paga el total'],
 ];
 const WEEK = [1, 2, 3, 4, 5, 6, 0];
+const DAY = 24 * 60;
 
 /** Pasa los ajustes al formato del formulario (horas como "08:00", números como texto). */
 function toForm(s) {
   return {
     slotHours: String(s.slotHours),
     open: minToStr(s.openMin),
-    close: minToStr(s.closeMin),
+    close: minToStr(s.closeMin % DAY), // a las 24 el campo lo muestra como 00:00
     openDays: s.openDays,
     openHolidays: s.openHolidays ?? [],
     closedDates: s.closedDates ?? [],
@@ -64,8 +65,9 @@ function toForm(s) {
 
 /** Revisa el formulario y arma el cambio para la API. Devuelve { error } o { patch }. */
 function toPatch(f) {
+  if (!f.open || !f.close) return { error: 'Completá a qué hora abre y a qué hora cierra.' };
   const openMin = strToMin(f.open);
-  const closeMin = strToMin(f.close);
+  const closeMin = strToMin(f.close) || DAY; // cerrar a las 00:00 es cerrar a la medianoche
   const slotHours = Number(f.slotHours);
   const num = (v) => (v === '' ? NaN : Number(v));
   if (closeMin <= openMin) return { error: 'La hora de cierre tiene que ser posterior a la de apertura.' };

@@ -47,6 +47,9 @@
   display: block;
   font-size: 0.98rem;
 }
+.facts ~ p {
+  margin-bottom: 12px;
+}
 .prose {
   padding: 24px;
   border-radius: var(--radius);

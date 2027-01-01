@@ -259,7 +259,7 @@
   font-size: 0.66rem;
   font-weight: 700;
   color: var(--surface);
-  background: var(--now);
+  background: var(--now-text);
   border-radius: 6px;
   padding: 1px 4px;
 }
@@ -328,7 +328,6 @@ button.slot:active {
 .slot-sub,
 .slot-machine {
   font-size: 0.74rem;
-  opacity: 0.85;
 }
 .slot-price {
   font-weight: 700;
