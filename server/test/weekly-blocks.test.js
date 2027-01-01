@@ -52,7 +52,7 @@ describe('bloqueos de la administradora', () => {
   const noticesTo = (who) =>
     t.ctx.mailer
       .to(`${who}@demo.com`)
-      .filter((m) => m.subject === FREED)
+      .filter((m) => m.subject.startsWith(FREED))
       .map((m) => m.text.match(/(\d+ de \w+)/)[1]);
 
   describe('todas las semanas, con bloqueos sueltos más adelante', () => {

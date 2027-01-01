@@ -49,8 +49,8 @@ describe('recordatorios y cuentas de las profesionales', () => {
     fix();
     expect(await remind()).toEqual({ sent: 2, failed: 0 });
     expect(await remind()).toEqual({ sent: 0, failed: 0 }); // los que ya salieron no se repiten
-    const subject = 'Recordatorio: mañana tenés turno';
-    expect(ctx.mailer.to('laura@demo.com').map((m) => m.subject)).toEqual([subject]);
+    const subjects = ctx.mailer.to('laura@demo.com').map((m) => m.subject);
+    expect(subjects).toEqual([expect.stringMatching(/^Recordatorio: mañana tenés turno · Jue 26\/11, /)]);
     // Los intentos quedan registrados, pero en la campanita el aviso está una sola vez.
     expect(await EmailLog.countDocuments({ to: 'laura@demo.com', status: 'error' })).toBe(2);
     expect(await Notification.countDocuments({ user: users.laura._id })).toBe(1);
