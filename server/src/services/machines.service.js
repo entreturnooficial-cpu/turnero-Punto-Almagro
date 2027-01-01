@@ -195,6 +195,8 @@ export function createMachinesService({ settingsService, availabilityService, cl
     };
     return availabilityDao.withBoxDayLocks([{ boxId: machine, date }], async (session) => {
       const [r] = await reservationDao.findByIds(checkout.reservations, session);
+      // El servidor se cortó después de sumarla y se está repitiendo: ya la tiene.
+      if (r?.payments.some((p) => p.mpPaymentId === payment.mpPaymentId)) return r;
       const stillFits = r?.status === 'confirmada' && r.date === date && start >= r.start && end <= r.end;
       if (!stillFits) return null;
       const settings = await settingsService.get();
@@ -208,5 +210,5 @@ export function createMachinesService({ settingsService, availabilityService, cl
   const findRental = (r, { machineId, start }) =>
     (r.machines ?? []).find((m) => isRented(m) && String(m.machine) === machineId && m.start === start);
 
-  return { assertFree, availability, hoursFor, hold, release, attach, findRental };
+  return { assertFree, findTaken, availability, hoursFor, hold, release, attach, findRental };
 }

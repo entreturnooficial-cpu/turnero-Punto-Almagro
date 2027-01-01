@@ -39,6 +39,10 @@ export const checkoutSchema = new mongoose.Schema(
     mpPreferenceId: String,
     mpAccount: String, // con qué cuenta de Mercado Pago se cobró (id de usuario de MP, o 'env')
     mpPaymentId: String,
+    // Un pago aprobado se toma (takenAt) y se aplica a lo que se pagó (settledAt). Si queda tomado y sin aplicar, el
+    // servidor se cortó en el medio: lo termina la tarea de cada minuto.
+    takenAt: Date,
+    settledAt: Date,
     url: String,
     rental: rentalSchema,
   },

@@ -6,7 +6,28 @@
   display: flex;
   flex-direction: column;
   gap: 16px;
-  animation: step-in 0.22s ease-out;
+  animation:
+    step-in 0.22s ease-out,
+    no-tap 0.4s;
+}
+/* Quien toca dos veces «Todo ahora», con el segundo toque cae en el paso que acaba de aparecer: justo sobre «Acepto los
+   términos». Un momento no toma toques (no es movimiento: también con las animaciones apagadas). */
+@keyframes no-tap {
+  from,
+  to {
+    pointer-events: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bk-step {
+    animation: no-tap 0.4s !important;
+  }
+}
+.q:focus {
+  outline: none;
+}
+.bk-step .form-error .inline-link {
+  color: inherit;
 }
 .steps {
   list-style: none;

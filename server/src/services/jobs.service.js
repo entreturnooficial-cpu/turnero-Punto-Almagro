@@ -21,7 +21,11 @@ export function createJobsService({
 }) {
   /** Reservas no pagadas a tiempo → vencida, y se avisa a la lista de espera (RN10). */
   async function expireHolds() {
-    // Antes de vencer nada, se confirman los pagos que MP ya aprobó (por si el aviso no llegó).
+    // Antes de vencer nada, se terminan los pagos que quedaron a medias y se confirman los que MP ya aprobó (por si el
+    // aviso no llegó).
+    await paymentsService
+      ?.finishPayments()
+      .catch((err) => logger.warn({ err }, 'No se pudieron terminar los pagos que quedaron a medias'));
     await paymentsService
       ?.syncOpenCheckouts()
       .catch((err) => logger.warn({ err }, 'No se pudieron revisar los pagos de Mercado Pago'));

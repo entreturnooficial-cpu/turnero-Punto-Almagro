@@ -20,7 +20,10 @@ const status =
 
 describe('vuelta de Mercado Pago', () => {
   it('pregunta el estado sincronizando con Mercado Pago y confirma', async () => {
-    const fetch = mockApi(tenantApi({ 'GET /payments/checkouts/c1': status({ status: 'aprobado' }) }));
+    const paid = { ...held, status: 'confirmada', paid: 12000, holdUntil: undefined };
+    const fetch = mockApi(
+      tenantApi({ 'GET /payments/checkouts/c1': status({ status: 'aprobado' }, [paid]) }),
+    );
     renderApp('/pago/resultado?checkout=c1&status=approved');
     expect(await screen.findByRole('heading', { name: '¡Turno reservado!' })).toBeInTheDocument();
     expect(screen.getByText('$12.000')).toBeInTheDocument();

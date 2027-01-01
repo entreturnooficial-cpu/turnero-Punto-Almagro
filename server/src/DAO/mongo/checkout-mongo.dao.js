@@ -23,17 +23,62 @@ class CheckoutMongoDao {
     return Checkout.updateOne({ _id: id, status: 'abierto' }, { lastPaymentStatus: status });
   }
 
+  /** Los cobros de esas reservas (sin contar saldos ni equipos). */
+  findForReservations(ids) {
+    return Checkout.find({ kind: 'reserva', reservations: { $in: ids } });
+  }
+
   /** Toma el checkout para procesar un pago aprobado. Si dos avisos llegan juntos, uno solo lo logra. */
-  claim(id, paymentId) {
+  claim(id, paymentId, instant) {
     return Checkout.findOneAndUpdate(
       { _id: id, status: 'abierto' },
-      { $set: { status: 'aprobado', lastPaymentStatus: 'approved', mpPaymentId: String(paymentId) } },
+      {
+        $set: {
+          status: 'aprobado',
+          lastPaymentStatus: 'approved',
+          mpPaymentId: String(paymentId),
+          takenAt: instant,
+        },
+      },
       { returnDocument: 'after' },
     );
   }
 
   setStatus(id, status) {
     return Checkout.updateOne({ _id: id }, { status });
+  }
+
+  /**
+   * Cobros tomados antes de `before` que no se terminaron de aplicar. También los que se cortaron cuando todavía no se
+   * anotaba takenAt (los creados después de `since`).
+   */
+  findUnsettled(before, since) {
+    return Checkout.find({
+      status: { $ne: 'abierto' },
+      settledAt: null,
+      $or: [
+        { takenAt: { $lte: before } },
+        { takenAt: null, createdAt: { $gt: since }, updatedAt: { $lte: before } },
+      ],
+    });
+  }
+
+  /** Lo vuelve a tomar, si nadie lo hizo antes. */
+  takeAgain({ _id, takenAt }, instant) {
+    return Checkout.findOneAndUpdate(
+      { _id, takenAt: takenAt ?? null, settledAt: null },
+      { $set: { takenAt: instant } },
+      { returnDocument: 'after' },
+    );
+  }
+
+  /** Ya está aplicado (o devuelto). status: cómo quedó, si no estaba anotado. */
+  settle(id, instant, status) {
+    return Checkout.findByIdAndUpdate(
+      id,
+      { $set: { settledAt: instant, ...(status && { status }) } },
+      { returnDocument: 'after' },
+    );
   }
 
   /* ---------- Máquinas por horas que se están pagando ---------- */
