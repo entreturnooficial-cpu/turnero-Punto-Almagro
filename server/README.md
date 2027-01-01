@@ -64,7 +64,8 @@ La URL base es la variable `baseUrl` (`http://localhost:4000/api`). Para el link
 | `GET /api/settings` · `PATCH` | logueados · admin | Ajustes (precio, turnos, horario, seña, política, banco, términos) |
 | `GET /api/boxes` · `POST` · `PATCH /:id` · `DELETE /:id` | logueados · admin | Boxes |
 | `GET /api/agenda?from=&to=` | aprobados | Agenda (máx. 42 días). Inquilino: `libre`, `reserva` (suya), `ocupado`. Admin: además nombres, `bloqueo` y `hueco` |
-| `POST /api/agenda/blocks` · `DELETE /:id[?undo=true]` | admin | Bloquear y liberar (deshacer restaura los ratos libres) |
+| `POST /api/agenda/blocks` · `DELETE /:id[?undo=true]` | admin | Bloquear y liberar (lo que tapaba se vuelve a publicar; deshacer uno semanal repone además los sueltos que absorbió) |
+| `DELETE /api/agenda/blocks/:id?scope=day&date=` · `POST /:id/days` `{ date }` | admin | De uno semanal, liberar un solo día · volver a bloquearlo |
 | `POST /api/agenda/windows` · `DELETE /:id` | admin | Publicar y quitar ratos libres |
 | `POST /api/bookings` | inquilino aprobado | Reservar 1 a 8 fechas; por MP devuelve `checkout.url` |
 | `POST /api/bookings/admin` | admin | Reserva cargada por Yanina (efectivo o transferencia) |

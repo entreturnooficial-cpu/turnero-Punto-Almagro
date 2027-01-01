@@ -49,12 +49,19 @@ export function createWaitlistService({ availabilityService, notifier, logger })
     return sent;
   }
 
-  /** Para el hook: nunca rompe la operación que liberó el turno. */
-  async function onSlotFreed(boxId, date) {
+  /**
+   * Para el hook: nunca rompe la operación que liberó el turno. freed: el día o, al quitar un bloqueo de todas las
+   * semanas, una función que dice si ese día quedó libre: se avisa en cada uno que alguien espera, de hoy en adelante.
+   */
+  async function onSlotFreed(boxId, freed) {
     try {
-      await notifyFreed(boxId, date);
+      const days =
+        typeof freed === 'function'
+          ? (await waitlistDao.findDates(boxId, availabilityService.now().date)).filter(freed)
+          : [freed];
+      for (const date of days) await notifyFreed(boxId, date);
     } catch (err) {
-      logger.error({ err, boxId, date }, 'No se pudo avisar a la lista de espera');
+      logger.error({ err, boxId, freed }, 'No se pudo avisar a la lista de espera');
     }
   }
 

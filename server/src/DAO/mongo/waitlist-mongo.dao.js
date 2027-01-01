@@ -22,6 +22,11 @@ class WaitlistMongoDao {
     return WaitlistEntry.find({ box: boxId, date });
   }
 
+  /** Los días, desde una fecha, en los que alguien espera un horario de ese box. */
+  async findDates(boxId, from) {
+    return (await WaitlistEntry.distinct('date', { box: boxId, date: { $gte: from } })).sort();
+  }
+
   /** Borra la entrada para avisar una sola vez. Devuelve null si otro proceso ya la tomó. */
   claim(id) {
     return WaitlistEntry.findOneAndDelete({ _id: id });
