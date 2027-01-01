@@ -42,8 +42,10 @@
   text-align: center;
   cursor: pointer;
 }
-.site-link-qr:hover {
-  border-color: var(--accent);
+@media (hover: hover) {
+  .site-link-qr:hover {
+    border-color: var(--accent);
+  }
 }
 .site-link-qr img {
   display: block;

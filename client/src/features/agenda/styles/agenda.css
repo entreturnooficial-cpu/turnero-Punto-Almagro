@@ -83,9 +83,11 @@
     border-color 0.15s,
     transform 0.12s;
 }
-.day-btn:hover {
-  border-color: var(--line-strong);
-  transform: translateY(-1px);
+@media (hover: hover) {
+  .day-btn:hover {
+    border-color: var(--line-strong);
+    transform: translateY(-1px);
+  }
 }
 .day-btn .dow {
   font-size: 0.72rem;
@@ -209,8 +211,10 @@
   color: var(--muted);
   flex: none;
 }
-.tl-boxhead:hover {
-  background: var(--busy);
+@media (hover: hover) {
+  .tl-boxhead:hover {
+    background: var(--busy);
+  }
 }
 .tl-body {
   position: relative;
@@ -306,10 +310,12 @@ button.slot {
     box-shadow 0.15s,
     border-color 0.15s;
 }
-button.slot:hover {
-  transform: translateY(-1px);
-  box-shadow: var(--shadow);
-  z-index: 1;
+@media (hover: hover) {
+  button.slot:hover {
+    transform: translateY(-1px);
+    box-shadow: var(--shadow);
+    z-index: 1;
+  }
 }
 button.slot:active {
   transform: scale(0.98);
@@ -362,8 +368,10 @@ button.slot:active {
 .slot-free .slot-cta {
   color: var(--accent);
 }
-.slot-free:hover {
-  border-color: var(--accent);
+@media (hover: hover) {
+  .slot-free:hover {
+    border-color: var(--accent);
+  }
 }
 .slot-busy {
   background: repeating-linear-gradient(135deg, var(--busy) 0 6px, var(--busy-stripe) 6px 12px);
@@ -396,9 +404,11 @@ button.slot:active {
   border: 1.5px dashed var(--muted);
   color: var(--muted);
 }
-.slot-gap:hover {
-  border-color: var(--accent);
-  color: var(--accent);
+@media (hover: hover) {
+  .slot-gap:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
 }
 .slot-gap .slot-cta {
   color: var(--accent);
@@ -413,18 +423,24 @@ button.slot:active {
 }
 
 /* Lista de espera */
-button.slot-busy:hover {
-  border-color: var(--line-strong);
+@media (hover: hover) {
+  button.slot-busy:hover {
+    border-color: var(--line-strong);
+  }
 }
 .slot-busy .slot-cta {
   color: var(--muted);
   opacity: 0;
   transition: opacity 0.15s;
 }
-button.slot-busy:hover .slot-cta,
 button.slot-busy:focus-visible .slot-cta,
 .slot-busy.is-waiting .slot-cta {
   opacity: 1;
+}
+@media (hover: hover) {
+  button.slot-busy:hover .slot-cta {
+    opacity: 1;
+  }
 }
 .slot-busy.is-waiting {
   border-color: var(--accent);

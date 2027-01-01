@@ -65,9 +65,11 @@ a.alert-chip {
     border-color 0.15s,
     background 0.15s;
 }
-.action-item:hover {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+@media (hover: hover) {
+  .action-item:hover {
+    border-color: var(--accent);
+    background: var(--accent-soft);
+  }
 }
 .action-item > .ico {
   color: var(--accent);

@@ -515,8 +515,10 @@ html[data-vt='cross'] .room-wall {
   cursor: pointer;
   transition: background 0.15s;
 }
-.solo-date:hover {
-  background: var(--surface-2);
+@media (hover: hover) {
+  .solo-date:hover {
+    background: var(--surface-2);
+  }
 }
 .solo-date strong {
   color: var(--ink);
@@ -558,8 +560,10 @@ html[data-vt='cross'] .room-wall {
     background 0.2s ease,
     box-shadow 0.2s ease;
 }
-.solo-turn button.chip:hover {
-  filter: none;
+@media (hover: hover) {
+  .solo-turn button.chip:hover {
+    filter: none;
+  }
 }
 .solo-turn button.chip:active {
   transform: scale(0.975);
@@ -570,8 +574,10 @@ html[data-vt='cross'] .room-wall {
   color: var(--accent-strong);
   box-shadow: var(--shadow);
 }
-.solo-turn button.chip-free:hover {
-  background: var(--accent-soft);
+@media (hover: hover) {
+  .solo-turn button.chip-free:hover {
+    background: var(--accent-soft);
+  }
 }
 /* El «+» dice que se toca. */
 .solo-turn button.chip-free::after {
@@ -588,8 +594,10 @@ html[data-vt='cross'] .room-wall {
   box-shadow: inset 0 0 0 1.5px color-mix(in srgb, currentColor 35%, transparent);
   transition: transform 0.35s var(--ease-out);
 }
-.solo-turn button.chip-free:hover::after {
-  transform: scale(1.12);
+@media (hover: hover) {
+  .solo-turn button.chip-free:hover::after {
+    transform: scale(1.12);
+  }
 }
 /* Los cortos (components/WeekView.jsx): menos margen; los muy cortos, además, en un renglón. */
 @container app (min-width: 861px) {
@@ -702,8 +710,10 @@ html[data-vt='cross'] .room-wall {
   background: var(--surface);
   box-shadow: var(--shadow);
 }
-.solo-cards button.slot-free:hover {
-  background: var(--accent-soft);
+@media (hover: hover) {
+  .solo-cards button.slot-free:hover {
+    background: var(--accent-soft);
+  }
 }
 .solo-cards .slot-busy {
   background: var(--busy);

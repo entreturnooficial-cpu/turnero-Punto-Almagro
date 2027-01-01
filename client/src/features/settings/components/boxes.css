@@ -46,6 +46,8 @@
   font-weight: 700;
   cursor: pointer;
 }
-.box-card-new:hover:not(:disabled) {
-  background: var(--accent-soft);
+@media (hover: hover) {
+  .box-card-new:hover:not(:disabled) {
+    background: var(--accent-soft);
+  }
 }

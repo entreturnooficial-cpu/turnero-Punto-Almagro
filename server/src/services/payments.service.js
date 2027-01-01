@@ -127,7 +127,13 @@ export function createPaymentsService({
         // vuelve con el botón "Volver al sitio" de Mercado Pago.
         ...(backUrl.startsWith('https://') && { auto_return: 'approved' }),
         ...(env.PUBLIC_API_URL && { notification_url: `${env.PUBLIC_API_URL}/api/payments/mp/webhook` }),
-        ...(holdUntil && { expires: true, expiration_date_to: new Date(holdUntil).toISOString() }),
+        ...(holdUntil && {
+          expires: true,
+          expiration_date_to: new Date(holdUntil).toISOString(),
+          // Se guarda unos minutos: lo que se paga en efectivo (Rapipago, Pago Fácil) tarda horas en acreditarse y
+          // llegaría siempre tarde. Un saldo, que no tiene apuro, se puede pagar así.
+          payment_methods: { excluded_payment_types: [{ id: 'ticket' }] },
+        }),
         statement_descriptor: 'CONSULTORIO ONZARI',
       });
       link = { url: pref.init_point, mpPreferenceId: pref.id };

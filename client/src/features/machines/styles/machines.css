@@ -55,8 +55,10 @@
   font-size: 0.74rem;
   color: var(--muted);
 }
-.hour.is-free:hover {
-  border-color: var(--accent);
+@media (hover: hover) {
+  .hour.is-free:hover {
+    border-color: var(--accent);
+  }
 }
 .hour:disabled {
   border-style: dashed;

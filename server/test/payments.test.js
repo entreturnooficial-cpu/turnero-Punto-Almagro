@@ -325,6 +325,16 @@ describe('Mercado Pago (Checkout Pro)', () => {
     );
     expect(pref.auto_return).toBeUndefined(); // MP no vuelve solo a localhost; en https sí
     expect(pref.expiration_date_to).toBe(new Date(FIXED_NOW.getTime() + 15 * 60 * 1000).toISOString());
+    // Sin Rapipago ni Pago Fácil: se acreditan horas después, con el turno ya liberado.
+    expect(pref.payment_methods).toEqual({ excluded_payment_types: [{ id: 'ticket' }] });
+  });
+
+  it('un saldo no tiene apuro: ese sí se puede pagar en efectivo en un kiosco', async () => {
+    const r = await Reservation.findOne({ tenant: t.data.users.martin._id, date: '2026-11-28' });
+    const res = await t.martin.post(`/api/bookings/${r._id}/balance`).send({});
+    expect(res.status).toBe(200);
+    expect(mp.preferences[0].payment_methods).toBeUndefined();
+    expect(mp.preferences[0].expires).toBeUndefined();
   });
 
   it('el webhook firmado confirma la reserva consultando el pago en MP', async () => {

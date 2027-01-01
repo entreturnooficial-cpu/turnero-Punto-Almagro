@@ -29,8 +29,10 @@
   cursor: pointer;
   color: var(--ink);
 }
-.wk-day:hover {
-  background: var(--accent-soft);
+@media (hover: hover) {
+  .wk-day:hover {
+    background: var(--accent-soft);
+  }
 }
 .wk-day span {
   font-size: 0.7rem;
@@ -123,8 +125,10 @@
 span.chip {
   cursor: default;
 }
-button.chip:hover {
-  filter: brightness(0.96);
+@media (hover: hover) {
+  button.chip:hover {
+    filter: brightness(0.96);
+  }
 }
 
 .agenda-note {
@@ -181,8 +185,10 @@ button.chip:hover {
   cursor: pointer;
   transition: border-color 0.15s;
 }
-.mo-day:hover {
-  border-color: var(--accent);
+@media (hover: hover) {
+  .mo-day:hover {
+    border-color: var(--accent);
+  }
 }
 .mo-day.out,
 .mo-day.closed {

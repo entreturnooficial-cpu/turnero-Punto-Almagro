@@ -78,8 +78,10 @@
   text-align: left;
   font-weight: 700;
 }
-.link-btn.plain:hover {
-  color: var(--accent);
+@media (hover: hover) {
+  .link-btn.plain:hover {
+    color: var(--accent);
+  }
 }
 .mini-kpis {
   display: grid;

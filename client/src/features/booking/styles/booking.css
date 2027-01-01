@@ -134,8 +134,10 @@
     background 0.15s,
     transform 0.1s;
 }
-.opt:hover:not(:disabled) {
-  border-color: var(--accent);
+@media (hover: hover) {
+  .opt:hover:not(:disabled) {
+    border-color: var(--accent);
+  }
 }
 .opt:active:not(:disabled) {
   transform: scale(0.99);
@@ -252,8 +254,10 @@
   align-items: center;
   gap: 4px;
 }
-.back-link:hover {
-  color: var(--accent);
+@media (hover: hover) {
+  .back-link:hover {
+    color: var(--accent);
+  }
 }
 
 .paying {

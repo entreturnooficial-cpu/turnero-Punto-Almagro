@@ -24,9 +24,11 @@ button.kpi {
     border-color 0.15s,
     transform 0.12s;
 }
-button.kpi:hover {
-  border-color: var(--accent);
-  transform: translateY(-2px);
+@media (hover: hover) {
+  button.kpi:hover {
+    border-color: var(--accent);
+    transform: translateY(-2px);
+  }
 }
 .kpi span {
   font-size: 0.8rem;

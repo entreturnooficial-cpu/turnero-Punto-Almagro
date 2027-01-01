@@ -18,7 +18,6 @@ import {
 import { policyLines, quote } from '../../settings/index.js';
 import { useSlotStates } from '../../agenda/hooks/useAgenda.js';
 import { openCheckout, paymentsApi } from '../../payments/checkout.js';
-import { useBackButton } from '../hooks/useBackButton.js';
 import { useBook } from '../hooks/useBooking.js';
 import { Ticket } from './Ticket.jsx';
 import { TermsDialog } from './TermsDialog.jsx';
@@ -310,15 +309,12 @@ export function BookingDialog({ slot, settings, onClose }) {
     }
   }
 
-  // «Atrás» cierra lo que está encima, vuelve un paso o cierra la ventana. Yendo a pagar, no: ahí tiene que poder irse.
-  useBackButton(() => {
-    if (showTerms) setShowTerms(false);
-    else if (askPrivacy) setAskPrivacy(false);
-    else if (!busy) {
-      if (step === 2 && !created) setStep(1);
-      else onClose();
-    }
-  }, step !== 'redirect');
+  // «Atrás» vuelve un paso o cierra la ventana. Mientras reserva, no hace nada; yendo a pagar, tiene que poder irse.
+  const back = () => {
+    if (busy) return;
+    if (step === 2 && !created) setStep(1);
+    else onClose();
+  };
 
   const ticket = (
     <Ticket
@@ -678,6 +674,7 @@ export function BookingDialog({ slot, settings, onClose }) {
         open
         title="Reservar turno"
         onClose={busy || step === 'redirect' ? undefined : onClose}
+        onBack={step !== 'redirect' && back}
         className="bk-modal"
         autoFocus={false}
       >
