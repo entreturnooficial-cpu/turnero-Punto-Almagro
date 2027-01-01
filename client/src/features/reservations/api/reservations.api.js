@@ -19,7 +19,6 @@ export const reservationsApi = {
 /** Lo que hace la administradora con una reserva. */
 export const adminReservationsApi = {
   get: (id) => api.get(`/bookings/${id}`).then((r) => r.reservation),
-  list: (filters) => api.get('/bookings', { query: filters }).then((r) => r.reservations),
   registerBalance: (id, method) => api.post(`/bookings/${id}/balance`, { method }),
   markRefunded: (id) => api.post(`/bookings/${id}/refunded`),
   boxPrices: (id) => api.get(`/bookings/${id}/box-prices`).then((r) => r.prices),

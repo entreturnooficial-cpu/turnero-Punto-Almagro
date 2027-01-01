@@ -190,3 +190,29 @@ describe('cambiar de consultorio, para la administradora', () => {
     expect(t.box.queryByText(/Queda más cerca/)).not.toBeInTheDocument();
   });
 });
+
+describe('«Ya la devolví», desde la reserva cancelada', () => {
+  it('pregunta antes, con el monto: le sale un mail y no se puede deshacer', async () => {
+    const cancel = {
+      at: NOW.toISOString(),
+      by: 'tenant',
+      refund: 20000,
+      rule: 'Se devuelve todo.',
+      refunded: false,
+    };
+    const marked = vi.fn(() => [
+      200,
+      { reservation: turn({ status: 'cancelada', cancel: { ...cancel, refunded: true } }) },
+    ]);
+    const { user, box } = await open(turn({ status: 'cancelada', cancel }), {
+      'POST /bookings/r5/refunded': marked,
+    });
+    await user.click(await box.findByRole('button', { name: 'Ya la devolví' }));
+    const ask = within(await screen.findByRole('dialog', { name: 'Registrar la devolución' }));
+    expect(ask.getByText(/¿Ya le devolviste/)).toHaveTextContent('¿Ya le devolviste $20.000 a Laura Gómez?');
+    expect(marked).not.toHaveBeenCalled();
+    await user.click(ask.getByRole('button', { name: 'Sí, ya la devolví' }));
+    expect(await screen.findByText(/Devolución de \$20\.000 registrada/)).toBeInTheDocument();
+    expect(marked).toHaveBeenCalledTimes(1);
+  });
+});

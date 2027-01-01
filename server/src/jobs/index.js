@@ -17,7 +17,9 @@ export function startJobs({ jobsService, logger }) {
     cron.schedule('* * * * *', run('vencer reservas impagas', jobsService.expireHolds), {
       timezone: TIME_ZONE,
     }),
-    cron.schedule('0 10 * * *', run('recordatorios de mañana', jobsService.sendReminders), {
+    // A las 10. Las tres vueltas siguientes son para los que no salieron (falló el mail, o el servidor se estaba
+    // reiniciando): a nadie le llega dos veces.
+    cron.schedule('0 10-13 * * *', run('recordatorios de mañana', jobsService.sendReminders), {
       timezone: TIME_ZONE,
     }),
     cron.schedule('*/2 * * * *', run('devoluciones de Mercado Pago', jobsService.processRefunds), {

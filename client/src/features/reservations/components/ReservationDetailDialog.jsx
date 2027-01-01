@@ -48,7 +48,7 @@ export function ReservationDetailDialog({ id, onClose }) {
   const cancel = useAdminCancel();
   const refunded = useMarkRefunded();
   const toast = useToast();
-  const [asked, setAsked] = useState('view'); // view | balance | cancel
+  const [asked, setAsked] = useState('view'); // view | balance | cancel | refunded
   const [moving, setMoving] = useState(false);
   const [removing, setRemoving] = useState(null); // la máquina alquilada que se quita
   const [termsOpen, setTermsOpen] = useState(false);
@@ -71,6 +71,7 @@ export function ReservationDetailDialog({ id, onClose }) {
   const possible = {
     balance: r?.status === 'confirmada' && r.paid < r.total,
     cancel: r && isActive(r) && !isPast(r.date, r.start),
+    refunded: r?.status === 'cancelada' && r.cancel?.refund > 0 && !r.cancel.refunded,
   };
   const mode = busy || possible[asked] ? asked : 'view';
 
@@ -151,6 +152,33 @@ export function ReservationDetailDialog({ id, onClose }) {
             }
           >
             Cancelar reserva
+          </button>
+        </>
+      );
+    } else if (mode === 'refunded') {
+      body = (
+        <>
+          <p>
+            ¿Ya le devolviste <strong>{money(r.cancel.refund)}</strong> a {tenantName}?
+          </p>
+          <p className="muted small">Le llega un mail para avisarle. No se puede deshacer.</p>
+        </>
+      );
+      footer = (
+        <>
+          {back}
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={busy}
+            onClick={() =>
+              refunded.mutate(r.id, {
+                onSuccess: () =>
+                  done(`Devolución de ${money(r.cancel.refund)} registrada. Se le avisó a ${tenantName}.`),
+              })
+            }
+          >
+            Sí, ya la devolví
           </button>
         </>
       );
@@ -273,19 +301,13 @@ export function ReservationDetailDialog({ id, onClose }) {
             Registrar saldo cobrado en efectivo
           </button>,
         );
-      if (r.status === 'cancelada' && r.cancel?.refund > 0 && !r.cancel.refunded)
+      if (possible.refunded)
         actions.push(
           <button
             key="refunded"
             type="button"
             className="btn btn-primary"
-            disabled={busy}
-            onClick={() =>
-              refunded.mutate(r.id, {
-                onSuccess: () =>
-                  done(`Devolución de ${money(r.cancel.refund)} registrada. Se le avisó a ${tenantName}.`),
-              })
-            }
+            onClick={() => setMode('refunded')}
           >
             Ya la devolví
           </button>,
@@ -317,7 +339,11 @@ export function ReservationDetailDialog({ id, onClose }) {
     }
   }
 
-  const titles = { balance: 'Registrar pago del saldo', cancel: 'Cancelar reserva' };
+  const titles = {
+    balance: 'Registrar pago del saldo',
+    cancel: 'Cancelar reserva',
+    refunded: 'Registrar la devolución',
+  };
   return (
     <Modal
       open={Boolean(id)}

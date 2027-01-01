@@ -96,5 +96,5 @@ La URL base es la variable `baseUrl` (`http://localhost:4000/api`). Para el link
 | Cuándo | Qué |
 |---|---|
 | Cada minuto | Vence las reservas no pagadas y avisa a la lista de espera |
-| Todos los días a las 10 | Recordatorio del turno de mañana |
+| Todos los días a las 10 (y a las 11, 12 y 13, los que no hayan salido) | Recordatorio del turno de mañana |
 | Cada hora | Avisa a Yanina las transferencias con más de 24 h sin verificar |

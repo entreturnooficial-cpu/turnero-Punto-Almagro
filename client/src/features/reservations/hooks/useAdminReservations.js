@@ -11,11 +11,6 @@ export function useReservation(id) {
   });
 }
 
-/** Reservas con filtros (status, boxId, tenantId, from, to). */
-export function useBookings(filters) {
-  return useQuery({ queryKey: ['bookings', filters], queryFn: () => adminReservationsApi.list(filters) });
-}
-
 /** Si no se pudo porque la reserva cambió mientras la miraba, también se trae todo de nuevo. */
 function useAdminMutation(mutationFn) {
   const refresh = useRefreshAll();
