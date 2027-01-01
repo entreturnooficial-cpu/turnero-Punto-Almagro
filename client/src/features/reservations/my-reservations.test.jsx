@@ -267,6 +267,21 @@ describe('si algo cambió mientras miraba', () => {
     expect(box.getByRole('button', { name: 'Cambiar' })).toBeEnabled();
   });
 
+  it('confirmar el cambio de consultorio sin conexión: lo dice sin esperar a que se traiga la lista', async () => {
+    const from = { box: 'b1', date: '2026-12-10', start: 480, end: 720, total: 40000 };
+    const boxChange = { status: 'pendiente', from, at: '2026-11-25T12:00:00.000Z' };
+    const asked = { ...next, needsAnswer: true, boxChange };
+    let times = 0;
+    const { user } = open({
+      'GET /bookings/mine': () => (times++ ? new Promise(() => {}) : [200, { reservations: [asked] }]),
+      'POST /bookings/r2/box-change/confirm': () => {
+        throw new TypeError('Failed to fetch');
+      },
+    });
+    await click(user, 'Confirmar cambio');
+    expect(await screen.findByText(/No pudimos conectarnos/)).toBeInTheDocument();
+  });
+
   it('quitar un equipo cuando ya pasó el plazo: deja de prometer la devolución y dice por qué', async () => {
     const late = 'Faltan menos de 7 días para el turno: el equipo ya no se puede quitar.';
     let allowed = true;
