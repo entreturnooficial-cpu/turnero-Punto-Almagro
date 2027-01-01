@@ -1,14 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { ConfirmDialog } from '../../../shared/ui/Modal.jsx';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { ErrorState, FormError, Spinner } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { leavePage } from '../../../shared/utils/leavePage.js';
 import { mpAccountApi } from '../api/mp-account.api.js';
-
-const KEY = ['mp-account'];
+import { MP_ACCOUNT_KEY, useMpAccount } from '../hooks/useMpAccount.js';
+import './mp-notice.css';
 
 /**
  * Ajustes → Mercado Pago: la administradora conecta SU cuenta (la plata de las reservas entra
@@ -19,13 +19,13 @@ export function MpAccountPanel() {
   const toast = useToast();
   const [params, setParams] = useSearchParams();
   const [confirmOff, setConfirmOff] = useState(false);
-  const status = useQuery({ queryKey: KEY, queryFn: mpAccountApi.status });
+  const status = useMpAccount();
   const connect = useMutation({ mutationFn: mpAccountApi.connect, onSuccess: (url) => leavePage(url) });
   const disconnect = useMutation({
     mutationFn: mpAccountApi.disconnect,
     onSuccess: () => {
       setConfirmOff(false);
-      qc.invalidateQueries({ queryKey: KEY });
+      qc.invalidateQueries({ queryKey: MP_ACCOUNT_KEY });
       toast('Desconectaste tu Mercado Pago.');
     },
   });
@@ -62,7 +62,10 @@ export function MpAccountPanel() {
   );
 
   return (
-    <section className="panel mp-panel" aria-labelledby="mp-title">
+    <section
+      className={`panel mp-panel${s?.canCharge === false ? ' is-off' : ''}`}
+      aria-labelledby="mp-title"
+    >
       <h2 className="card-title" id="mp-title">
         Mercado Pago
       </h2>
@@ -72,6 +75,12 @@ export function MpAccountPanel() {
         <>
           {s.status === 'sin_conectar' && (
             <>
+              {s.canCharge === false && (
+                <p className="mp-account">
+                  <span className="badge danger">Sin conectar</span>
+                  <strong>Hasta que la conectes, nadie puede reservar.</strong>
+                </p>
+              )}
               <p>
                 Conectá tu cuenta de Mercado Pago para cobrar las reservas. La plata entra directo en tu
                 cuenta: el sistema no la toca ni cobra comisión.
@@ -112,7 +121,14 @@ export function MpAccountPanel() {
                 >
                   Cambiar de cuenta
                 </button>
-                <button type="button" className="btn btn-danger-ghost" onClick={() => setConfirmOff(true)}>
+                <button
+                  type="button"
+                  className="btn btn-danger-ghost"
+                  onClick={() => {
+                    disconnect.reset(); // sin el «no se puede» de la vez anterior
+                    setConfirmOff(true);
+                  }}
+                >
                   Desconectar
                 </button>
               </div>
@@ -127,7 +143,7 @@ export function MpAccountPanel() {
               </p>
               <p>
                 Mercado Pago dejó de aceptar la conexión (por ejemplo, porque se quitó el permiso a la
-                aplicación). Mientras tanto, las reservas no se pueden pagar por Mercado Pago.
+                aplicación). Hasta que la vuelvas a conectar, nadie puede reservar ni salen las devoluciones.
               </p>
               <div className="mp-actions">{connectButton('Volver a conectar')}</div>
             </>
@@ -149,8 +165,14 @@ export function MpAccountPanel() {
         onOk={() => disconnect.mutate()}
         onClose={() => setConfirmOff(false)}
       >
-        <p>Las reservas no se van a poder pagar por Mercado Pago hasta que conectes una cuenta de nuevo.</p>
-        <FormError>{disconnect.error?.message}</FormError>
+        <div className="stack">
+          <p>Nadie va a poder reservar ni pagar un saldo hasta que conectes una cuenta de nuevo.</p>
+          <p>
+            Tampoco van a salir las devoluciones de lo que ya te pagaron: para eso hay que volver a conectar
+            esta misma cuenta.
+          </p>
+          <FormError>{disconnect.error?.message}</FormError>
+        </div>
       </ConfirmDialog>
     </section>
   );

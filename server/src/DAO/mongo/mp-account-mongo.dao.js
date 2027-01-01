@@ -50,9 +50,13 @@ class MpAccountMongoDao {
     });
   }
 
-  /** Cobros por Mercado Pago abiertos hace poco (alguien puede estar pagando ahora). */
-  countRecentOpenCheckouts(since) {
-    return Checkout.countDocuments({ provider: 'mercadopago', status: 'abierto', createdAt: { $gt: since } });
+  /** El último cobro por Mercado Pago abierto hace poco (alguien puede estar pagando ahora), o null. */
+  lastOpenCheckout(since) {
+    return Checkout.findOne({
+      provider: 'mercadopago',
+      status: 'abierto',
+      createdAt: { $gt: since },
+    }).sort({ createdAt: -1 });
   }
 }
 

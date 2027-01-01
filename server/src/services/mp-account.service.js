@@ -1,9 +1,13 @@
 import { mpAccountDao } from '../DAO/mongo/mp-account-mongo.dao.js';
 import { decrypt, encrypt, parseKey, randomToken, sha256Base64Url } from '../utils/crypto.util.js';
 import { AppError, badRequest, conflict } from '../handlers/errors/custom-error.js';
+import { localNow, minToStr } from '../utils/time.util.js';
 import * as T from '../utils/mail-templates.util.js';
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const MIN_MS = 60 * 1000;
+const DAY_MS = 24 * 60 * MIN_MS;
+/** Hasta una hora después de abrir el link, alguien puede estar pagando. */
+const PAYING_MS = 60 * MIN_MS;
 /** El trabajo diario renueva el pase cuando le quedan menos de 30 días (dura 180). */
 const REFRESH_BEFORE_MS = 30 * DAY_MS;
 /** Al cobrar, si al pase le queda menos de un día, se renueva en el momento. */
@@ -34,9 +38,18 @@ export function createMpAccountService({ env, logger, clock, notifier, oauth, fa
   let envClient;
   let cached = { token: null, client: null }; // un cliente por pase, no uno por pedido
 
+  /** ¿Se puede cobrar con lo que hay? Si no, nadie puede reservar: client() no deja, y a la administradora se le avisa. */
+  function canCharge(acc) {
+    if (fixed !== undefined) return true;
+    if (acc?.simulated) return canSimulate;
+    if (acc) return acc.status === 'conectada' && oauthReady;
+    return Boolean(env.MP_ACCESS_TOKEN) || !env.isProd;
+  }
+
   const view = (acc) => ({
     mode: oauthReady ? 'oauth' : env.MP_ACCESS_TOKEN ? 'token_servidor' : 'simulado',
     canConnect: oauthReady || canSimulate,
+    canCharge: canCharge(acc),
     status: acc ? acc.status : 'sin_conectar',
     account: acc && {
       name: acc.name,
@@ -110,9 +123,11 @@ export function createMpAccountService({ env, logger, clock, notifier, oauth, fa
       .catch(() => ({ mpUserId: t.mpUserId, name: 'Cuenta de Mercado Pago' }));
     const current = await mpAccountDao.get();
     const otherAccount = current && !current.simulated && current.mpUserId !== (who.mpUserId || t.mpUserId);
-    if (otherAccount && (await openCheckouts())) {
-      throw conflict('Hay pagos en curso con la cuenta anterior. Esperá unos minutos y volvé a conectar.');
-    }
+    const until = otherAccount && (await payingUntil());
+    if (until)
+      throw conflict(
+        `Hace menos de una hora alguien empezó a pagar con la cuenta anterior. Volvé a conectar a las ${until}, si no empieza nadie más.`,
+      );
     const acc = await mpAccountDao.save({
       status: 'conectada',
       simulated: false,
@@ -131,13 +146,20 @@ export function createMpAccountService({ env, logger, clock, notifier, oauth, fa
     return view(acc);
   }
 
-  const openCheckouts = () =>
-    mpAccountDao.countRecentOpenCheckouts(new Date(clock().getTime() - 60 * 60 * 1000));
+  /** Hasta qué hora ("15:43") puede estar pagando el último que abrió un link, o null si no hay nadie. */
+  async function payingUntil() {
+    const last = await mpAccountDao.lastOpenCheckout(new Date(clock().getTime() - PAYING_MS));
+    if (!last) return null;
+    // Un minuto más, porque se muestra sin los segundos.
+    return minToStr(localNow(new Date(last.createdAt.getTime() + PAYING_MS + MIN_MS)).min);
+  }
 
   async function disconnect() {
-    if (await openCheckouts()) {
-      throw conflict('Hay pagos en curso con esta cuenta. Esperá unos minutos y probá de nuevo.');
-    }
+    const until = await payingUntil();
+    if (until)
+      throw conflict(
+        `Hace menos de una hora alguien empezó a pagar con esta cuenta. Vas a poder desconectarla a las ${until}, si no empieza nadie más.`,
+      );
     await mpAccountDao.remove();
   }
 
@@ -167,13 +189,9 @@ export function createMpAccountService({ env, logger, clock, notifier, oauth, fa
   async function client() {
     if (fixed !== undefined) return fixed;
     const acc = await mpAccountDao.get();
-    if (acc?.simulated) {
-      if (!canSimulate) throw mpUnavailable();
-      return null;
-    }
-    if (acc?.status === 'caida') throw mpUnavailable();
-    if (acc?.status === 'conectada') {
-      if (!oauthReady) throw mpUnavailable();
+    if (!canCharge(acc)) throw mpUnavailable();
+    if (acc?.simulated) return null;
+    if (acc) {
       const fresh =
         acc.expiresAt && acc.expiresAt.getTime() - clock().getTime() < URGENT_MS ? await refresh(acc) : acc;
       const token = decrypt(fresh.accessToken, key);
@@ -186,7 +204,6 @@ export function createMpAccountService({ env, logger, clock, notifier, oauth, fa
       envClient ??= Object.assign(factory(env.MP_ACCESS_TOKEN), { accountId: 'env' });
       return envClient;
     }
-    if (env.isProd) throw mpUnavailable();
     return null;
   }
 

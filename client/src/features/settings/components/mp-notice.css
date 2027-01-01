@@ -1,0 +1,23 @@
+/* Sin Mercado Pago nadie puede reservar: se tiene que ver apenas entra, en la agenda y donde haga falta. */
+.mp-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-bottom: 14px;
+  padding: 12px 16px;
+  border: 1.5px solid var(--danger);
+  border-radius: var(--radius);
+  background: var(--danger-soft);
+}
+.mp-notice .ico {
+  flex: none;
+  color: var(--danger);
+}
+.mp-notice p {
+  flex: 1 1 180px;
+}
+/* En Ajustes, el panel pasa a ser el primero: en el celular, si no, hay que bajar a buscarlo. */
+.mp-panel.is-off {
+  order: -1;
+}
