@@ -3,9 +3,8 @@ import { Icon } from '../../../shared/ui/Icon.jsx';
 import { ErrorState, PageLoader, StatusBadge } from '../../../shared/ui/feedback.jsx';
 import { ConfirmDialog } from '../../../shared/ui/Modal.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
-import { useNow } from '../../../shared/hooks/useNow.js';
-import { isPast, money, today } from '../../../shared/utils/format.js';
-import { ReservationDetailDialog, isActive, useBookings } from '../../reservations/index.js';
+import { money } from '../../../shared/utils/format.js';
+import { ReservationDetailDialog } from '../../reservations/index.js';
 import { useSetUserStatus, useTenants } from '../hooks/useTenants.js';
 import { AgreedPrice } from '../components/AgreedPrice.jsx';
 import { TenantCard } from '../components/TenantCard.jsx';
@@ -31,14 +30,28 @@ const ASK = {
 };
 const accountStatus = (s) => (s === 'pendiente' ? 'pendiente_cuenta' : s);
 
+/** Con más que estas en la lista, aparece el buscador. */
+const MANY = 10;
+const plain = (text) =>
+  String(text ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase();
+/** ¿Está todo lo buscado en su nombre, su mail o su profesión? Sin importar tildes ni mayúsculas. */
+function matches(u, query) {
+  const about = plain(`${u.name} ${u.email} ${u.profession}`);
+  return plain(query)
+    .split(/\s+/)
+    .every((word) => about.includes(word));
+}
+
 /** Profesionales: aprobar las solicitudes nuevas y gestionar las cuentas. */
 export function TenantsPage() {
   useTitle('Profesionales');
   const tenants = useTenants();
-  const upcoming = useBookings({ from: today() });
   const setStatus = useSetUserStatus();
   const toast = useToast();
-  const now = useNow();
+  const [query, setQuery] = useState('');
   const [cardId, setCardId] = useState(null);
   const [detail, setDetail] = useState(null);
   const [asking, setAsking] = useState(null); // { user, status }: rechazar y suspender se confirman, porque sale un mail
@@ -47,23 +60,24 @@ export function TenantsPage() {
     setStatus.mutate(
       { id: u.id, status },
       {
-        onSuccess: () => {
+        onSuccess: ({ mailed }) => {
           setAsking(null);
-          toast(`${DONE[status]} la cuenta de ${u.name}. Se le avisó por mail.`);
+          const done = `${DONE[status]} la cuenta de ${u.name}`;
+          if (mailed === false) toast(`${done}, pero el mail no salió: avisale vos.`, { kind: 'error' });
+          else toast(`${done}. Se le avisó por mail.`);
         },
         onError: (err) => toast(err.message, { kind: 'error' }),
       },
     );
 
-  const active = (u) =>
-    (upcoming.data ?? []).filter(
-      (r) => (r.tenant?.id ?? r.tenant) === u.id && isActive(r, now) && !isPast(r.date, r.end),
-    ).length;
   const all = tenants.data ?? [];
   // La ficha sale de la lista, para que muestre los datos al día si cambian con la ficha abierta.
   const card = cardId ? all.find((u) => u.id === cardId) : null;
   const pending = all.filter((u) => u.status === 'pendiente');
   const others = all.filter((u) => u.status !== 'pendiente');
+  const searching = others.length > MANY;
+  const shown = searching ? others.filter((u) => matches(u, query)) : others;
+  const ahead = asking?.user.activeReservations;
 
   return (
     <>
@@ -122,7 +136,18 @@ export function TenantsPage() {
           )}
 
           <h2 className="section-title">Todos</h2>
-          {others.length ? (
+          {searching && (
+            <input
+              type="text"
+              inputMode="search"
+              className="tenants-search"
+              aria-label="Buscar profesionales"
+              placeholder="Buscar por nombre, mail o profesión"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          )}
+          {shown.length ? (
             <div className="table-wrap">
               <table className="tenants-table">
                 <thead>
@@ -139,7 +164,7 @@ export function TenantsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {others.map((u) => (
+                  {shown.map((u) => (
                     <tr key={u.id}>
                       <td>
                         <button type="button" className="link-btn plain" onClick={() => setCardId(u.id)}>
@@ -164,7 +189,7 @@ export function TenantsPage() {
                       <td className="small" data-label="Precio arreglado">
                         <AgreedPrice user={u} />
                       </td>
-                      <td data-label="Reservas">{upcoming.data ? active(u) : '…'}</td>
+                      <td data-label="Reservas">{u.activeReservations}</td>
                       <td data-label="Debe">
                         {u.debt > 0 ? (
                           <span className={u.overdueDebt > 0 ? 'warn-text' : ''}>
@@ -207,7 +232,11 @@ export function TenantsPage() {
               </table>
             </div>
           ) : (
-            <p className="empty">Todavía no hay profesionales aprobados.</p>
+            <p className="empty">
+              {others.length
+                ? `No hay nadie con «${query.trim()}».`
+                : 'Todavía no hay profesionales aprobados.'}
+            </p>
           )}
         </>
       )}
@@ -233,11 +262,11 @@ export function TenantsPage() {
           onClose={() => setAsking(null)}
         >
           <p>{ASK[asking.status].text}</p>
-          {asking.status === 'suspendido' && active(asking.user) > 0 && (
+          {asking.status === 'suspendido' && ahead > 0 && (
             <p className="muted small tenant-ahead">
-              {active(asking.user) === 1
+              {ahead === 1
                 ? 'Tiene una reserva por delante, que sigue en pie. Si no va a venir, cancelala desde la agenda.'
-                : `Tiene ${active(asking.user)} reservas por delante, que siguen en pie. Si no va a venir, cancelalas desde la agenda.`}
+                : `Tiene ${ahead} reservas por delante, que siguen en pie. Si no va a venir, cancelalas desde la agenda.`}
             </p>
           )}
         </ConfirmDialog>

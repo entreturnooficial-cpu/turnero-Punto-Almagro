@@ -1,15 +1,20 @@
 import { notificationDao } from '../DAO/mongo/notification-mongo.dao.js';
 import { userDao } from '../DAO/mongo/user-mongo.dao.js';
 
+const HOUR_MS = 3600_000;
+
 /**
  * Avisa a un usuario dentro de la app y por mail (igual que notify() de la demo).
- * Cada mail queda registrado (también los simulados y los que fallan).
+ * Cada mail queda registrado (también los simulados y los que fallan). notify dice si el mail salió.
  */
 export function createNotificationsService({ mailer, logger, brandingService }) {
-  async function notify(user, subject, body, look) {
+  /** again: puede ser otro intento, porque el mail no había salido. En la campanita queda una sola vez. */
+  async function notify(user, subject, body, look, { again = false } = {}) {
     const u = user?.email ? user : await userDao.findById(user);
-    if (!u) return;
-    await notificationDao.create(u._id, subject);
+    if (!u) return false;
+    const since = new Date(Date.now() - 12 * HOUR_MS);
+    if (!again || !(await notificationDao.existsSince(u._id, subject, since)))
+      await notificationDao.create(u._id, subject);
     // Si no se pudo averiguar el logo propio, el mail sale igual, con el de siempre.
     const logo = await brandingService.mailLogo().catch(() => null);
     const result = await mailer.send({ to: u.email, subject, text: body, look, ...(logo && { logo }) });
@@ -24,6 +29,7 @@ export function createNotificationsService({ mailer, logger, brandingService }) 
         error: result.error,
       })
       .catch((err) => logger.error({ err }, 'No se pudo registrar el mail'));
+    return result.ok;
   }
 
   /**

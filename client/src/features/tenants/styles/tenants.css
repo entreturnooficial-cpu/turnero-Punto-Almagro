@@ -1,6 +1,11 @@
 .tenant-ahead {
   margin-top: 8px;
 }
+input.tenants-search {
+  display: block;
+  max-width: 360px;
+  margin-bottom: 12px;
+}
 
 /* En el celular cada profesional es una tarjeta: la tabla entera no entra y el estado y «Suspender» quedaban afuera. */
 @container app (max-width: 720px) {

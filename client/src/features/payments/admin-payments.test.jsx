@@ -40,6 +40,7 @@ describe('pagos', () => {
     renderApp('/admin/pagos');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /Ya la devolví/ }));
+    await user.click(screen.getByRole('button', { name: 'Sí, ya la devolví' }));
     expect(
       await screen.findByText('Devolución de $40.000 registrada. Se le avisó a Laura Gómez.'),
     ).toBeInTheDocument();
