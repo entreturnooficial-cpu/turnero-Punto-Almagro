@@ -49,9 +49,13 @@ test.describe('Agenda de Yanina', () => {
     const published = page.getByRole('button', { name: 'Box 3 de 10:00 a 12:00: libre' });
     await expect(published).toBeVisible();
 
-    // Al tocarlo figura como horario extra publicado por ella.
-    await published.click();
+    // Al tocarlo figura como horario extra publicado por ella. Un toque pegado al de «Publicar» es un doble toque, y no lo
+    // abre: una persona tarda más.
     const slot = dialog(page, 'Box 3 · 10:00 a 12:00');
+    await expect(async () => {
+      await published.click();
+      await expect(slot).toBeVisible({ timeout: 400 });
+    }).toPass();
     await expect(slot).toContainText('horario extra publicado por vos');
     await expect(slot.getByRole('button', { name: /Quitar publicación/ })).toBeVisible();
     await page.keyboard.press('Escape');
