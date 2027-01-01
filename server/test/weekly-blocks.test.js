@@ -262,6 +262,21 @@ describe('bloqueos de la administradora', () => {
       expect(await day(SUNDAY)).toEqual(['libre 12-14']);
     });
 
+    it('tampoco se pierde si el que lo tapaba quedó adentro de uno de todas las semanas', async () => {
+      const [next, after] = ['2026-12-20', '2026-12-27'];
+      for (const date of [next, after]) {
+        await publish(date, 10, 12);
+        await block(date, 10, 12);
+      }
+      const { block: b } = (await weekly(SUNDAY, 8, 14)).body;
+      expect(await day(next)).toEqual(['bloqueo 8-14']);
+      await lift(b.id, `?scope=day&date=${next}`);
+      expect(await day(next, t.b1, t.laura)).toEqual(['libre 10-12']);
+      await lift(b.id, '?scope=all');
+      expect(await day(after, t.b1, t.laura)).toEqual(['libre 10-12']);
+      expect(await Window.countDocuments()).toBe(2);
+    });
+
     it('el de todas las semanas lo devuelve al liberar ese día, y una sola vez', async () => {
       await publish(SUNDAY, 10, 12);
       const { block: b } = (await weekly(SUNDAY, 8, 14)).body;
