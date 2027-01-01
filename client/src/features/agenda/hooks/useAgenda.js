@@ -1,6 +1,7 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { agendaApi } from '../api/agenda.api.js';
 import { addDays, daysBetween, monthRange, today } from '../../../shared/utils/format.js';
+import { outlook } from '../utils/one-box.js';
 
 export const AGENDA_KEY = ['agenda'];
 
@@ -15,10 +16,7 @@ export function useViewAgenda({ view, day, weekStart }) {
   });
 }
 
-/** Las próximas dos semanas desde hoy, para la portada (utils/one-box.js). */
-export function useUpcoming({ enabled = true } = {}) {
-  const from = today();
-  const to = addDays(from, 13);
+function useRange(from, to, enabled) {
   return useQuery({
     queryKey: [...AGENDA_KEY, 'range', from, to],
     queryFn: () => agendaApi.range(from, to),
@@ -26,6 +24,23 @@ export function useUpcoming({ enabled = true } = {}) {
     refetchInterval: 60_000,
     enabled,
   });
+}
+
+/** Las próximas dos semanas desde hoy, para la portada (utils/one-box.js). */
+export function useUpcoming({ enabled = true } = {}) {
+  return useRange(today(), addDays(today(), 13), enabled);
+}
+
+/**
+ * El primer turno que se puede reservar en cada box: { [id]: turno }. Sale de las próximas dos semanas (upcoming) y, si
+ * alguno no tiene lugar, de las cuatro que siguen, que se piden recién ahí. null: no hay; undefined: todavía no se sabe.
+ */
+export function useNextFree(upcoming, ids) {
+  const soon = ids.map((id) => outlook(upcoming.data, id)?.next);
+  const full = Boolean(upcoming.data) && soon.some((next) => !next);
+  const later = useRange(addDays(today(), 14), addDays(today(), 41), full);
+  const after = (id) => (later.isError ? null : outlook(later.data, id)?.next);
+  return Object.fromEntries(ids.map((id, i) => [id, soon[i] ?? (full ? after(id) : undefined)]));
 }
 
 /**

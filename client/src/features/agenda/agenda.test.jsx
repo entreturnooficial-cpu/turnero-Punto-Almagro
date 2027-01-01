@@ -257,3 +257,62 @@ describe('si la API no contesta', () => {
     expect(await screen.findByText('No pudimos conectarnos.')).toBeInTheDocument();
   });
 });
+
+describe('la agenda llena', () => {
+  /** Todo lo que estaba libre antes de esa fecha, ocupado. */
+  const fullUntil = (date) => ({
+    'GET /agenda': (_b, q) => {
+      const a = agendaFor(q);
+      const taken = (items) =>
+        items.map((it) => (it.kind === 'libre' ? { kind: 'ocupado', start: it.start, end: it.end } : it));
+      const boxesOf = (d) => Object.fromEntries(Object.entries(d.boxes).map(([id, x]) => [id, taken(x)]));
+      return [200, { ...a, days: a.days.map((d) => (d.date < date ? { ...d, boxes: boxesOf(d) } : d)) }];
+    },
+  });
+
+  it('si en dos semanas no hay lugar, la portada dice el primero que haya después y al entrar abre esa semana', async () => {
+    mockApi(tenantApi(fullUntil('2026-12-15')));
+    renderApp('/agenda');
+    const one = within(await door('Box 1'));
+    expect(await one.findByText('Mar 15/12, 8 a 12 h')).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('link', { name: 'Box 1: ver turnos' }));
+    expect(
+      await screen.findByRole('button', { name: /^Reservar Box 1 el Martes 15 de diciembre de 08:00/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/No quedan turnos libres/)).not.toBeInTheDocument();
+  });
+
+  it('en una semana sin lugar dice cuál es el próximo y lleva a ese día', async () => {
+    mockApi(tenantApi(fullUntil('2026-12-15')));
+    renderApp('/agenda/b1?vista=semana&dia=2026-12-07');
+    const note = await screen.findByText(/No quedan turnos libres esta semana/);
+    expect(note).toHaveTextContent(
+      'El próximo: Mar 15/12, 8 a 12 h. Si tocás uno ocupado, te avisamos si se libera.',
+    );
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Ir a ese día' }));
+    expect(
+      await screen.findByRole('button', { name: /^Reservar Box 1 el Martes 15 de diciembre de 08:00/ }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/No quedan turnos libres/)).not.toBeInTheDocument();
+  });
+
+  it('si no hay ninguno, lo dice y ofrece avisar', async () => {
+    mockApi(tenantApi(fullUntil('2027-12-31')));
+    renderApp('/agenda');
+    expect(await within(await door('Box 1')).findByText('Sin lugar por ahora')).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('link', { name: 'Box 1: ver turnos' }));
+    expect(await screen.findByText(/^No quedan turnos libres por ahora/)).toHaveTextContent(
+      'Si tocás uno ocupado, te avisamos si se libera.',
+    );
+    expect(screen.queryByRole('button', { name: 'Ir a ese día' })).not.toBeInTheDocument();
+  });
+
+  it('un día cerrado lleva al próximo turno libre', async () => {
+    mockApi(tenantApi());
+    renderApp('/agenda/b1?vista=dia&dia=2026-11-29');
+    await userEvent
+      .setup()
+      .click(await screen.findByRole('button', { name: 'Próximo turno libre: Hoy, 8 a 12 h' }));
+    expect(await screen.findByRole('heading', { level: 2, name: /Miércoles 25/ })).toBeInTheDocument();
+  });
+});

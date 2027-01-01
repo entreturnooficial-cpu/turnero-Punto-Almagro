@@ -8,13 +8,13 @@ import { hoursLabel, money, shortRange } from '../../../shared/utils/format.js';
 import { useSession } from '../../auth/index.js';
 import { equipment } from '../../boxes/index.js';
 import { priceForBox, useSettings } from '../../settings/index.js';
-import { useUpcoming } from '../hooks/useAgenda.js';
+import { useNextFree, useUpcoming } from '../hooks/useAgenda.js';
 import { ALL, useActiveBoxes } from '../hooks/useBoxHere.js';
 import { AdminAlerts } from '../components/admin/AdminAlerts.jsx';
 import { BoxDoors } from '../components/BoxDoors.jsx';
 import { GearList, OfferPlate, WatchPlate } from '../components/DoorPlates.jsx';
 import { NextChip } from '../components/NextChip.jsx';
-import { outlook, whenText } from '../utils/one-box.js';
+import { nextText, outlook, whenText } from '../utils/one-box.js';
 
 const firstName = (user) => user.name.split(' ')[0];
 
@@ -32,15 +32,17 @@ function Screen({ children }) {
 /**
  * La portada de la agenda: qué boxes hay y cómo vienen, para elegir uno y entrar a sus horarios. factsOf(box, view,
  * agenda) dice qué va en la placa de cada uno (view: utils/one-box.js); foot, lo que va abajo de las puertas; retryPrices,
- * cómo volver a pedir los precios, si no cargaron.
+ * cómo volver a pedir los precios, si no cargaron. seeks: interesa el próximo turno libre (view.next), aunque falte mucho.
  */
-function BoxesPage({ base, title, aside, Plate, says, factsOf, retryPrices, foot }) {
+function BoxesPage({ base, title, aside, Plate, says, factsOf, retryPrices, foot, seeks = false }) {
   const { search } = useLocation();
   useNow(60_000); // si la pestaña queda abierta, a la mañana siguiente «hoy» es otro día
   const upcoming = useUpcoming();
   const agenda = upcoming.data;
   // Las fotos y los nombres salen de lo que llegue primero; los horarios se suman apenas están.
   const { boxes, failed } = useActiveBoxes(upcoming);
+  const next = useNextFree(upcoming, seeks ? (boxes ?? []).map((b) => b.id) : []);
+  const viewOf = (box) => agenda && { ...outlook(agenda, box.id), ...(seeks && { next: next[box.id] }) };
   useTitle('Agenda');
 
   if (!boxes) {
@@ -73,7 +75,7 @@ function BoxesPage({ base, title, aside, Plate, says, factsOf, retryPrices, foot
         Plate={Plate}
         says={says}
         hrefOf={hrefOf}
-        factsOf={(box) => factsOf(box, outlook(agenda, box.id), agenda)}
+        factsOf={(box) => factsOf(box, viewOf(box), agenda)}
       />
       <div className="doors-foot">
         {retry ? (
@@ -116,11 +118,12 @@ export function TenantBoxesPage() {
       title={`¿Dónde vas a atender, ${firstName(user)}?`}
       Plate={OfferPlate}
       says="ver turnos"
+      seeks
       retryPrices={error && !s ? refetch : undefined}
       factsOf={(box, view, agenda) => ({
         price: s && agenda && money(priceOf(box, agenda)),
         unit,
-        when: view && (view.next ? whenText(view.next) : 'Sin lugar en 14 días'),
+        when: nextText(view?.next),
         free: view?.free,
         days: view?.days,
       })}

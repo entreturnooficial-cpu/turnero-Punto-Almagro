@@ -14,6 +14,7 @@ import {
 import { boxStyle } from '../../boxes/index.js';
 import { useSwipe } from '../../../shared/hooks/useSwipe.js';
 import { dayInfo, isHoliday } from '../utils/day-info.js';
+import { whenText } from '../utils/one-box.js';
 import { CalTop } from './CalTop.jsx';
 
 function DayStrip({ weekStart, day, days, onPick }) {
@@ -53,6 +54,7 @@ function DayStrip({ weekStart, day, days, onPick }) {
  * Agenda de un día con una columna por box y los bloques en proporción a su duración.
  * renderItem(item, box, date, pos) dibuja cada bloque; pos.style lo ubica en la grilla.
  * solo: es la de un box; sus turnos van uno al lado del otro, sin la grilla de horas.
+ * next: el próximo turno libre, para ir derecho a él desde un día cerrado.
  * La usan la inquilina y la administradora.
  */
 export function DayCalendar({
@@ -62,6 +64,7 @@ export function DayCalendar({
   renderItem,
   onBoxInfo,
   solo = false,
+  next,
   isFetching = false,
 }) {
   const { day, weekStart, dir, goTo, shiftDay, shiftWeek } = nav;
@@ -97,8 +100,13 @@ export function DayCalendar({
             <strong>Este día está cerrado.</strong>
           </p>
           {isHoliday(dayData) && <p className="muted">{dayData.closedReason}</p>}
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => shiftDay(1)}>
-            Ver el día siguiente <Icon name="right" size={16} />
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => (next ? goTo(next.date) : shiftDay(1))}
+          >
+            {next ? `Próximo turno libre: ${whenText(next)}` : 'Ver el día siguiente'}
+            <Icon name="right" size={16} />
           </button>
         </div>
       );

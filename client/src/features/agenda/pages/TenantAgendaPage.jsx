@@ -15,7 +15,7 @@ import { priceForBox, useSettings } from '../../settings/index.js';
 import { boxStyle } from '../../boxes/index.js';
 import { BookingDialog } from '../../booking/index.js';
 import { useAgendaNav } from '../hooks/useAgendaNav.js';
-import { useUpcoming, useViewAgenda } from '../hooks/useAgenda.js';
+import { useNextFree, useUpcoming, useViewAgenda } from '../hooks/useAgenda.js';
 import { useBoxHere } from '../hooks/useBoxHere.js';
 import { BoxGone, BoxShow } from '../components/BoxShow.jsx';
 import { DayCalendar, Legend } from '../components/DayCalendar.jsx';
@@ -25,7 +25,8 @@ import { ViewSwitch } from '../components/ViewSwitch.jsx';
 import { WeekView } from '../components/WeekView.jsx';
 import { WaitlistDialog } from '../components/WaitlistDialog.jsx';
 import { BookingHint } from '../components/BookingHint.jsx';
-import { outlook, whenText } from '../utils/one-box.js';
+import { FullNote } from '../components/FullNote.jsx';
+import { nextText } from '../utils/one-box.js';
 import { tenantEvent } from '../utils/month-events.js';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
 
@@ -47,6 +48,7 @@ export function TenantAgendaPage() {
   const query = useViewAgenda(nav);
   const upcoming = useUpcoming();
   const { boxId, boxes, box, agenda, missing, failed } = useBoxHere(query);
+  const next = useNextFree(upcoming, [boxId])[boxId];
   const [booking, setBooking] = useState(null);
   const [waiting, setWaiting] = useState(null);
   const s = settings.data;
@@ -58,11 +60,10 @@ export function TenantAgendaPage() {
   const picked = useRef(false);
   useEffect(() => {
     if (nav.explicit) picked.current = true;
-    if (picked.current || nav.view === 'mes' || !upcoming.data) return;
+    if (picked.current || nav.view === 'mes' || next === undefined) return;
     picked.current = true;
-    const first = outlook(upcoming.data, boxId).next?.date;
-    if (first && first !== today()) nav.goTo(first, true);
-  }, [upcoming.data, boxId, nav]);
+    if (next && next.date !== today()) nav.goTo(next.date, true);
+  }, [next, nav]);
 
   // Lo que hace cada bloque al tocarlo, igual en el día y en la semana.
   const actions = {
@@ -85,7 +86,6 @@ export function TenantAgendaPage() {
   const prices = upcoming.data ?? query.data;
   const hour = s && prices && priceForBox(box, s.pricePerHour, prices.agreedPrice);
   const known = Number.isFinite(hour);
-  const soon = outlook(upcoming.data, boxId);
   return (
     <BoxShow
       box={box}
@@ -94,7 +94,7 @@ export function TenantAgendaPage() {
       facts={[
         {
           label: 'Próximo turno libre',
-          value: soon && (soon.next ? whenText(soon.next) : 'Sin lugar en 14 días'),
+          value: nextText(next),
         },
         {
           label: s ? `Turno de ${hoursLabel(s.slotHours * 60)}` : 'Turno',
@@ -113,6 +113,7 @@ export function TenantAgendaPage() {
       failed={failed}
     >
       <BookingHint />
+      <FullNote agenda={agenda} boxId={boxId} nav={nav} next={next} />
 
       {(query.error && !query.data) || (settings.error && !s) ? (
         <ErrorState
@@ -139,6 +140,7 @@ export function TenantAgendaPage() {
           settings={s}
           nav={nav}
           solo
+          next={next}
           isFetching={query.isFetching}
           renderItem={(item, on, date) => <TenantSlot item={item} box={on} date={date} {...actions} />}
         />

@@ -16,10 +16,13 @@ export function onlyBox(agenda, boxId) {
 export const whenText = ({ date, start, end }) =>
   `${relDays(date) ?? fmtDateShort(date)}, ${shortRange(start, end)}`;
 
+/** El próximo turno libre (useNextFree), en palabras. Sin nada mientras no se sabe. */
+export const nextText = (next) => (next ? whenText(next) : next === null ? 'Sin lugar por ahora' : undefined);
+
 /** Cuántas letras tiene la palabra más larga: con eso, un nombre largo se achica y no se parte. */
 export const longestWord = (name) => Math.max(...name.split(/\s+/).map((word) => word.length));
 
-const canBook = (it) => it.kind === 'libre' && !it.past && !it.locked;
+export const canBook = (it) => it.kind === 'libre' && !it.past && !it.locked;
 
 /**
  * Cómo vienen los próximos días de un box, para elegir en la portada: cada día con sus turnos libres (days, los primeros

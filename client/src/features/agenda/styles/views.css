@@ -131,6 +131,22 @@ button.chip:hover {
   margin-top: 12px;
 }
 
+/* No quedan turnos en lo que se está mirando (FullNote). */
+.full-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 20px;
+  margin-bottom: 14px;
+  padding: 12px 16px;
+  border-radius: var(--radius);
+  background: var(--warn-soft);
+}
+.full-note p {
+  flex: 1 1 260px;
+}
+
 /* ============ Mes ============ */
 .mo {
   display: grid;
