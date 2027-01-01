@@ -8,12 +8,27 @@ export function useMyReservations() {
   return useQuery({ queryKey: MY_RESERVATIONS_KEY, queryFn: reservationsApi.mine });
 }
 
+/**
+ * Lo que se pregunta antes de una acción. Si ya no se puede (la canceló la administración, el turno empezó), además de
+ * decirlo se trae de nuevo la reserva: la pantalla de atrás seguía mostrándola como antes.
+ */
+function useAsk(ask) {
+  const qc = useQueryClient();
+  return () =>
+    ask().catch((err) => {
+      if (err.status) {
+        qc.invalidateQueries({ queryKey: MY_RESERVATIONS_KEY });
+        qc.invalidateQueries({ queryKey: ['reservations', 'detail'] });
+      }
+      throw err;
+    });
+}
+
 /** "Si cancelás hoy te devolvemos $X", calculado por la API al abrir la confirmación. */
 export function useRefundPreview(id) {
   return useQuery({
     queryKey: ['reservations', id, 'refund-preview'],
-    queryFn: () => reservationsApi.refundPreview(id),
-    enabled: Boolean(id),
+    queryFn: useAsk(() => reservationsApi.refundPreview(id)),
     staleTime: 0,
     gcTime: 0,
   });
@@ -23,7 +38,7 @@ export function useRefundPreview(id) {
 export function useMachineRefund(rental) {
   return useQuery({
     queryKey: ['machine-refund', rental.id, rental.machineId, rental.start],
-    queryFn: () => reservationsApi.machineRefund(rental),
+    queryFn: useAsk(() => reservationsApi.machineRefund(rental)),
     staleTime: 0,
     gcTime: 0,
   });
@@ -32,7 +47,13 @@ export function useMachineRefund(rental) {
 /** La usan la profesional y la administradora: cambia la agenda, los pagos y la reserva. */
 export function useRemoveMachine() {
   const refresh = useRefreshAll();
-  return useMutation({ mutationFn: reservationsApi.removeMachine, onSuccess: refresh });
+  return useMutation({
+    mutationFn: reservationsApi.removeMachine,
+    onSuccess: refresh,
+    onError: (err) => {
+      if (err.status) refresh();
+    },
+  });
 }
 
 /** Si no se pudo (por ejemplo, se lo volvieron a cambiar), también se trae de nuevo para que vea lo último. */
@@ -44,11 +65,16 @@ export function useConfirmBoxChange() {
   });
 }
 
-export function useCancelReservation() {
+/**
+ * onCancelled avisa aunque ya se haya cerrado la ventana. Si falla también se trae todo de nuevo: pudo haber cambiado
+ * mientras miraba, o haberse cancelado igual y perderse la respuesta.
+ */
+export function useCancelReservation(onCancelled) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: reservationsApi.cancel,
-    onSuccess: () => {
+    onSuccess: onCancelled,
+    onSettled: () => {
       qc.invalidateQueries({ queryKey: MY_RESERVATIONS_KEY });
       qc.invalidateQueries({ queryKey: ['agenda'] });
     },

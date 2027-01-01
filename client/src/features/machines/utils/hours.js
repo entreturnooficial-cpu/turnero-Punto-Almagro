@@ -21,7 +21,8 @@ export function splitHours({ start, end, busy = [], mine = [], passed = 0 }) {
 /**
  * Lo que queda elegido ({ start, end }, o null) al tocar una hora libre. Siempre son horas seguidas y libres:
  *  - tocar otra hora estira lo elegido hasta ahí, si en el medio está todo libre;
- *  - si no, se empieza de nuevo desde la que tocó, ya con el mínimo que se alquila (para adelante o para atrás);
+ *  - si no, se empieza de nuevo desde la que tocó, ya con el mínimo que se alquila: para adelante, para atrás o, si así
+ *    no entra, el rato que la incluya (con el mínimo igual al turno, el turno entero);
  *  - tocar otra vez lo mismo lo saca.
  * min: el mínimo en minutos.
  */
@@ -40,10 +41,8 @@ export function pickHours(hours, picked, hour, min = HOUR) {
   }
   const alone = { start: hour.start, end: hour.end };
   const length = Math.max(min, hour.end - hour.start);
-  const fresh =
-    [
-      { start: hour.start, end: hour.start + length },
-      { start: hour.end - length, end: hour.end },
-    ].find(isFree) ?? alone;
+  const starts = [hour.start, hour.end - length];
+  for (let start = hour.start - HOUR; start > hour.end - length; start -= HOUR) starts.push(start);
+  const fresh = starts.map((start) => ({ start, end: start + length })).find(isFree) ?? alone;
   return picked && isSame(picked, fresh) ? null : fresh;
 }

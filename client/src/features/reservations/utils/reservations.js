@@ -1,4 +1,12 @@
-import { fmtDate, isPast, minToStr, range } from '../../../shared/utils/format.js';
+import {
+  daysBetween,
+  fmtDate,
+  isPast,
+  localNow,
+  minToStr,
+  money,
+  range,
+} from '../../../shared/utils/format.js';
 
 /** Una reserva que todavía ocupa el turno (la que espera el pago, solo mientras dura la retención). */
 export function isActive(r, now = Date.now()) {
@@ -31,13 +39,16 @@ export function statusKey(r, now = Date.now()) {
   return r.status;
 }
 
+/** Arriba de todo hasta que termina el turno, también mientras está en curso. La que espera el pago, mientras dure el plazo. */
+const isCurrent = (r, now) => isActive(r, now) && (r.status === 'pendiente_pago' || !isPast(r.date, r.end));
+
 /**
- * Próximas (activas y por venir), owing (las que ya pasaron y todavía deben el saldo, la más vieja
+ * Próximas (activas que no terminaron), owing (las que ya pasaron y todavía deben el saldo, la más vieja
  * primero) e historial (el resto, lo más nuevo primero).
  */
 export function splitReservations(list, now = Date.now()) {
   const upcoming = list
-    .filter((r) => isActive(r, now) && !isPast(r.date, r.start))
+    .filter((r) => isCurrent(r, now))
     .sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start);
   const owing = list
     .filter((r) => r.status === 'confirmada' && r.balance > 0 && !upcoming.includes(r))
@@ -48,14 +59,53 @@ export function splitReservations(list, now = Date.now()) {
   return { upcoming, owing, rest };
 }
 
-const METHOD = { mp: 'Mercado Pago', efectivo: 'Efectivo' };
+/** Desde qué fecha se cuenta la anticipación para cambiarlo de día: la que tenía, si se lo adelantó la administración. */
+export const noticeOf = (r) => (r.noticeFrom?.date ? r.noticeFrom : r);
 
-/** "Seña · Mercado Pago", "Pago total · Efectivo" (lo cobró la administración), etc. */
+/**
+ * Los cambios de día de un turno: cuántos le quedan (left), hasta cuántos días antes se puede (days) y si ya es tarde
+ * (late). Las mismas reglas que la API.
+ */
+export function moveRules(r, settings) {
+  const { rescheduleMax: max = 0, rescheduleDaysBefore: days = 0 } = settings ?? {};
+  const now = localNow();
+  const { date, start } = noticeOf(r);
+  return {
+    left: Math.max(0, max - (r.rescheduleCount ?? 0)),
+    days,
+    late: daysBetween(now.date, date) + (start - now.min) / 1440 < days,
+  };
+}
+
+const METHOD = { mp: 'Mercado Pago', efectivo: 'Efectivo' };
+const KIND = { sena: 'Seña', total: 'Pago total', saldo: 'Saldo' };
+
+/**
+ * Lo que se pagó del turno y por dónde: "Seña · Mercado Pago", "Seña $30.000 · Mercado Pago + Saldo $30.000 · Efectivo".
+ * Sale de los pagos, no de cómo se cargó: la que cargó la administración sin cobrar se puede pagar después por Mercado
+ * Pago. Los equipos alquilados van en su renglón. Si todavía no pagó, dice cómo lo va a hacer.
+ */
 export function payLabel(r) {
-  if (r.byAdmin && r.paid === 0) return 'Cargada por la administración · a cobrar';
-  return `${r.payType === 'total' ? 'Pago total' : 'Seña'} · ${METHOD[r.method] ?? r.method}${
-    r.byAdmin ? ' · cargada por la administración' : ''
-  }`;
+  const by = r.byAdmin ? ' · cargada por la administración' : '';
+  const paid = (r.payments ?? []).filter((p) => KIND[p.kind]);
+  if (paid.length > 1)
+    return paid.map((p) => `${KIND[p.kind]} ${money(p.amount)} · ${METHOD[p.method]}`).join(' + ') + by;
+  if (!paid.length && r.byAdmin && (r.paid === 0 || r.payments?.length))
+    return 'Cargada por la administración · a cobrar';
+  const { kind, method } = paid[0] ?? { kind: r.payType, method: r.method };
+  // Un saldo solo es el turno entero, pagado de una vez.
+  return `${kind === 'sena' ? KIND.sena : KIND.total} · ${METHOD[method] ?? method}${by}`;
+}
+
+/**
+ * Si cancela la administradora, por dónde vuelve lo que pagó: mp vuelve solo y cash (lo que cobró ella en efectivo) lo
+ * tiene que devolver en mano. exact: si no se devolvió nada antes, esos montos son los que se van a devolver.
+ */
+export function refundParts(r) {
+  const sum = (method) =>
+    (r.payments ?? []).filter((p) => p.method === method).reduce((total, p) => total + p.amount, 0);
+  const [mp, cash] = [sum('mp'), sum('efectivo')];
+  return { mp, cash, exact: mp + cash === r.paid };
 }
 
 /** "Box 1 · Martes 25 de noviembre · 08:00 a 12:00" */

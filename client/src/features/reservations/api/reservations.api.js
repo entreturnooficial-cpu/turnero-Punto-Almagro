@@ -3,7 +3,8 @@ import { api } from '../../../shared/api/client.js';
 export const reservationsApi = {
   mine: () => api.get('/bookings/mine').then((r) => r.reservations),
   refundPreview: (id) => api.get(`/bookings/${id}/refund-preview`),
-  cancel: (id) => api.post(`/bookings/${id}/cancel`),
+  /** refund: cuánto se mostró que se devuelve. Si ya no es eso, la API no cancela y lo dice. */
+  cancel: ({ id, refund }) => api.post(`/bookings/${id}/cancel`, { refund }),
   /** Cuánto vuelve si se quita una máquina alquilada por horas (start: a qué hora empezaba). */
   machineRefund: ({ id, machineId, start }) =>
     api.get(`/bookings/${id}/machines/${machineId}/refund-preview`, { query: { start } }),

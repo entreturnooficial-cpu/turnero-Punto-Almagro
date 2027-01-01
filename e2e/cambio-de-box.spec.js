@@ -10,7 +10,8 @@ async function moveToBox2(page, day, who) {
   const move = dialog(page, 'Cambiar de día');
   const sameDay = move.locator('.move-day').filter({ hasText: 'mismo día' });
   await sameDay.getByText('Box 2 · 08:00 a 12:00').click();
-  await expect(move.getByRole('radio', { name: 'Hubo un problema' })).toBeChecked();
+  await expect(move.getByRole('button', { name: 'Cambiar', exact: true })).toBeDisabled();
+  await move.getByText('Hubo un problema').click();
   await expect(move).toContainText('para que confirme el cambio, elija otro día o cancele');
   await move.getByRole('button', { name: 'Cambiar', exact: true }).click();
   await expect(toasts(page)).toContainText('para que diga si le sirve');

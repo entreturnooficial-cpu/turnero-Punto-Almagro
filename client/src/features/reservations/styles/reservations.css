@@ -120,6 +120,10 @@
   background: var(--surface-2);
   border: 1px solid var(--line);
 }
+.refund-box + .form-error,
+.move-bottom .form-error {
+  margin-top: 10px;
+}
 .refund-box strong {
   font-family: var(--font-display);
   font-size: 1.5rem;
@@ -149,6 +153,7 @@
   .res-actions .btn {
     flex: 1 1 auto;
     min-height: 44px;
+    white-space: normal; /* «Agregar a Google Calendar» no entra en un renglón en los celulares angostos */
   }
 }
 
@@ -227,4 +232,7 @@ div.move-price {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+.move-bottom {
+  scroll-margin-bottom: 22px;
 }

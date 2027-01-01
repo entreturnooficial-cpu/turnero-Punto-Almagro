@@ -2,7 +2,7 @@
  * Cuentas y textos que salen de los ajustes (los mismos de la API, para mostrarlos antes de reservar).
  * El precio que se cobra lo calcula siempre el servidor.
  */
-import { money } from '../../../shared/utils/format.js';
+import { daysText, money } from '../../../shared/utils/format.js';
 import { isRented, rentedTotal } from './machines.js';
 
 /**
@@ -42,25 +42,28 @@ export function depositRule(s) {
   return (s.depositFrom ?? 1) > 1 ? `Reservando ${s.depositFrom} turnos o más juntos` : '';
 }
 
-/** Política de cancelación en dos líneas. */
+/** Política de cancelación en pocas líneas, con las mismas palabras que la API (refund-policy.util.js). */
 export function policyLines(s) {
-  if (s.depositFrom === null) {
-    return [
-      `Con ${s.cancelDays} días o más de anticipación: se devuelve todo lo abonado.`,
-      `Con menos de ${s.cancelDays} días: se devuelve el ${s.lateRefundPct}%.`,
-    ];
-  }
-  if (s.depositNonRefundable) {
-    return [
+  const early = s.cancelDays
+    ? `Con ${daysText(s.cancelDays)} o más de anticipación`
+    : 'Hasta que empieza el turno';
+  const late = `Con menos de ${daysText(s.cancelDays)}`;
+  const part = s.lateRefundPct ? `se devuelve el ${s.lateRefundPct}%` : 'no se devuelve nada';
+  const lines = [];
+  if (s.depositFrom === null) lines.push(`${early}: se devuelve todo lo abonado.`, `${late}: ${part}.`);
+  else if (s.depositNonRefundable)
+    lines.push(
       `La seña (el ${s.depositPct}% de cada turno) no se devuelve en ningún caso, aunque pagues el total.`,
-      `Con ${s.cancelDays} días o más de anticipación: se devuelve todo lo demás que hayas pagado.`,
-      `Con menos de ${s.cancelDays} días: de lo que pagaste además de la seña, se devuelve el ${s.lateRefundPct}%.`,
-    ];
-  }
-  return [
-    `Con ${s.cancelDays} días o más de anticipación: se devuelve todo lo abonado (seña o total).`,
-    `Con menos de ${s.cancelDays} días: si dejaste seña, no se devuelve; si pagaste el total, se devuelve el ${s.lateRefundPct}%.`,
-  ];
+      `${early}: se devuelve todo lo demás que hayas pagado.`,
+      `${late}: de lo que pagaste además de la seña, ${part}.`,
+    );
+  else
+    lines.push(
+      `${early}: se devuelve todo lo abonado (seña o total).`,
+      `${late}: si dejaste seña, no se devuelve; si pagaste el total, ${part}.`,
+    );
+  // Con 0 días siempre se está a tiempo: el último renglón sobra.
+  return s.cancelDays ? lines : lines.slice(0, -1);
 }
 
 /** Términos y condiciones, un punto por línea. */

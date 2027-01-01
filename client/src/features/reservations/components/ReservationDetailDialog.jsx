@@ -14,7 +14,7 @@ import {
   useRegisterBalance,
   useReservation,
 } from '../hooks/useAdminReservations.js';
-import { isActive, payLabel, reservationText, statusKey } from '../utils/reservations.js';
+import { isActive, payLabel, refundParts, reservationText, statusKey } from '../utils/reservations.js';
 
 /** Lo que respondió la profesional cuando la pasaron de box por un imprevisto. */
 const BOX_ANSWER = {
@@ -23,6 +23,18 @@ const BOX_ANSWER = {
   cambiado: 'No le servía y eligió otro turno.',
   cancelado: 'Se canceló antes de que lo confirmara.',
 };
+
+/** Qué tiene que hacer la administradora con lo que se devuelve: lo de Mercado Pago vuelve solo; el efectivo, en mano. */
+function refundHow(r) {
+  const { mp, cash, exact } = refundParts(r);
+  const mark = 'en mano y después marcalo en Pagos.';
+  if (mp && cash)
+    return exact
+      ? `Por Mercado Pago vuelven solos ${money(mp)}. Los otros ${money(cash)} los cobraste en efectivo: devolvéselos ${mark}`
+      : `Lo que pagó por Mercado Pago vuelve solo. Lo que cobraste en efectivo, devolvéselo ${mark}`;
+  if (cash) return `Lo cobraste en efectivo: devolvéselo ${mark}`;
+  return mp ? 'Vuelve solo por Mercado Pago: no tenés que hacer nada.' : null;
+}
 
 /**
  * Detalle de una reserva para la administradora, con lo que se puede hacer según su estado:
@@ -36,7 +48,7 @@ export function ReservationDetailDialog({ id, onClose }) {
   const cancel = useAdminCancel();
   const refunded = useMarkRefunded();
   const toast = useToast();
-  const [mode, setMode] = useState('view'); // view | balance | cancel
+  const [asked, setAsked] = useState('view'); // view | balance | cancel
   const [moving, setMoving] = useState(false);
   const [removing, setRemoving] = useState(null); // la máquina alquilada que se quita
   const [termsOpen, setTermsOpen] = useState(false);
@@ -50,6 +62,17 @@ export function ReservationDetailDialog({ id, onClose }) {
     toast(msg);
     onClose();
   };
+  // Cada paso empieza sin el error del anterior.
+  const setMode = (next) => {
+    [balance, cancel, refunded].forEach((m) => m.reset());
+    setAsked(next);
+  };
+  // Si cambió mientras miraba (la canceló la profesional, pagó el saldo), vuelve al detalle, con lo de ahora.
+  const possible = {
+    balance: r?.status === 'confirmada' && r.paid < r.total,
+    cancel: r && isActive(r) && !isPast(r.date, r.start),
+  };
+  const mode = busy || possible[asked] ? asked : 'view';
 
   let body;
   let footer;
@@ -100,10 +123,17 @@ export function ReservationDetailDialog({ id, onClose }) {
           <p>
             <strong>{reservationText(r)}</strong> de {tenantName}.
           </p>
-          <p>
-            Como la cancela la administración, se devuelve todo lo abonado ({money(paid)}) y se le avisa por
-            mail.
-          </p>
+          {paid > 0 ? (
+            <>
+              <p>
+                Como la cancela la administración, se devuelve todo lo abonado ({money(paid)}) y se le avisa
+                por mail.
+              </p>
+              {refundHow(r) && <p>{refundHow(r)}</p>}
+            </>
+          ) : (
+            <p>Todavía no pagó nada. Se le avisa por mail que la cancelaste.</p>
+          )}
         </>
       );
       footer = (
@@ -114,7 +144,10 @@ export function ReservationDetailDialog({ id, onClose }) {
             className="btn btn-danger"
             disabled={busy}
             onClick={() =>
-              cancel.mutate(r.id, { onSuccess: () => done('Reserva cancelada. Se le avisó por mail.') })
+              cancel.mutate(
+                { id: r.id, refund: paid },
+                { onSuccess: () => done('Reserva cancelada. Se le avisó por mail.') },
+              )
             }
           >
             Cancelar reserva
