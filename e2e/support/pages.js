@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test';
+import { shortRange } from '../../client/src/shared/utils/format.js';
 import { cardHeading, fmtDate, fmtDateShort } from './data.js';
 
 /**
@@ -96,6 +97,12 @@ export function reservationCard(page, box, date, start, end) {
   return page
     .getByRole('article')
     .filter({ has: page.getByRole('heading', { name: cardHeading(box, date, start, end) }) });
+}
+
+/** Su renglón en el historial de Mis reservas: al tocarlo se abre la tarjeta. */
+export function historyRow(page, box, date, start, end) {
+  const where = `${box} · ${shortRange(start, end)}`;
+  return page.getByRole('button', { name: new RegExp(`^${fmtDateShort(date)}(/\\d\\d)? ${where}`) });
 }
 
 /** Abre «Alquilar» de una máquina y elige en qué turno se usa. Devuelve la ventana. */

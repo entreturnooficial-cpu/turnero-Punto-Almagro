@@ -1,5 +1,5 @@
 import { test, expect, USERS, loginByApi } from './support/fixtures.js';
-import { H, adminBook } from './support/data.js';
+import { H, adminBook, fmtDateShort } from './support/data.js';
 import { dialog, openTenantAgenda, toasts } from './support/pages.js';
 
 test('Laura toca un horario ocupado y se anota en la lista de espera (y puede salir)', async ({
@@ -14,7 +14,8 @@ test('Laura toca un horario ocupado y se anota en la lista de espera (y puede sa
   await openTenantAgenda(page, freeDay);
   await page.getByRole('button', { name: 'Box 1 de 08:00 a 12:00: ocupado. Avisame si se libera' }).click();
 
-  const busy = dialog(page, 'Horario ocupado');
+  // Si otra prueba ocupó algo esa semana, pregunta además si le sirve cualquiera: viene elegido solo ese horario.
+  const busy = page.getByRole('dialog');
   await expect(busy).toContainText('Si alguien cancela, te mandamos un mail y un aviso');
   await busy.getByRole('button', { name: 'Avisame si se libera' }).click();
   await expect(busy).toBeHidden();
@@ -38,7 +39,7 @@ test('Laura toca un horario ocupado y se anota en la lista de espera (y puede sa
   ).toBeVisible();
 });
 
-test('si el horario se libera, Laura recibe el aviso y lo puede reservar', async ({
+test('si el horario se libera, Laura recibe el aviso, lo toca y lo puede reservar', async ({
   page,
   adminApi,
   freeDay,
@@ -54,7 +55,7 @@ test('si el horario se libera, Laura recibe el aviso y lo puede reservar', async
   await loginByApi(page, USERS.laura);
   await openTenantAgenda(page, freeDay, 'Box 3');
   await page.getByRole('button', { name: 'Box 3 de 12:00 a 16:00: ocupado. Avisame si se libera' }).click();
-  await dialog(page, 'Horario ocupado').getByRole('button', { name: 'Avisame si se libera' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Avisame si se libera' }).click();
   await expect(toasts(page)).toContainText('Listo: te avisamos si se libera.');
 
   // Abre la campanita para dejar todo leído (Laura acumula avisos de otros tests).
@@ -69,9 +70,9 @@ test('si el horario se libera, Laura recibe el aviso y lo puede reservar', async
 
   await page.reload();
   await page.getByRole('button', { name: /^Avisos \(\d+ sin leer\)$/ }).click();
-  await expect(
-    inbox.getByRole('listitem').filter({ hasText: 'Nuevo: ¡Se liberó un horario que esperabas!' }).first(),
-  ).toBeVisible();
-  await inbox.getByRole('button', { name: 'Listo' }).click();
-  await expect(page.getByRole('button', { name: /^Reservar Box 3 de 12:00 a 16:00/ })).toBeVisible();
+  const notice = `¡Se liberó un horario que esperabas! · ${fmtDateShort(freeDay)}, 12 a 16 h`;
+  await expect(inbox.getByRole('listitem').filter({ hasText: `Nuevo: ${notice}` })).toBeVisible();
+  await inbox.getByRole('link', { name: `Reservarlo: ${notice}` }).click();
+  await expect(dialog(page, 'Reservar turno')).toContainText('12:00 a 16:00');
+  await expect(page).toHaveURL(new RegExp(`\\?dia=${freeDay}$`)); // al recargar no se vuelve a abrir
 });

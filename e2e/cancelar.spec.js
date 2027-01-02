@@ -1,6 +1,6 @@
 import { test, expect, USERS, loginByApi } from './support/fixtures.js';
 import { H, adminBook } from './support/data.js';
-import { dialog, reservationCard, toasts } from './support/pages.js';
+import { dialog, historyRow, reservationCard, toasts } from './support/pages.js';
 
 test('Laura cancela una reserva viendo la devolución y queda en el historial como cancelada', async ({
   page,
@@ -33,10 +33,13 @@ test('Laura cancela una reserva viendo la devolución y queda en el historial co
   await expect(confirm).toBeHidden();
   await expect(toasts(page)).toContainText('Reserva cancelada. Te devolvemos $40.000');
 
-  // Pasa al historial, cancelada y sin acciones.
-  const history = page.getByRole('heading', { name: 'Historial', level: 2 });
+  // Pasa al historial, en un renglón. Al tocarlo se ve la tarjeta, cancelada y sin acciones.
+  const history = page.getByRole('heading', { name: /^Historial/, level: 2 });
   await expect(history).toBeVisible();
-  await expect(card).toContainText('Cancelada');
+  const row = historyRow(page, 'Box 3', freeDay, H(16), H(20));
+  await expect(row).toContainText('Cancelada');
+  await expect(card).toBeHidden();
+  await row.click();
   await expect(card).toContainText('Devolución: $40.000 (en proceso).');
   await expect(card.getByRole('button')).toHaveCount(0);
   // Está debajo del título "Historial".

@@ -1,6 +1,6 @@
 import { test, expect, USERS, loginByApi, PASSWORD } from './support/fixtures.js';
 import { H, addDays, adminBook, fmtDate } from './support/data.js';
-import { dialog, openAdminAgenda, reservationCard, toasts } from './support/pages.js';
+import { dialog, historyRow, openAdminAgenda, reservationCard, toasts } from './support/pages.js';
 
 /** Yanina pasa el turno de 8 a 12 del Box 1 al Box 2, el mismo día, por un imprevisto. */
 async function moveToBox2(page, day, who) {
@@ -46,7 +46,7 @@ test.describe('Yanina pasa a alguien de consultorio por un imprevisto', () => {
     await page.getByLabel('Mail').fill(USERS.laura);
     await page.getByLabel('Contraseña', { exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: 'Ingresar' }).click();
-    await expect(page).toHaveURL(/\/mis-reservas$/);
+    await expect(page).toHaveURL(/\/mis-reservas(\?|$)/); // el link dice además qué turno es
 
     const card = reservationCard(page, 'Box 2', freeDay, H(8), H(12));
     await expect(card).toContainText(`Antes era Box 1 · ${fmtDate(freeDay)}`);
@@ -107,6 +107,6 @@ test.describe('Yanina pasa a alguien de consultorio por un imprevisto', () => {
     await expect(confirm).toContainText('$40.000');
     await confirm.getByRole('button', { name: 'Sí, cancelar' }).click();
     await expect(toasts(page)).toContainText('Te devolvemos $40.000');
-    await expect(card).toContainText('Cancelada');
+    await expect(historyRow(page, 'Box 2', freeDay, H(8), H(12))).toContainText('Cancelada');
   });
 });

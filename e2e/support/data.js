@@ -1,6 +1,14 @@
 /* global Buffer */
 import { expect } from '@playwright/test';
-import { addDays, fmtDate, fmtDateShort, range, shortRange } from '../../client/src/shared/utils/format.js';
+import {
+  addDays,
+  fmtDate,
+  fmtDateShort,
+  range,
+  shortRange,
+  startOfWeek,
+  today,
+} from '../../client/src/shared/utils/format.js';
 
 /*
  * Preparar datos por la API real (como la administradora) y armar los textos que muestra la UI.
@@ -37,6 +45,19 @@ export async function adminBook(adminApi, { email, box, date, start, end, charge
   return (await res.json()).reservation;
 }
 
+/** Un turno de ese box que ya pasó y que nadie usó, de una semana de hace weeksAgo: { date, start, end }. */
+export async function emptyPastSlot(adminApi, { box, weeksAgo }) {
+  const { boxId } = await ids(adminApi, { box });
+  const from = addDays(startOfWeek(today()), -7 * weeksAgo);
+  const res = await adminApi.get(`/api/agenda?from=${from}&to=${addDays(from, 6)}`);
+  expect(res.ok(), await res.text()).toBeTruthy();
+  for (const { date, boxes } of (await res.json()).days) {
+    const slot = boxes[boxId].find((it) => it.kind === 'libre' && it.past);
+    if (slot) return { date, start: slot.start, end: slot.end };
+  }
+  throw new Error(`En la semana del ${from}, el ${box} no tiene ningún turno vacío`);
+}
+
 /** Bloqueo ("lo uso yo") cargado por la API. */
 export async function addBlock(adminApi, { box, date, start, end, note }) {
   const { boxId } = await ids(adminApi, { box });
@@ -53,7 +74,7 @@ export const reservationText = (box, date, start, end) => `${box} · ${fmtDate(d
 /** Título accesible de una tarjeta de Mis reservas: "Lunes 14 de diciembre · Box 1 · 8 a 12 h". */
 export const cardHeading = (box, date, start, end) => `${fmtDate(date)} · ${box} · ${shortRange(start, end)}`;
 
-export { addDays, fmtDate, fmtDateShort, range };
+export { addDays, fmtDate, fmtDateShort, range, shortRange };
 
 /** PNG válido de 1×1 (la API reconoce el tipo por el contenido, no por el nombre). */
 export const TINY_PNG = Buffer.from(
