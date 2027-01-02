@@ -1,3 +1,4 @@
+import mongoose from 'mongoose';
 import { Reservation } from './models/reservation.model.js';
 
 const BOX = { path: 'box', select: 'name' };
@@ -131,8 +132,11 @@ class ReservationMongoDao {
       .session(session);
   }
 
+  /** Las de una profesional, sin los turnos que se le habían cargado por error (removeLate): es como si no hubieran estado. */
   findByTenant(tenantId) {
-    return Reservation.find({ tenant: tenantId }).populate(BOX).sort({ date: 1, start: 1 });
+    return Reservation.find({ tenant: tenantId, $nor: [{ late: true, status: 'cancelada' }] })
+      .populate(BOX)
+      .sort({ date: 1, start: 1 });
   }
 
   findMany({ status, boxId, tenantId, from, to }, limit = 500) {
@@ -195,6 +199,20 @@ class ReservationMongoDao {
       .sort({ 'cancel.at': 1 });
   }
 
+  /**
+   * Las que tienen algún pago que entró en ese lapso, estén como estén hoy: la plata de una que después se canceló
+   * también entró. Traen todos sus pagos, no solo esos.
+   */
+  findPaidBetween(since, until) {
+    return Reservation.find({
+      payments: { $elemMatch: { status: 'aprobado', at: { $gte: since, $lt: until } } },
+    })
+      .select('tenant box date start end payments')
+      .populate(BOX)
+      .populate(TENANT_SHORT)
+      .sort({ date: 1, start: 1 });
+  }
+
   findUpcoming(from, to) {
     return Reservation.find({ date: { $gte: from, $lte: to }, status: 'confirmada' })
       .populate(BOX)
@@ -216,6 +234,20 @@ class ReservationMongoDao {
         $unset: { holdUntil: 1 },
       },
       { returnDocument: 'after' },
+    ).populate(BOX);
+  }
+
+  /**
+   * Saca un turno que la administradora cargó por error y que ya empezó: queda cancelado y lo que se había anotado que pagó,
+   * anulado. late: para que no figure en ningún lado, aunque lo haya cargado antes de la hora. Como al cancelar, solo si no
+   * cambió desde que se leyó; y nunca si entró un pago por Mercado Pago.
+   */
+  removeLate(r, cancelData, session = null) {
+    const gone = { status: 'cancelada', late: true, paid: 0, cancel: cancelData };
+    return Reservation.findOneAndUpdate(
+      { _id: r._id, byAdmin: true, status: 'confirmada', paid: r.paid, 'payments.method': { $ne: 'mp' } },
+      { $set: { ...gone, 'payments.$[].status': 'anulado' } },
+      { session, returnDocument: 'after' },
     ).populate(BOX);
   }
 
@@ -260,13 +292,21 @@ class ReservationMongoDao {
     );
   }
 
-  /** Saldo registrado a mano: solo si nadie lo cambió desde que se leyó. */
-  settleBalance(id, expectedPaid, total, payment) {
+  /** Saldo registrado a mano: solo si nadie lo cambió (ni lo pagado ni el precio) desde que se leyó. */
+  settleBalance(id, expectedPaid, total, payment, session = null) {
     return Reservation.findOneAndUpdate(
-      { _id: id, status: 'confirmada', paid: expectedPaid },
+      { _id: id, status: 'confirmada', paid: expectedPaid, total },
       { $set: { paid: total }, $push: { payments: payment } },
-      { returnDocument: 'after' },
+      { session, returnDocument: 'after' },
     ).populate(BOX);
+  }
+
+  /**
+   * Corre fn(session) en una transacción: queda todo o no queda nada. Si otro cambia en el medio una reserva que fn también
+   * cambia, MongoDB la deshace y la repite desde el principio, con lo nuevo.
+   */
+  inTransaction(fn) {
+    return mongoose.connection.transaction(fn);
   }
 
   /* ---------- Tareas automáticas ---------- */
@@ -365,15 +405,21 @@ class ReservationMongoDao {
     );
   }
 
-  /** Cuánto debe cada profesional (saldos de turnos confirmados), y cuánto de eso es de turnos que ya pasaron. */
-  debts(today) {
+  /**
+   * Cuánto debe cada profesional (saldos de turnos confirmados), y cuánto de eso es de turnos que ya pasaron: también los de
+   * hoy, apenas terminan (now = localNow(); la misma cuenta que isPast).
+   */
+  debts(now) {
+    const owed = { $subtract: ['$total', '$paid'] };
+    const endedToday = { $and: [{ $eq: ['$date', now.date] }, { $lt: ['$end', now.min] }] };
+    const isOver = { $or: [{ $lt: ['$date', now.date] }, endedToday] };
     return Reservation.aggregate([
       { $match: { status: 'confirmada', $expr: { $lt: ['$paid', '$total'] } } },
       {
         $group: {
           _id: '$tenant',
-          debt: { $sum: { $subtract: ['$total', '$paid'] } },
-          overdue: { $sum: { $cond: [{ $lt: ['$date', today] }, { $subtract: ['$total', '$paid'] }, 0] } },
+          debt: { $sum: owed },
+          overdue: { $sum: { $cond: [isOver, owed, 0] } },
           count: { $sum: 1 },
         },
       },

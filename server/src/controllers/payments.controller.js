@@ -2,12 +2,12 @@ import { Router } from 'express';
 import { validate } from '../middlewares/validate.middleware.js';
 import { requireAuth, requireRole } from '../middlewares/auth.middleware.js';
 import { idParams } from '../validations/common.validation.js';
-import { simulateBody } from '../validations/payments.validation.js';
+import { historyQuery, simulateBody } from '../validations/payments.validation.js';
 import { AppError, unauthorized } from '../handlers/errors/custom-error.js';
 import { isValidSignature } from '../adapters/mercadopago.adapter.js';
 
-/** /api/payments: aviso de Mercado Pago, estado de un pago y simulador de desarrollo. */
-export function paymentsController({ env, logger, paymentsService, mpAccountService }) {
+/** /api/payments: aviso de Mercado Pago, estado de un pago, lo que entró y se devolvió en un mes, y simulador de desarrollo. */
+export function paymentsController({ env, logger, paymentsService, mpAccountService, ledgerService }) {
   const router = Router();
 
   router.post('/mp/webhook', async (req, res) => {
@@ -67,6 +67,17 @@ export function paymentsController({ env, logger, paymentsService, mpAccountServ
     await mpAccountService.disconnect();
     res.status(204).end();
   });
+
+  /** Pagos → «Lo que entró y lo que se devolvió»: un mes, por el día en que se pagó o se devolvió. */
+  router.get(
+    '/history',
+    requireAuth,
+    requireRole('admin'),
+    validate({ query: historyQuery }),
+    async (req, res) => {
+      res.json(await ledgerService.history(req.valid.query.month));
+    },
+  );
 
   router.get('/checkouts/:id', requireAuth, validate({ params: idParams }), async (req, res) => {
     res.json(

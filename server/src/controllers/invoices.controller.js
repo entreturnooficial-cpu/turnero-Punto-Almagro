@@ -17,16 +17,9 @@ const expected = z
   .object({ amount: z.number().nonnegative(), reservations: z.array(objectId).max(5000) })
   .strict();
 
-/** /api/invoices: facturación con ARCA (solo la administradora). */
+/** /api/invoices: facturación con ARCA (la administradora) y, en /mine, las facturas que recibió cada profesional. */
 export function invoicesController({ invoicesService }) {
   const router = Router();
-  router.use(requireAuth, requireRole('admin'));
-
-  /** Qué hay para facturar en un mes y cómo está cada factura. */
-  router.get('/', validate({ query: rangeSchema }), async (req, res) => {
-    res.json(await invoicesService.overview(...args(req.valid.query)));
-  });
-
   const sendPdf = (res, { buffer, name }) => {
     const ascii = name
       .normalize('NFD')
@@ -40,6 +33,28 @@ export function invoicesController({ invoicesService }) {
     res.set('Content-Disposition', `attachment; filename="${ascii}"; filename*=UTF-8''${encoded}`);
     res.type('application/pdf').send(buffer);
   };
+
+  /* ---------- Las de la profesional (también con la cuenta suspendida): solo las suyas ---------- */
+
+  const onlyTenant = [requireAuth, requireRole('tenant')];
+  router.get('/mine', onlyTenant, async (req, res) => {
+    res.json(await invoicesService.mine(req.user));
+  });
+  router.get('/mine/:id/pdf', onlyTenant, async (req, res) => {
+    sendPdf(res, await invoicesService.myPdf(req.user, req.params.id));
+  });
+  router.get('/mine/:id/credit-note/pdf', onlyTenant, async (req, res) => {
+    sendPdf(res, await invoicesService.myCreditNotePdf(req.user, req.params.id));
+  });
+
+  /* ---------- Todo lo que sigue, solo la administradora ---------- */
+
+  router.use(requireAuth, requireRole('admin'));
+
+  /** Qué hay para facturar en un mes y cómo está cada factura. */
+  router.get('/', validate({ query: rangeSchema }), async (req, res) => {
+    res.json(await invoicesService.overview(...args(req.valid.query)));
+  });
   router.get('/pdf', validate({ query: rangeSchema }), async (req, res) => {
     sendPdf(res, await invoicesService.pdfForPeriod(...args(req.valid.query)));
   });

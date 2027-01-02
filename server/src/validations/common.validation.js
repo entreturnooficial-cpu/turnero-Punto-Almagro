@@ -10,6 +10,21 @@ export const isoDate = z
   .string({ error: 'Falta la fecha.' })
   .refine(isValidDate, 'La fecha tiene que tener el formato AAAA-MM-DD.');
 
+/** Un texto obligatorio. what: cómo se lo nombra en el error («tu nombre»). */
+export const textField = (what, max = 120) =>
+  z
+    .string({ error: `Completá ${what}.` })
+    .trim()
+    .min(1, `Completá ${what}.`)
+    .max(max, `Acortá ${what}: entran hasta ${max} letras.`);
+
+/** Un teléfono: el que pone al registrarse, el que cambia desde «Tu cuenta» y el que corrige la administradora. */
+export const phoneField = (what) =>
+  textField(what, 40).refine(
+    (v) => v.replace(/\D/g, '').length >= 8,
+    'Revisá el teléfono: tiene que tener al menos 8 números.',
+  );
+
 /** Un mail, en minúsculas. wrong: qué decir si está mal. */
 export const emailField = (wrong = 'Ingresá un mail válido.') =>
   z.string({ error: wrong }).trim().toLowerCase().max(200, wrong).pipe(z.email(wrong));

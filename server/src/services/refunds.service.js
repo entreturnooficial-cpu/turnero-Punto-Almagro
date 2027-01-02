@@ -244,13 +244,33 @@ export function createRefundsService({ logger, notifier, clock, mpGateway }) {
     return done;
   }
 
-  /** Las devoluciones de una reserva cancelada que la administradora marca juntas (compatibilidad). */
+  /**
+   * Cómo va lo que se devuelve de una reserva cancelada. own: lo que cobró en efectivo, que se lo da ella; failed: lo que
+   * Mercado Pago no pudo y el sistema sigue intentando; done: lo que ya se devolvió. El resto está saliendo por Mercado Pago.
+   * Una cancelación de antes no tiene el detalle: es todo de ella.
+   */
+  async function leftFor(r) {
+    const list = (await refundDao.findForReservation(r._id)).filter((x) => x.reason === 'cancelacion');
+    if (!list.length) return { own: r.cancel.refund, failed: 0, done: 0 };
+    const sum = (only) => list.filter(only).reduce((total, x) => total + x.amount, 0);
+    return {
+      own: sum((x) => x.method === 'manual' && x.status !== 'hecha'),
+      failed: sum((x) => x.status === 'fallida'),
+      done: sum((x) => x.status === 'hecha'),
+    };
+  }
+
+  /**
+   * Lo que devolvió ella de una reserva cancelada: lo cobrado en efectivo. Lo que Mercado Pago no pudo lo sigue intentando el
+   * sistema; si se lo dio ella, lo marca en Pagos (markDone), donde dice cuánto es y por qué no salió. Devuelve
+   * { amount, cash }, para el mail; null si no había nada de ella (también en una cancelación de antes, sin el detalle).
+   */
   async function markReservationDone(reservationId) {
-    for (const r of await refundDao.findOpenForReservation(reservationId)) {
-      if (r.method === 'manual' || r.status === 'fallida')
-        await refundDao.markDone(r._id, { doneAt: clock(), doneBy: 'admin' });
-    }
+    const open = await refundDao.findOpenForReservation(reservationId);
+    const hers = open.filter((r) => r.method === 'manual');
+    for (const r of hers) await refundDao.markDone(r._id, { doneAt: clock(), doneBy: 'admin' });
     await closeReservationIfDone(reservationId);
+    return hers.length ? { amount: hers.reduce((sum, r) => sum + r.amount, 0), cash: true } : null;
   }
 
   const listOpen = () => refundDao.findOpen();
@@ -265,6 +285,7 @@ export function createRefundsService({ logger, notifier, clock, mpGateway }) {
     processDue,
     retryNow,
     markDone,
+    leftFor,
     markReservationDone,
     listOpen,
   };

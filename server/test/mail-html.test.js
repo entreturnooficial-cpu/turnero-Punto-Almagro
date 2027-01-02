@@ -7,6 +7,7 @@ const clientUrl = 'https://turnos.example.com';
 const u = { name: 'Laura Gómez', profession: 'Kinesióloga', phone: '11 5555-1111', email: 'laura@demo.com' };
 const box = { _id: 'b1', name: 'Box 1' };
 const r = {
+  _id: 'r1',
   box,
   date: '2026-12-01',
   start: 480,
@@ -17,7 +18,7 @@ const r = {
   method: 'efectivo',
   cancel: { refund: 20000 },
 };
-const otro = { ...r, box: { _id: 'b2', name: 'Box 2' }, date: '2026-12-03', total: 30000 };
+const otro = { ...r, _id: 'r2', box: { _id: 'b2', name: 'Box 2' }, date: '2026-12-03', total: 30000 };
 const link = `${clientUrl}/confirmar?token=abc_-123`;
 const refund = { amount: 20000, rule: 'Con más de 48 horas se devuelve todo.' };
 const rental = { name: 'Depiladora láser', date: r.date, start: 480, end: 600, amount: 10000 };
@@ -46,6 +47,10 @@ const MAILS = {
   reservaConfirmadaMP: T.reservaConfirmadaMP(u, [r, otro], 20000),
   nuevaReservaParaAdmin: T.nuevaReservaParaAdmin(u, [r], 20000),
   saldoRegistrado: T.saldoRegistrado(u, r, 20000),
+  saldosRegistrados: T.saldosRegistrados(u, [
+    { r, amount: 20000 },
+    { r: otro, amount: 10000 },
+  ]),
   saldoPagadoParaAdmin: T.saldoPagadoParaAdmin(u, r, 20000),
   pagoSinTurno: T.pagoSinTurno(u, 20000),
   saldoDeMasParaAdmin: T.saldoDeMasParaAdmin(u, r, 20000, 'el turno ya estaba pago'),
@@ -56,7 +61,10 @@ const MAILS = {
   maquinaQuitada: T.maquinaQuitada(u, r, rental, true),
   maquinaQuitadaParaAdmin: T.maquinaQuitadaParaAdmin(u, r, rental, [{ method: 'manual', amount: 5000 }]),
   seLiberoHorario: T.seLiberoHorario(u, box, r.date, r),
+  seLiberaronHorarios: T.seLiberaronHorarios(u, [r, otro]),
   teReservaronUnTurno: T.teReservaronUnTurno(u, r),
+  turnoAnotado: T.turnoAnotado(u, r),
+  turnoSacado: T.turnoSacado(u, r),
   recordatorioManana: T.recordatorioManana(u, r),
   mpCuentaCaida: T.mpCuentaCaida(),
   reservaCambiadaDeDia: T.reservaCambiadaDeDia(u, r, otro, true),
@@ -73,16 +81,8 @@ const MAILS = {
   copiaFallo: T.copiaFallo('Access Denied'),
 };
 const htmlOf = ([subject, text, look]) => mailHtml({ subject, text, look, clientUrl });
-const SIN_BOTON = [
-  'registroRecibido',
-  'rechazado',
-  'suspendido',
-  'claveCambiada',
-  'notaDeCreditoEmitida',
-  'facturaEmitida',
-  'copiaFallo',
-];
-const hrefs = (html) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
+const SIN_BOTON = ['registroRecibido', 'rechazado', 'suspendido', 'claveCambiada', 'copiaFallo'];
+const hrefs = (html) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1].replaceAll('&amp;', '&'));
 
 it('con un logo propio va ese, del tamaño que entra sin deformarse', () => {
   const logo = { src: 'https://api.example.com/api/public/logo?v=ab12cd34', width: 448, height: 100 };
@@ -115,6 +115,17 @@ describe('Mails con diseño', () => {
     expect(html).toMatch(/AHORA<\/div>.*">Box 2</);
     expect(html).toContain('Jueves 3 de diciembre<br>08:00 a 12:00');
     expect(htmlOf(MAILS.reservaConfirmadaMP)).toMatch(/>Box 1<[\s\S]*>Box 2</);
+    expect(htmlOf(MAILS.seLiberaronHorarios)).toMatch(/>Box 1<[\s\S]*>Box 2</);
+  });
+
+  it('si se pagaron varios juntos, cada tarjeta dice cuánto y el total va en su fila', () => {
+    const html = htmlOf(MAILS.saldosRegistrados);
+    expect(html).toMatch(/>Box 1<[\s\S]*08:00 a 12:00 · <strong[^>]*>\$20\.000<\/strong>[\s\S]*>Box 2</);
+    expect(html).toMatch(/>Box 2<[\s\S]*08:00 a 12:00 · <strong[^>]*>\$10\.000<\/strong>/);
+    expect(html).toMatch(/>Total<\/td><td[^>]*>\$30\.000</);
+    expect(htmlOf(MAILS.saldoRegistrado)).toMatch(/08:00 a 12:00<\/div>/); // de a uno, igual que siempre
+    const old = T.saldoRegistrado(u, { ...r, date: '2025-12-04' }, 20000, { today: '2026-11-25' });
+    expect(htmlOf(old)).toContain('Jueves 4 de diciembre de 2025<br>08:00 a 12:00');
   });
 
   it('lo que escribe la gente no puede meter código ni links en el mail', () => {
@@ -127,8 +138,10 @@ describe('Mails con diseño', () => {
   it('la versión de solo texto también trae el link, una sola vez', () => {
     const textOf = ([, text, look]) => mailText({ text, look, clientUrl });
     expect(textOf(MAILS.aprobado)).toMatch(/Agendá tu espacio: https:\/\/turnos\.example\.com\/agenda$/);
-    // El aviso de la lista de espera abre ese box, ese día.
-    expect(textOf(MAILS.seLiberoHorario)).toMatch(/Reservar ahora: \S+\/agenda\/b1\?dia=2026-12-01$/);
+    // El aviso de la lista de espera abre ese box, ese día, en ese turno.
+    expect(textOf(MAILS.seLiberoHorario)).toMatch(
+      /Reservarlo: \S+\/agenda\/b1\?dia=2026-12-01&turno=480-720$/,
+    );
     expect(textOf(MAILS.confirmarMail).split(link)).toHaveLength(2);
     expect(textOf(MAILS.claveCambiada)).toBe(MAILS.claveCambiada[1]);
   });
@@ -200,6 +213,26 @@ describe('Envío por Resend', () => {
     expect(down).toMatchObject({ ok: false, sent: { length: 1 } });
   });
 
+  it('los adjuntos van en base64, con su nombre; también si hay que mandarlo de nuevo', async () => {
+    const [subject, text, look] = T.facturaEmitida(u, { ...factura, attached: true });
+    const content = Buffer.from('%PDF-1.3 \u00ff factura', 'latin1');
+    const files = [{ name: 'Factura - Laura Gómez - noviembre de 2026.pdf', content }];
+    const reply = { email: 'yanina@ejemplo.com' };
+    const answers = [422, 200];
+    const fetch = vi.fn(async () => new Response('{}', { status: answers.shift() }));
+    vi.stubGlobal('fetch', fetch);
+    const mailer = createMailer(env, { error: vi.fn(), warn: vi.fn() });
+    expect((await mailer.send({ to: u.email, subject, text, look, reply, files })).ok).toBe(true);
+    const sent = fetch.mock.calls.map(([, o]) => JSON.parse(o.body));
+    expect(sent).toHaveLength(2);
+    for (const { attachments, text: plain } of sent) {
+      expect(attachments).toEqual([{ filename: files[0].name, content: content.toString('base64') }]);
+      expect(Buffer.from(attachments[0].content, 'base64').equals(content)).toBe(true);
+      expect(plain).toContain('La factura va adjunta en PDF');
+      expect(plain).toContain(`Ver mis facturas: ${clientUrl}/mis-reservas?ver=facturas`);
+    }
+  });
+
   it('manda las dos versiones: con diseño y solo texto', async () => {
     const fetch = vi.fn(async () => new Response('{"id":"1"}', { status: 200 }));
     vi.stubGlobal('fetch', fetch);
@@ -209,6 +242,7 @@ describe('Envío por Resend', () => {
     const body = JSON.parse(fetch.mock.calls[0][1].body);
     expect(body).toMatchObject({ from: 'a@b.com', to: u.email, subject });
     expect(body).not.toHaveProperty('reply_to');
+    expect(body).not.toHaveProperty('attachments');
     expect(body.html).toContain('Ver mis reservas');
     expect(body.text).toContain('Tus reservas quedaron confirmadas:');
   });

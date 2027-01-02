@@ -37,5 +37,7 @@ export const MAX_UNPAID_HOLDS = MAX_DATES;
 export const MAX_ABANDONED_HOLDS = 2;
 export const ABANDONED_WINDOW_HOURS = 3;
 export const HOLD_GRACE_MINUTES = 5;
+/** Hasta cuántos días para atrás puede la administradora cargar un turno que ya pasó. */
+export const LATE_DAYS = 365;
 /** Días que se pueden pedir de agenda de una vez. */
 export const MAX_AGENDA_DAYS = 42;

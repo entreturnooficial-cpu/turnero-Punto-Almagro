@@ -1,7 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { makeApp, seed, loginAs, FIXED_NOW } from './helpers.js';
-import { Reservation } from '../src/DAO/mongo/models/index.js';
-import { WaitlistEntry } from '../src/DAO/mongo/models/index.js';
+import { Notification, Reservation, WaitlistEntry } from '../src/DAO/mongo/models/index.js';
 
 const H = (h) => h * 60;
 const cell = (agenda, date, boxId) => agenda.days.find((d) => d.date === date).boxes[boxId];
@@ -35,6 +34,19 @@ describe('campanita y mails enviados', () => {
     expect((await t.yanina.post('/api/notifications/read')).status).toBe(204);
     expect((await t.yanina.get('/api/notifications')).body.unread).toBe(0);
     expect((await t.laura.get('/api/notifications')).body.notifications).toHaveLength(0);
+  });
+
+  it('si dice hasta cuál se le mostró, el que llegó después sigue sin leer', async () => {
+    const [last, before] = await Notification.find({ user: t.data.users.yanina._id }).sort({ createdAt: -1 });
+    const at = { createdAt: new Date(last.createdAt - 60_000) };
+    await Notification.collection.updateOne({ _id: before._id }, { $set: at }); // con Mongoose, esa fecha no se puede cambiar
+    const shown = (await t.yanina.get('/api/notifications')).body.notifications;
+    const read = (until) => t.yanina.post('/api/notifications/read').send({ until });
+    expect((await read(shown[1].createdAt)).status).toBe(204);
+    const left = (await t.yanina.get('/api/notifications')).body;
+    expect(left.unread).toBe(1);
+    expect(left.notifications.map((n) => n.read)).toEqual([false, true]);
+    expect((await read('ayer')).status).toBe(400);
   });
 
   it('la admin ve los mails enviados; un inquilino no', async () => {

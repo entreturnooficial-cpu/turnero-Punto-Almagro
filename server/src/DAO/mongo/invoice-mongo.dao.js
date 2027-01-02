@@ -11,10 +11,7 @@ class InvoiceMongoDao {
     );
   }
   findUncertain(env) {
-    return Invoice.find({ env, status: 'incierta' }).populate(
-      'tenant',
-      'name email cuit ivaCondition address',
-    );
+    return Invoice.find({ env, status: 'incierta' }).sort({ number: 1 }).populate('tenant', TENANT);
   }
   hasTaken(ids, env, excludeId) {
     return Invoice.exists({
@@ -24,14 +21,41 @@ class InvoiceMongoDao {
       reservations: { $in: ids },
     });
   }
+  /**
+   * Para sacar ese turno. Si ya está en una factura emitida, en duda o para revisar, la devuelve: de ahí no se saca. La que se
+   * esté armando con él deja de valer, porque cambia lo congelado: reserveNumber no le anota el número y no sale.
+   */
+  async releaseTurn(reservationId, env) {
+    await Invoice.updateMany(
+      { env, status: { $in: ['pendiente', 'rechazada'] }, reservations: reservationId },
+      { $set: { fingerprint: 'sin efecto' } },
+    );
+    return Invoice.findOne({
+      env,
+      status: { $in: ['emitida', 'incierta', 'revisar'] },
+      reservations: reservationId,
+    }).select('status');
+  }
+  /** De qué fechas son las facturas emitidas de una profesional (sin las anuladas). */
+  findIssuedDates(tenantId, env) {
+    return Invoice.find({ tenant: tenantId, env, status: 'emitida' }).select('period from to');
+  }
   findForPeriod(period, env) {
     return Invoice.find({ period, env }).populate('tenant', 'name email cuit ivaCondition address');
   }
-  findIssuedById(id) {
-    return Invoice.findOne({ _id: id, status: { $in: ['emitida', 'anulada'] } }).populate(
+  /** own: { tenant, env }, para que sea de esa profesional y de las que puede ver. */
+  findIssuedById(id, own = {}) {
+    return Invoice.findOne({ ...own, _id: id, status: { $in: ['emitida', 'anulada'] } }).populate(
       'tenant',
       'name cuit ivaCondition address',
     );
+  }
+  /** Las que ya se le hicieron a una profesional, también las anuladas: la más nueva primero. */
+  findIssuedOf(tenant, env) {
+    return Invoice.find({ tenant, env, status: { $in: ['emitida', 'anulada'] } }).sort({
+      'comprobante.fecha': -1,
+      number: -1,
+    });
   }
   findIssuedForPeriod(period, env) {
     return Invoice.find({ period, env, status: 'emitida' })
@@ -66,6 +90,11 @@ class InvoiceMongoDao {
       if (err?.code === 11000) return null;
       throw err;
     }
+  }
+  /** ¿Siguen en pie todos esos turnos? */
+  async turnsStand(ids) {
+    const standing = await Reservation.countDocuments({ _id: { $in: ids }, status: 'confirmada' });
+    return standing === ids.length;
   }
   /** Anota el número ANTES de mandarlo, solo si lo congelado no cambió y la factura sigue siendo de esta corrida. */
   reserveNumber(id, { fingerprint, number, emitterCuit, pointOfSale, owner, at }) {
@@ -200,7 +229,7 @@ class InvoiceMongoDao {
         },
       },
       { returnDocument: 'after' },
-    );
+    ).populate('tenant', TENANT);
   }
 
   getTicket(env) {

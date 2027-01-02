@@ -28,5 +28,5 @@ export const rangeLabel = (from, to, file = false) => {
       .split('-')
       .reverse()
       .join(file ? '-' : '/');
-  return `del ${date(from)} al ${date(to)}`;
+  return from === to ? `del ${date(from)}` : `del ${date(from)} al ${date(to)}`;
 };

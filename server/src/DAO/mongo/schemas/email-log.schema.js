@@ -10,6 +10,7 @@ export const emailLogSchema = new mongoose.Schema(
     provider: { type: String, enum: ['resend', 'consola'], required: true },
     status: { type: String, enum: ['enviado', 'error'], required: true },
     error: String,
+    files: { type: [String], default: undefined }, // cómo se llaman los adjuntos, si llevaba
   },
   { timestamps: true },
 );

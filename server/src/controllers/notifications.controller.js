@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { validate } from '../middlewares/validate.middleware.js';
 import { requireAuth, requireRole } from '../middlewares/auth.middleware.js';
-import { emailsQuery } from '../validations/notifications.validation.js';
+import { emailsQuery, readBody } from '../validations/notifications.validation.js';
 
 /** /api/notifications: la campanita y los mails enviados. */
 export function notificationsController({ notifier }) {
@@ -12,8 +12,8 @@ export function notificationsController({ notifier }) {
     res.json(await notifier.inbox(req.user));
   });
 
-  router.post('/read', async (req, res) => {
-    await notifier.markAllRead(req.user);
+  router.post('/read', validate({ body: readBody }), async (req, res) => {
+    await notifier.markRead(req.user, req.valid.body.until);
     res.status(204).end();
   });
 

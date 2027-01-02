@@ -255,6 +255,8 @@ describe('notas de crédito', () => {
     const second = JSON.stringify(t.ctx.mailer.sent);
     expect(second).toContain('Hubo que corregir tu factura: se anuló la factura C');
     expect(second).not.toContain('Se canceló un turno');
+    // No promete otra factura: puede que la haya anulado para sacar un turno cargado por error.
+    expect(second).toContain('Si hay que volver a facturar esos turnos, te va a llegar una factura nueva.');
   });
 
   it('el PDF es una nota de crédito y dice qué factura anula', async () => {

@@ -17,7 +17,7 @@ export function createUsersService({ notifier, clock = () => new Date(), hooks =
     const now = localNow(instant);
     const [users, debts, ahead] = await Promise.all([
       userDao.findMany({ role, status }),
-      reservationDao.debts(now.date),
+      reservationDao.debts(now),
       reservationDao.countAheadByTenant(now, instant),
     ]);
     const byUser = new Map(debts.map((d) => [String(d._id), d]));
@@ -33,7 +33,7 @@ export function createUsersService({ notifier, clock = () => new Date(), hooks =
     });
   }
 
-  /** La administradora cambia el precio arreglado o los datos fiscales de una profesional. */
+  /** La administradora cambia el precio arreglado, el teléfono o los datos fiscales de una profesional. */
   async function updateProfile(id, { category: _unused, ...patch }) {
     const user = await get(id);
     if (user.role !== 'tenant') throw badRequest('Solo se cambian los datos de los profesionales.');

@@ -3,8 +3,9 @@ import { EmailLog } from './models/email-log.model.js';
 
 /** Avisos de la campanita y registro de mails enviados. */
 class NotificationMongoDao {
-  create(userId, text) {
-    return Notification.create({ user: userId, text });
+  /** link: a dónde lleva, { label, path }, o null. */
+  create(userId, text, link = null) {
+    return Notification.create({ user: userId, text, ...(link && { link }) });
   }
 
   existsSince(userId, text, since) {
@@ -19,8 +20,10 @@ class NotificationMongoDao {
     return Notification.countDocuments({ user: userId, read: false });
   }
 
-  markAllRead(userId) {
-    return Notification.updateMany({ user: userId, read: false }, { read: true });
+  /** until: hasta el de qué hora (sin eso, todos). */
+  markRead(userId, until) {
+    const shown = until && { createdAt: { $lte: until } };
+    return Notification.updateMany({ user: userId, read: false, ...shown }, { read: true });
   }
 
   logEmail(data) {

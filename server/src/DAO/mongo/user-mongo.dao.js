@@ -1,5 +1,12 @@
 import { User } from './models/user.model.js';
 
+/** Otra contraseña: borra el link para restablecerla y cierra las otras sesiones (sube tokenVersion). */
+const newPassword = (passwordHash) => ({
+  $set: { passwordHash },
+  $unset: { resetTokenHash: 1, resetTokenExpires: 1 },
+  $inc: { tokenVersion: 1 },
+});
+
 class UserMongoDao {
   findById(id) {
     return User.findById(id);
@@ -13,6 +20,11 @@ class UserMongoDao {
   /** Para el login: incluye el hash de la contraseña. */
   findByEmailWithPassword(email) {
     return User.findOne({ email }).select('+passwordHash +tokenVersion');
+  }
+
+  /** Para cambiar la contraseña sabiendo la de ahora. */
+  findByIdWithPassword(id) {
+    return User.findById(id).select('+passwordHash');
   }
 
   findByEmail(email) {
@@ -63,7 +75,7 @@ class UserMongoDao {
     return User.findOneAndUpdate({ _id: id }, { $set: { emailVerified: true } }, { returnDocument: 'after' });
   }
 
-  /** Precio arreglado y datos fiscales (los cambia la administradora). */
+  /** Los datos que cambia la administradora (precio arreglado, teléfono, los fiscales) o la profesional desde «Tu cuenta». */
   updateProfile(id, patch) {
     return User.findByIdAndUpdate(id, { $set: patch }, { returnDocument: 'after' });
   }
@@ -85,17 +97,18 @@ class UserMongoDao {
     return User.findOne({ resetTokenHash: hash, resetTokenExpires: { $gt: now } });
   }
 
-  /** Cambia la contraseña, borra el token y cierra las otras sesiones (sube tokenVersion). */
+  /** Con el link que le llegó por mail. */
   resetPassword(id, passwordHash) {
-    return User.findByIdAndUpdate(
-      id,
-      {
-        $set: { passwordHash },
-        $unset: { resetTokenHash: 1, resetTokenExpires: 1 },
-        $inc: { tokenVersion: 1 },
-      },
-      { returnDocument: 'after' },
-    ).select('+tokenVersion');
+    return User.findByIdAndUpdate(id, newPassword(passwordHash), { returnDocument: 'after' }).select(
+      '+tokenVersion',
+    );
+  }
+
+  /** Sabiendo la de ahora: solo si sigue siendo esa (currentHash). Si entre medio se cambió desde otro lado, null. */
+  changePassword(id, currentHash, passwordHash) {
+    return User.findOneAndUpdate({ _id: id, passwordHash: currentHash }, newPassword(passwordHash), {
+      returnDocument: 'after',
+    }).select('+tokenVersion');
   }
 }
 

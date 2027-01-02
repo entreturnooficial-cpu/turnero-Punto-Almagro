@@ -9,7 +9,6 @@ import { Block, Reservation, WaitlistEntry, Window } from '../src/DAO/mongo/mode
 const H = (h) => h * 60;
 const [TUE_1, TUE_8, TUE_15, TUE_22] = ['2026-12-01', '2026-12-08', '2026-12-15', '2026-12-22'];
 const SUNDAY = '2026-12-13';
-const FREED = '¡Se liberó un horario que esperabas!';
 
 describe('bloqueos de la administradora', () => {
   let t;
@@ -48,12 +47,12 @@ describe('bloqueos de la administradora', () => {
     });
   const wait = (who, date, start = 8, end = start + 4) =>
     who.post('/api/waitlist/toggle').send({ boxId: t.b1, date, start: H(start), end: H(end) });
-  /** Los avisos de lista de espera que le llegaron, con el día de cada uno. */
+  /** Los avisos de lista de espera que le llegaron, con los días de cada uno. */
   const noticesTo = (who) =>
     t.ctx.mailer
       .to(`${who}@demo.com`)
-      .filter((m) => m.subject.startsWith(FREED))
-      .map((m) => m.text.match(/(\d+ de \w+)/)[1]);
+      .filter((m) => /^¡Se liber(ó|aron) /.test(m.subject))
+      .map((m) => m.text.match(/\d+ de \w+/g).join(' y '));
 
   describe('todas las semanas, con bloqueos sueltos más adelante', () => {
     it('se queda con los que le quedan adentro: no hay dos encimados, y liberar el día lo libera', async () => {
@@ -142,7 +141,7 @@ describe('bloqueos de la administradora', () => {
   });
 
   describe('al quitar un bloqueo de todas las semanas', () => {
-    it('avisa a quienes esperaban en cada fecha que se libera, una sola vez', async () => {
+    it('avisa a quienes esperaban en las fechas que se liberan: un solo mail a cada una, una sola vez', async () => {
       const { body } = await weekly('2026-11-24', 8, 12); // desde ayer
       await lift(body.block.id, `?scope=day&date=${TUE_22}`);
       await block(TUE_22, 8, 12); // ese día sigue bloqueado por otro lado
@@ -159,7 +158,7 @@ describe('bloqueos de la administradora', () => {
       });
 
       expect((await lift(body.block.id, '?scope=all')).status).toBe(200);
-      expect(noticesTo('laura')).toEqual(['1 de diciembre', '15 de diciembre']);
+      expect(noticesTo('laura')).toEqual(['1 de diciembre y 15 de diciembre']);
       expect(noticesTo('martin')).toEqual(['15 de diciembre']);
       const left = await WaitlistEntry.find().sort({ date: 1 });
       expect(left.map((e) => e.date)).toEqual(['2026-11-24', TUE_22]);

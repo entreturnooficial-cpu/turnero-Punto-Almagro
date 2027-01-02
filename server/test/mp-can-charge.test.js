@@ -45,6 +45,31 @@ describe('si se puede cobrar: lo que dice la cuenta es lo que pasa al reservar',
   });
 });
 
+describe('el mail de un turno que ya pasó y quedó debiendo', () => {
+  it.each([
+    ['conectada, manda a pagarlo por Mercado Pago', {}, 'El saldo lo podés pagar por Mercado Pago'],
+    ['caída, a arreglarlo con la administración', { status: 'caida' }, 'El saldo arreglalo con la admin'],
+  ])('con la cuenta %s', async (_name, account, text) => {
+    const ctx = appWith(OAUTH);
+    const { boxes, users } = await seed();
+    await connected(account);
+    const yanina = await loginAs(ctx.app, 'yanina');
+    const res = await yanina.post('/api/bookings/admin').send({
+      tenantId: String(users.laura._id),
+      boxId: String(boxes[0]._id),
+      date: '2026-11-24',
+      start: H(8),
+      end: H(12),
+      charge: 'sena',
+      late: true,
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const [mail] = ctx.mailer.to('laura@demo.com');
+    expect(mail.subject).toMatch(/^Anotamos un turno tuyo/);
+    expect(mail.text).toContain(text);
+  });
+});
+
 describe('desconectar con alguien pagando', () => {
   it('dice hasta qué hora hay que esperar, y pasada esa hora deja', async () => {
     const ctx = appWith(OAUTH);

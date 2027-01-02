@@ -101,6 +101,16 @@ describe('buildDayItems', () => {
     expect(isSlotFree(day('2026-11-26', { blocks: [{ start: H(9), end: H(10) }] }), H(8), H(12))).toBe(false);
   });
 
+  it('con late también valen los que ya pasaron, si nadie los tomó', () => {
+    const late = (over, start = H(8), end = H(12)) =>
+      isSlotFree(day('2026-11-25', over), start, end, { late: true });
+    expect(late()).toBe(true); // empezó hace dos horas
+    expect(late({}, H(12), H(16))).toBe(true);
+    expect(late({}, H(8), H(10))).toBe(false);
+    expect(late({ reservations: [{ start: H(8), end: H(12) }] })).toBe(false);
+    expect(isSlotFree(day('2026-11-22'), H(8), H(12), { late: true })).toBe(false); // domingo
+  });
+
   it('isFreeRange no deja publicar sobre turnos, reservas o bloqueos', () => {
     const blocked = day('2026-11-26', { blocks: [{ start: H(8), end: H(14) }] });
     expect(isFreeRange(blocked, H(14), H(16))).toBe(true);

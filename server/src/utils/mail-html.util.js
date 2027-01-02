@@ -46,13 +46,15 @@ const paragraph = (html) =>
 
 /* ---------- Renglones ---------- */
 
-// "Box 2 · Martes 1 de diciembre · 08:00 a 12:00", con "• ", "Antes: " o "Ahora: " adelante.
-const TURN = /^(?:• |(Antes|Ahora): )?(.+) · (\p{L}+) (\d{1,2}) de (\p{L}+) · (\d\d:\d\d a \d\d:\d\d)$/u;
+// "Box 2 · Martes 1 de diciembre · 08:00 a 12:00", con "• ", "Antes: " o "Ahora: " adelante y, si se pagó, cuánto al final.
+// Uno de hace rato dice el año: "Martes 13 de enero de 2026".
+const TURN =
+  /^(?:• |(Antes|Ahora): )?(.+) · (\p{L}+) (\d{1,2}) de (\p{L}+(?: de \d{4})?) · (\d\d:\d\d a \d\d:\d\d)(?: · (\$[\d.]+))?$/u;
 const FACT =
-  /^(Teléfono|Mail|CAE|Abonado|Saldo|Saldo a abonar antes de(?:l| cada) turno|Devolución a realizar): (.+)$/;
+  /^(Teléfono|Mail|CAE|Abonado|Saldo|Total|Saldo a abonar antes de(?:l| cada) turno|Devolución a realizar): (.+)$/;
 
-/** Un turno: la hojita del calendario (como en la app) y al lado el box y el horario. */
-function turnCard([, when, box, day, number, month, hours]) {
+/** Un turno: la hojita del calendario (como en la app) y al lado el box, el horario y lo que se pagó, si lo dice. */
+function turnCard([, when, box, day, number, month, hours, amount]) {
   const old = when === 'Antes';
   const color = old ? C.muted : C.accent;
   const strike = old ? 'text-decoration:line-through;' : '';
@@ -65,7 +67,7 @@ function turnCard([, when, box, day, number, month, hours]) {
     `margin:0 0 16px;background:${C.soft};border:1px solid ${C.line};border-left:4px solid ${old ? C.line : C.accent};border-radius:10px;border-collapse:separate;`,
     `<tr>
 <td width="58" align="center" valign="middle" style="padding:14px 0 14px 14px;">${sheet(12, esc(day.slice(0, 3).toUpperCase()))}${sheet(26, number)}${sheet(12, esc(month.slice(0, 3).toUpperCase()))}</td>
-<td valign="middle" style="padding:14px 16px;">${label}<div style="${FONT}font-size:18px;line-height:1.35;font-weight:700;color:${old ? C.muted : C.ink};${strike}">${esc(box)}</div><div style="${FONT}font-size:15px;line-height:1.45;color:${C.muted};${strike}">${esc(`${day} ${number} de ${month}`)}<br>${hours}</div></td>
+<td valign="middle" style="padding:14px 16px;">${label}<div style="${FONT}font-size:18px;line-height:1.35;font-weight:700;color:${old ? C.muted : C.ink};${strike}">${esc(box)}</div><div style="${FONT}font-size:15px;line-height:1.45;color:${C.muted};${strike}">${esc(`${day} ${number} de ${month}`)}<br>${hours}${amount ? ` · <strong style="color:${C.ink};">${amount}</strong>` : ''}</div></td>
 </tr>`,
   );
 }

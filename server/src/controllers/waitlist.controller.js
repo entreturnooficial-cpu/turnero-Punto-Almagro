@@ -9,7 +9,7 @@ export function waitlistController({ waitlistService }) {
   router.use(requireAuth, requireRole('tenant'), requireApproved);
 
   router.post('/toggle', validate({ body: waitlistToggleBody }), async (req, res) => {
-    res.json({ waiting: await waitlistService.toggle(req.user, req.valid.body) });
+    res.json(await waitlistService.toggle(req.user, req.valid.body));
   });
 
   router.get('/mine', async (req, res) => {

@@ -1,13 +1,29 @@
 import { WaitlistEntry } from './models/waitlist.model.js';
 
 class WaitlistMongoDao {
-  /** Saca a la persona de la lista de ese horario. Devuelve la entrada borrada, o null si no estaba. */
-  remove({ userId, boxId, date, start, end }) {
-    return WaitlistEntry.findOneAndDelete({ user: userId, box: boxId, date, start, end });
+  /** Anota a la persona en esos horarios de un box: [{ date, start, end }]. Los que ya esperaba quedan como estaban. */
+  async add({ userId, boxId }, slots) {
+    const filters = slots.map((slot) => ({ user: userId, box: boxId, ...slot }));
+    try {
+      await WaitlistEntry.bulkWrite(
+        filters.map((filter) => ({ updateOne: { filter, update: {}, upsert: true } })),
+        { ordered: false },
+      );
+    } catch (err) {
+      if (err?.code !== 11000) throw err; // doble clic: ya quedó anotada
+    }
   }
 
-  create({ userId, boxId, date, start, end }) {
-    return WaitlistEntry.create({ user: userId, box: boxId, date, start, end });
+  /** Saca a la persona de la lista de ese horario. Devuelve cuántas esperas borró: 0 si no estaba. */
+  async remove({ userId, boxId }, { date, start, end }) {
+    const { deletedCount } = await WaitlistEntry.deleteOne({ user: userId, box: boxId, date, start, end });
+    return deletedCount;
+  }
+
+  /** Lo mismo con todo lo que espera en ese box entre dos fechas. */
+  async removeBetween({ userId, boxId }, { from, to }) {
+    const filter = { user: userId, box: boxId, date: { $gte: from, $lte: to } };
+    return (await WaitlistEntry.deleteMany(filter)).deletedCount;
   }
 
   findByUser(userId) {

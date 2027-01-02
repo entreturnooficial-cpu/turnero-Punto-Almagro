@@ -1,28 +1,19 @@
 import { z } from 'zod';
 import { isValidCuit, IVA_CONDITIONS } from '../utils/cuit.util.js';
-import { emailField } from './common.validation.js';
+import { emailField, phoneField, textField } from './common.validation.js';
 
 const email = emailField();
 const password = z
   .string({ error: 'Ingresá una contraseña.' })
   .min(8, 'La contraseña tiene que tener al menos 8 caracteres.')
   .max(200, 'La contraseña es demasiado larga.');
-const text = (label, max = 120) =>
-  z
-    .string({ error: `Completá ${label}.` })
-    .trim()
-    .min(1, `Completá ${label}.`)
-    .max(max, `Acortá ${label}: entran hasta ${max} letras.`);
 
 export const registerSchema = z.object({
-  name: text('tu nombre'),
+  name: textField('tu nombre'),
   email,
   password,
-  phone: text('tu teléfono', 40).refine(
-    (v) => v.replace(/\D/g, '').length >= 8,
-    'Revisá el teléfono: tiene que tener al menos 8 números.',
-  ),
-  profession: text('tu profesión'),
+  phone: phoneField('tu teléfono'),
+  profession: textField('tu profesión'),
   cuit: z
     .string({ error: 'Completá tu CUIT.' })
     .trim()
@@ -52,3 +43,19 @@ export const resetSchema = z.object({
   token: z.string().min(20, 'El link no es válido.').max(200),
   password,
 });
+
+/** Lo que cada profesional puede cambiar de su cuenta. El domicilio, una vez cargado, no se puede vaciar: va en la factura. */
+export const profileSchema = z
+  .object({ phone: phoneField('tu teléfono'), address: textField('tu domicilio fiscal', 200) })
+  .partial()
+  .strict();
+
+export const changePasswordSchema = z
+  .object({
+    current: z
+      .string({ error: 'Ingresá tu contraseña actual.' })
+      .min(1, 'Ingresá tu contraseña actual.')
+      .max(200),
+    password,
+  })
+  .strict();

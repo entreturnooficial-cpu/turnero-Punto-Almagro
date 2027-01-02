@@ -278,7 +278,7 @@ describe('pagos que llegan tarde o de más', () => {
     expect(mp.refunds).toEqual([{ paymentId, amount: 10000 }]);
     expect(ctx.mailer.to('laura@demo.com')[0].subject).toBe('Te devolvemos $10.000');
     expect(ctx.mailer.to('yanina@demo.com')[0].subject).toMatch(
-      /^Devolver pago de un equipo: Laura Gómez · /,
+      /^Se devuelve el pago de un equipo: Laura Gómez · /,
     );
   });
 

@@ -54,15 +54,33 @@ export const creditNoteAsInvoice = (invoice) => ({
   caeDue: invoice.creditNote.caeDue,
 });
 
+/** Lo que tiene la letra del PDF: el resto (un emoji, un acento que se pegó separado) le vuelve ilegible todo el renglón. */
+const UNKNOWN = /[^\s\x20-\x7e\xa1-\xff€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ\u2010\u2011]/gu;
+/** Un nombre o un domicilio, con lo que se puede escribir: de una letra rara queda la común, si la hay («č» → «c»). */
+const legible = (text) =>
+  String(text ?? '')
+    .normalize('NFC')
+    .replace(UNKNOWN, (char) => char.normalize('NFKD').replace(/[^\x20-\x7e]/g, ''))
+    .replace(/\s+/g, ' ')
+    .trim();
+
 const SMALLEST = 7;
 /** Escribe un texto sin pasarse de su lugar: si no entra, achica la letra; si con la más chica tampoco, lo corta con «…». */
-function fit(doc, text, x, y, { size, width, height }) {
+function fit(doc, value, x, y, { size, width, height }) {
+  const text = legible(value);
   let s = size;
   while (s > SMALLEST && doc.fontSize(s).heightOfString(text, { width }) > height) s -= 0.5;
   doc.fontSize(s).text(text, x, y, { width, height, ellipsis: true }).fontSize(size);
 }
 
 const DETAIL_HEIGHT = 221; // lo que entra arriba del código QR: 22 renglones de 10
+
+/** Qué se alquiló, como va en el detalle. Al espacio que se llama justo «Consultorio» no hace falta nombrarlo otra vez. */
+const rentedSpace = (name) => {
+  const space = legible(name);
+  return `Alquiler de consultorio${/^(consultorio)?$/i.test(space) ? '' : ` (${space})`}`;
+};
+const rentedMachine = (name) => `Alquiler de equipo${legible(name) && ` (${legible(name)})`}`;
 
 export async function renderInvoicesPdf(items, { compress = true } = {}) {
   const doc = new PDFDocument({ size: 'A4', margin: 36, compress, autoFirstPage: false });
@@ -189,20 +207,22 @@ export async function renderInvoicesPdf(items, { compress = true } = {}) {
     const time = (minutes) =>
       `${Math.floor(minutes / 60)}${minutes % 60 ? `:${String(minutes % 60).padStart(2, '0')}` : ''}`;
     const when = (date, { start, end }) => `${dateLabel(date)}, ${time(start)} a ${time(end)}`;
-    // Cada máquina alquilada por horas va en su renglón, con las suyas; el del espacio, sin lo que salieron.
+    // Cada máquina alquilada por horas va en su renglón, con las suyas; el del espacio, sin lo que salieron. Las que van todo
+    // el turno están en el precio del espacio. group: con cuáles se suma si no entran todos.
     let lines = (invoice.items ?? []).flatMap((item) => {
       const rentals = item.rentals ?? [];
-      const extra = item.machines?.length ? ` + ${item.machines.join(', ')}` : '';
+      const included = (item.machines ?? []).map(legible).filter(Boolean).join(', ');
+      const extra = included && ` + ${included}`;
       return [
         {
-          group: item.space,
-          label: `${item.space} — ${when(item.date, item)}${extra}`,
+          label: `${rentedSpace(item.space)} — ${when(item.date, item)}${extra}`,
+          group: rentedSpace(item.space) + extra,
           hours: item.hours,
           amount: rentals.reduce((rest, m) => rest - m.amount, item.amount),
         },
         ...rentals.map((m) => ({
-          group: m.name,
-          label: `${m.name} — ${when(item.date, m)}`,
+          label: `${rentedMachine(m.name)} — ${when(item.date, m)}`,
+          group: rentedMachine(m.name),
           hours: m.hours,
           amount: m.amount,
         })),
@@ -212,25 +232,24 @@ export async function renderInvoicesPdf(items, { compress = true } = {}) {
     doc.font('Helvetica').fontSize(7);
     const one = doc.currentLineHeight(true);
     const heightOf = (line) => 10 + doc.heightOfString(line.label, { width: 240 }) - one;
-    if (lines.reduce((sum, line) => sum + heightOf(line), 0) > DETAIL_HEIGHT) {
+    const fits = (list) => list.reduce((sum, line) => sum + heightOf(line), 0) <= DETAIL_HEIGHT;
+    const add = (to, line) => {
+      to.hours += line.hours;
+      to.amount += line.amount;
+    };
+    if (!fits(lines)) {
       const grouped = new Map();
       for (const line of lines) {
         const group = grouped.get(line.group) ?? { label: line.group, hours: 0, amount: 0 };
-        group.hours += line.hours;
-        group.amount += line.amount;
+        add(group, line);
         grouped.set(line.group, group);
       }
       lines = [...grouped.values()];
-      if (lines.length > 22) {
-        const rest = lines.slice(21).reduce(
-          (acc, line) => ({
-            label: 'Otros espacios',
-            hours: acc.hours + line.hours,
-            amount: acc.amount + line.amount,
-          }),
-          { hours: 0, amount: 0 },
-        );
-        lines = [...lines.slice(0, 21), rest];
+      // Si ni sumados entran (un nombre largo ocupa dos renglones), los últimos van juntos.
+      const rest = { label: 'Alquiler de consultorio (otros)', hours: 0, amount: 0 };
+      if (!fits(lines)) {
+        while (!fits([...lines, rest])) add(rest, lines.pop());
+        lines.push(rest);
       }
     }
     if (!lines.length)

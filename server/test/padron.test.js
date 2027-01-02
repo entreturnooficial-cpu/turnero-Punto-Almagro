@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import request from 'supertest';
-import { makeApp, agent, seed, loginAs } from './helpers.js';
+import { makeApp, agent, seed, loginAs, FIXED_NOW } from './helpers.js';
 import { crearArcaSimulado } from './support/arca-simulado.js';
 import { Box, Invoice, Reservation, Settings, User } from '../src/DAO/mongo/models/index.js';
 
@@ -221,5 +221,32 @@ describe('la factura sale con el nombre que tiene ARCA', () => {
     expect(r.emitidas).toHaveLength(2);
     expect(t.sim.cuantos('getPersona')).toBe(1);
     expect((await Invoice.find()).map((i) => i.receptorName ?? null)).toEqual([null, null]);
+  });
+
+  it('tampoco se insiste en el pedido de la que sigue, por 10 minutos', async () => {
+    const t = conArca();
+    const ids = await conTurnos();
+    const yanina = await loginAs(t.app, 'yanina');
+    const after = (minutes) => t.setNow(new Date(FIXED_NOW.getTime() + minutes * 60_000));
+    /** Le factura un turno de ese día y devuelve con qué nombre salió. */
+    const bill = async (id, date = '2026-10-05') => {
+      const body = { from: date, to: date, tenant: String(id) };
+      const [issued] = (await yanina.post('/api/invoices/run').send(body)).body.emitidas;
+      return (await Invoice.findById(issued.id)).receptorName ?? null;
+    };
+    const model = (await Reservation.findOne({ tenant: ids.paula })).toObject();
+    for (const date of ['2026-10-06', '2026-10-07'])
+      await Reservation.create({ ...model, _id: undefined, date });
+    t.sim.fallar('getPersona', 'cortar');
+    expect(await bill(ids.martin)).toBeNull();
+    expect(await bill(ids.paula)).toBeNull();
+    after(9);
+    expect(await bill(ids.paula, '2026-10-06')).toBeNull();
+    expect(t.sim.cuantos('getPersona')).toBe(1);
+    // «Traer de ARCA» lo toca ella: le pregunta igual.
+    expect((await yanina.post('/api/invoices/padron').send({ cuit: PAULA })).body.ok).toBe(true);
+    after(10);
+    expect(await bill(ids.paula, '2026-10-07')).toBe('HERRERA PAULA');
+    expect(t.sim.cuantos('getPersona')).toBe(3);
   });
 });

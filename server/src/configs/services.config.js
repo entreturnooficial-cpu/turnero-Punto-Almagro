@@ -18,6 +18,7 @@ import { createMachinesService } from '../services/machines.service.js';
 import { createBookingsService } from '../services/bookings.service.js';
 import { createCancellationsService } from '../services/cancellations.service.js';
 import { createPaymentsService } from '../services/payments.service.js';
+import { createLedgerService } from '../services/ledger.service.js';
 import { createWaitlistService } from '../services/waitlist.service.js';
 import { createStatsService } from '../services/stats.service.js';
 import { createJobsService } from '../services/jobs.service.js';
@@ -42,7 +43,7 @@ export function createServices({
 }) {
   const settingsService = createSettingsService({ clock });
   const brandingService = createBrandingService({ env, storage, settingsService, clock });
-  const notifier = createNotificationsService({ mailer, logger, brandingService });
+  const notifier = createNotificationsService({ env, mailer, logger, brandingService });
   const mpAccountService = createMpAccountService({
     env,
     logger,
@@ -52,11 +53,13 @@ export function createServices({
     factory: mpFactory,
     fixed: mp,
   });
-  const hooks = {}; // reacciones a cambios: hooks.slotFreed avisa a la lista de espera
+  const hooks = {}; // reacciones a cambios: hooks.slotFreed y slotsFreed avisan a la lista de espera
   const availabilityService = createAvailabilityService({ settingsService, clock, hooks });
   const refundsService = createRefundsService({ logger, notifier, clock, mpGateway: mpAccountService });
   const machinesService = createMachinesService({ settingsService, availabilityService, clock });
-  const answerLink = `${env.CLIENT_URL}/mis-reservas`; // donde la profesional responde un cambio de box
+  const invoicesService = createInvoicesService({ env, logger, notifier, clock, settingsService, arca });
+  // Donde la profesional responde un cambio de box.
+  const answerLink = (r) => `${env.CLIENT_URL}/mis-reservas?turno=${r._id}`;
   const bookingsService = createBookingsService({
     answerLink,
     settingsService,
@@ -66,9 +69,12 @@ export function createServices({
     clock,
     hooks,
     refundsService,
+    invoicesService,
+    canCharge: () => paymentsService.canCharge(),
   });
   const waitlistService = createWaitlistService({ availabilityService, notifier, logger });
   hooks.slotFreed = waitlistService.onSlotFreed; // cada vez que se libera un turno
+  hooks.slotsFreed = waitlistService.onSlotsFreed; // si se liberan varios juntos: a cada persona, un solo aviso
 
   const backupService = createBackupService({ env, logger, mailer, notifier, clock, storage });
   const paymentsService = createPaymentsService({
@@ -83,7 +89,6 @@ export function createServices({
     refundsService,
     clock,
   });
-  const invoicesService = createInvoicesService({ env, logger, notifier, clock, settingsService, arca });
   // Cuando la administradora aprueba una cuenta, su domicilio fiscal se trae de ARCA (sin hacerla esperar).
   hooks.tenantApproved = (user) => invoicesService.fillAddressFromArca(user);
   const cancellationsService = createCancellationsService({
@@ -92,6 +97,7 @@ export function createServices({
     availabilityService,
     machinesService,
     bookingsService,
+    invoicesService,
     notifier,
     hooks,
     clock,
@@ -103,7 +109,7 @@ export function createServices({
     hooks,
     mailer,
     notifier,
-    authService: createAuthService({ env, notifier, settingsService }),
+    authService: createAuthService({ env, logger, notifier, settingsService }),
     usersService: createUsersService({ notifier, clock, hooks }),
     settingsService,
     brandingService,
@@ -132,6 +138,7 @@ export function createServices({
       backupService,
     }),
     paymentsService,
+    ledgerService: createLedgerService(),
     cancellationsService,
   };
 }

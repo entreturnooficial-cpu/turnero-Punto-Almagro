@@ -751,7 +751,7 @@ describe('cambiar un turno de día', () => {
       const mail = mails('laura').at(-1);
       expect(mail.subject).toMatch(/^Te cambiamos de consultorio, ¿te sirve\?/);
       expect(mail.text).toMatch(/Antes: Box 2 .*\nAhora: Box 3 /);
-      expect(mail.text).toMatch(/\/mis-reservas\n/);
+      expect(mail.text).toContain(`/mis-reservas?turno=${r.id}\n`);
       expect(await waiting()).toEqual([r.id]);
     });
 
@@ -961,6 +961,82 @@ describe('devoluciones automáticas por Mercado Pago', () => {
     mp.failRefunds = false;
     expect((await t.yanina.post(`/api/refunds/${refund._id}/retry`)).body.refund.status).toBe('hecha');
     expect((await Reservation.findById(id)).cancel.refunded).toBe(true);
+  });
+
+  it('si una parte volvió sola, «Ya la devolví» cuenta solo lo que tiene que devolver ella', async () => {
+    const res = await t.book(t.laura, { method: 'mp', dates: ['2026-12-10'], payType: 'sena' });
+    const { id, deposit, total } = res.body.reservations[0];
+    await webhook(t.ctx.app, mp.pay(res.body.checkout.id, deposit));
+    await t.yanina.post(`/api/bookings/${id}/balance`).send({ method: 'efectivo' });
+    expect((await t.yanina.post(`/api/bookings/${id}/cancel`)).status).toBe(200);
+    expect(mp.refunds.map((x) => x.amount)).toEqual([deposit]);
+    expect((await t.yanina.post(`/api/bookings/${id}/refunded`)).body.reservation.cancel.refunded).toBe(true);
+    const said = t.ctx.mailer.to('laura@demo.com').filter((m) => m.subject.startsWith('Te devolvimos'));
+    const pesos = (n) => `$${n.toLocaleString('es-AR')}`;
+    expect(said.map((m) => m.subject)).toEqual([
+      `Te devolvimos ${pesos(deposit)}`,
+      `Te devolvimos ${pesos(total - deposit)}`,
+    ]);
+    expect(said[1].text).toContain(
+      `Ya te devolvimos ${pesos(total - deposit)} en efectivo por la reserva cancelada`,
+    );
+    expect(said[1].text).not.toMatch(/Puede tardar/);
+  });
+
+  it('si lo de Mercado Pago todavía está saliendo, lo que devolvió ella queda anotado y se le avisa', async () => {
+    const res = await t.book(t.laura, { method: 'mp', dates: ['2026-12-10'], payType: 'sena' });
+    const { id, deposit } = res.body.reservations[0];
+    await webhook(t.ctx.app, mp.pay(res.body.checkout.id, deposit));
+    await t.yanina.post(`/api/bookings/${id}/balance`).send({ method: 'efectivo' });
+    await t.yanina.post(`/api/bookings/${id}/cancel`);
+    await Refund.updateOne({ method: 'mp' }, { status: 'procesando' });
+    t.ctx.mailer.sent.length = 0;
+    const first = await t.yanina.post(`/api/bookings/${id}/refunded`);
+    expect(first.status, JSON.stringify(first.body)).toBe(200);
+    expect(first.body.reservation.cancel.refunded).toBe(false);
+    expect(await Refund.findOne({ method: 'manual' })).toMatchObject({ status: 'hecha', doneBy: 'admin' });
+    expect(t.ctx.mailer.to('laura@demo.com').map((m) => m.subject)).toEqual([
+      expect.stringMatching(/^Te devolvimos /),
+    ]);
+    // De lo que falta ya no le toca nada a ella.
+    const again = await t.yanina.post(`/api/bookings/${id}/refunded`);
+    expect(again.body.error.message).toBe('Esa devolución la está haciendo el sistema por Mercado Pago.');
+  });
+
+  it('si Mercado Pago no pudo con su parte, «Ya la devolví» no la da por hecha: se sigue intentando', async () => {
+    const res = await t.book(t.laura, { method: 'mp', dates: ['2026-12-10'], payType: 'sena' });
+    const { id, deposit, total } = res.body.reservations[0];
+    await webhook(t.ctx.app, mp.pay(res.body.checkout.id, deposit));
+    await t.yanina.post(`/api/bookings/${id}/balance`).send({ method: 'efectivo' });
+    mp.failRefunds = true;
+    await t.yanina.post(`/api/bookings/${id}/cancel`);
+    // El detalle lo dice todo junto: lo de ella y lo que no salió.
+    const detail = async (who = t.yanina) => (await who.get(`/api/bookings/${id}`)).body.reservation;
+    expect(await detail()).toMatchObject({
+      cancel: { refund: total, refunded: false },
+      refundLeft: { own: total - deposit, failed: deposit, done: 0 },
+    });
+    expect(await detail(t.laura)).not.toHaveProperty('refundLeft');
+    const marked = await t.yanina.post(`/api/bookings/${id}/refunded`);
+    expect(marked.body.reservation.cancel.refunded).toBe(false);
+    expect((await detail()).refundLeft).toEqual({ own: 0, failed: deposit, done: total - deposit });
+    expect((await t.yanina.post(`/api/bookings/${id}/refunded`)).status).toBe(409); // de ella no queda nada
+    expect(mp.refunds).toEqual([]);
+    mp.failRefunds = false;
+    t.ctx.setNow(new Date(FIXED_NOW.getTime() + 11 * 60 * 1000));
+    await t.ctx.services.jobsService.processRefunds();
+    expect(mp.refunds.map((x) => x.amount)).toEqual([deposit]);
+    expect(await detail()).toMatchObject({ cancel: { refunded: true } });
+    expect(await detail()).not.toHaveProperty('refundLeft');
+  });
+
+  it('una cancelada de antes, sin el detalle de la devolución, es toda de ella', async () => {
+    const id = await paidByMp();
+    await t.laura.post(`/api/bookings/${id}/cancel`);
+    await Refund.deleteMany({});
+    await Reservation.updateOne({ _id: id }, { 'cancel.refunded': false });
+    const left = (await t.yanina.get(`/api/bookings/${id}`)).body.reservation.refundLeft;
+    expect(left).toEqual({ own: 40000, failed: 0, done: 0 });
   });
 
   describe('la diferencia al pasar el turno a un consultorio más barato', () => {

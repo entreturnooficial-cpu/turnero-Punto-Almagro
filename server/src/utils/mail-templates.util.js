@@ -1,4 +1,4 @@
-import { fmtDate, fmtDateShort, range } from './time.util.js';
+import { daysBetween, fmtDate, fmtDateShort, range } from './time.util.js';
 import { money } from './money.util.js';
 import { isRented } from './machine.util.js';
 
@@ -13,19 +13,34 @@ import { isRented } from './machine.util.js';
 
 const look = (tag, tone, label, path) => ({ tag, tone, ...(path && { button: { label, path } }) });
 const lookLink = (tag, tone, label, url) => ({ tag, tone, button: { label, url } });
+/*
+ * A dónde llevan los botones, que son también los de la campanita (notifications.service.js). Los de un turno van derecho a
+ * ese: la página lo busca por ?turno=.
+ */
 const MIS_RESERVAS = ['Ver mis reservas', '/mis-reservas'];
+const MIS_FACTURAS = ['Ver mis facturas', '/mis-reservas?ver=facturas'];
+const miReserva = (r) => ['Ver el turno', `/mis-reservas?turno=${r._id}`];
 const DEVOLUCIONES = ['Ver devoluciones', '/admin/pagos'];
-const enAgenda = (r) => ['Ver en la agenda', `/admin/agenda?dia=${r.date}`];
+/** La que ya salió sola: no está entre las que faltan, está en lo que se devolvió. */
+const PAGOS = ['Ver en Pagos', '/admin/pagos'];
+const enAgenda = (r) => ['Ver en la agenda', `/admin/agenda?dia=${r.date}&turno=${r._id}`];
 
 const hour = (min) => (min % 60 ? `${Math.floor(min / 60)}:${String(min % 60).padStart(2, '0')}` : min / 60);
 /**
  * "Mar 5/1, 8 a 12 h": de qué turno se trata, en el asunto, después de « · ». La campanita muestra solo el asunto; en el
- * título del mail, lo que sigue a « · » se corta (abajo ya está la tarjeta del turno).
+ * título del mail, lo que sigue a « · » se corta (abajo ya está la tarjeta del turno). year: «2026», si hace falta decirlo.
  */
-const slot = (r) => `${fmtDateShort(r.date)}, ${hour(r.start)} a ${hour(r.end)} h`;
+const slot = (r, year = '') =>
+  `${fmtDateShort(r.date)}${year && `/${year.slice(2)}`}, ${hour(r.start)} a ${hour(r.end)} h`;
 /** Lo mismo, si son varios: "4 turnos desde el mar 5/1, 8 a 12 h". */
-const slots = (rs) =>
-  rs.length > 1 ? `${rs.length} turnos desde el ${slot(rs[0]).toLowerCase()}` : slot(rs[0]);
+const slots = (rs, year) =>
+  rs.length > 1 ? `${rs.length} turnos desde el ${slot(rs[0], year).toLowerCase()}` : slot(rs[0], year);
+
+const RECENT = 180; // en días: uno de diciembre contado en enero se entiende sin el año
+/** «2026», si ese turno es de otro año y de hace rato: sin eso, «Mar 13/1» parece el de la semana que viene. */
+const yearOf = ({ date }, today = date) =>
+  date.slice(0, 4) !== today.slice(0, 4) && daysBetween(date, today) > RECENT ? date.slice(0, 4) : '';
+const ofYear = (r, today) => (yearOf(r, today) ? ` de ${yearOf(r, today)}` : '');
 
 export const registroRecibido = (u) => [
   'Recibimos tu solicitud',
@@ -72,7 +87,11 @@ export const restablecerClave = (u, link) => [
 
 export const claveCambiada = (u) => [
   'Cambiaste tu contraseña',
-  `Hola ${u.name}:\n\nTu contraseña se cambió correctamente. Si no fuiste vos, comunicate enseguida con la administración.`,
+  `Hola ${u.name}:\n\nTu contraseña se cambió correctamente. Si no fuiste vos, ${
+    u.role === 'admin'
+      ? 'elegí otra enseguida: en Ingresar, tocá «¿Olvidaste tu contraseña?»'
+      : 'comunicate enseguida con la administración'
+  }.`,
   look('Tu cuenta', 'ok'),
 ];
 
@@ -80,6 +99,9 @@ export const claveCambiada = (u) => [
 
 /** "Box 2 · Martes 1 de diciembre · 08:00 a 12:00" (reservationText de la demo). Necesita el box poblado. */
 export const reservationText = (r) => `${r.box.name} · ${fmtDate(r.date)} · ${range(r.start, r.end)}`;
+/** Lo mismo, con el año si hace falta: «Martes 13 de enero de 2026». */
+const withYear = (r, today) =>
+  `${r.box.name} · ${fmtDate(r.date)}${ofYear(r, today)} · ${range(r.start, r.end)}`;
 
 /** Si no había pagado nada, la regla ya lo dice: no hace falta repetir que no hay devolución. */
 export const reservaCancelada = (t, r, refund, byAdmin) => [
@@ -91,7 +113,7 @@ export const reservaCancelada = (t, r, refund, byAdmin) => [
         ? '\nNo corresponde devolución.'
         : ''
   }`,
-  look('Tu reserva', 'danger', ...MIS_RESERVAS),
+  look('Tu reserva', 'danger', ...miReserva(r)),
 ];
 
 /** Qué tiene que hacer la administradora con lo que se devuelve: nada con lo de Mercado Pago (sale solo), pagar lo de efectivo. */
@@ -123,10 +145,13 @@ export const cancelacionParaAdmin = (t, r, refund, refunds) => [
   look('Cancelación', 'danger', ...refundsButton(refunds, r)),
 ];
 
-export const devolucionHecha = (t, r) => [
-  `Te devolvimos ${money(r.cancel.refund)}`,
-  `Hola ${t.name}:\n\nYa te devolvimos ${money(r.cancel.refund)} por la reserva cancelada:\n${reservationText(r)}\n\nPuede tardar unos días en verse reflejado.`,
-  look('Devolución', 'ok', ...MIS_RESERVAS),
+/** amount: lo que devolvió la administradora; si una parte volvió sola por Mercado Pago, de esa ya le llegó su mail. cash: en mano. */
+export const devolucionHecha = (t, r, { amount = r.cancel.refund, cash = false } = {}) => [
+  `Te devolvimos ${money(amount)}`,
+  `Hola ${t.name}:\n\nYa te devolvimos ${money(amount)}${cash ? ' en efectivo' : ''} por la reserva cancelada:\n${reservationText(r)}${
+    cash ? '' : '\n\nPuede tardar unos días en verse reflejado.'
+  }`,
+  look('Devolución', 'ok', ...miReserva(r)),
 ];
 
 /* ---------- Pagos (book y payBalance de la demo) ---------- */
@@ -151,7 +176,7 @@ const saldoText = (rs) => {
 export const reservaConfirmadaMP = (t, rs, each) => [
   `${rs.length > 1 ? 'Reservas confirmadas · ' : 'Reserva confirmada · '}${slots(rs)}`,
   `Hola ${t.name}:\n\n${rs.length > 1 ? 'Tus reservas quedaron confirmadas:' : 'Tu reserva quedó confirmada:'}\n${listOf(rs)}\n\n${pagoText(rs, each)} por Mercado Pago.${saldoText(rs)}\n\nRecordá dejar el espacio limpio y ordenado al terminar.`,
-  look('¡Listo!', 'ok', ...MIS_RESERVAS),
+  look('¡Listo!', 'ok', ...(rs.length > 1 ? MIS_RESERVAS : miReserva(rs[0]))),
 ];
 
 export const nuevaReservaParaAdmin = (t, rs, each) => [
@@ -160,15 +185,34 @@ export const nuevaReservaParaAdmin = (t, rs, each) => [
   look('Reserva nueva', 'ok', ...enAgenda(rs[0])),
 ];
 
-export const saldoRegistrado = (t, r, amount) => [
-  `Pago del saldo registrado · ${slot(r)}`,
-  `Hola ${t.name}:\n\nRegistramos el pago del saldo (${money(amount)}) de tu reserva:\n${reservationText(r)}\n\nYa está todo abonado.`,
-  look('Pago recibido', 'ok', ...MIS_RESERVAS),
+/** left: lo que todavía debe, si el turno pasó a salir más mientras lo pagaba. today: el día en que se manda. */
+export const saldoRegistrado = (t, r, amount, { left = 0, today } = {}) => [
+  `Pago del saldo registrado · ${slot(r, yearOf(r, today))}`,
+  `Hola ${t.name}:\n\nRegistramos el pago del saldo (${money(amount)}) de tu reserva:\n${withYear(r, today)}\n\n${
+    left > 0
+      ? `Todavía quedan ${money(left)} por pagar: el precio del turno cambió.`
+      : 'Ya está todo abonado.'
+  }`,
+  look('Pago recibido', 'ok', ...miReserva(r)),
 ];
 
-export const saldoPagadoParaAdmin = (t, r, amount) => [
-  `Saldo pagado: ${t.name} · ${slot(r)}`,
-  `${t.name} pagó el saldo de ${money(amount)} por Mercado Pago.\n${reservationText(r)}`,
+/** Los saldos de varios turnos que le pagó juntos a la administradora: un solo mail. paid: [{ r, amount }]. */
+export const saldosRegistrados = (t, paid, { today } = {}) => {
+  const list = paid.map(({ r, amount }) => `• ${withYear(r, today)} · ${money(amount)}`).join('\n');
+  const total = paid.reduce((sum, { amount }) => sum + amount, 0);
+  return [
+    `Pago de los saldos registrado · ${slots(
+      paid.map(({ r }) => r),
+      yearOf(paid[0].r, today),
+    )}`,
+    `Hola ${t.name}:\n\nRegistramos el pago en efectivo de estos saldos:\n${list}\n\nTotal: ${money(total)}.\n\nEsos turnos ya están abonados.`,
+    look('Pago recibido', 'ok', ...MIS_RESERVAS),
+  ];
+};
+
+export const saldoPagadoParaAdmin = (t, r, amount, { today } = {}) => [
+  `Saldo pagado: ${t.name} · ${slot(r, yearOf(r, today))}`,
+  `${t.name} pagó el saldo de ${money(amount)} por Mercado Pago.\n${withYear(r, today)}`,
   look('Pago recibido', 'ok', ...enAgenda(r)),
 ];
 
@@ -179,18 +223,22 @@ export const pagoSinTurno = (t, amount) => [
   look('Devolución', 'warn', 'Elegir otro turno', '/agenda'),
 ];
 
+/** Un pago que no correspondía: no está entre las devoluciones que faltan, así que no se la manda a buscarlo ahí. */
+const VUELVE_SOLO =
+  'El sistema le devuelve ese pago entero por Mercado Pago: no tenés que hacer nada. Si no pudiera, lo vas a ver en Pagos → Devoluciones.';
+
 /** Pagó por Mercado Pago un saldo que ya no debía: la plata vuelve sola. */
 export const saldoDeMasParaAdmin = (t, r, amount, why) => [
   `Saldo pagado de más: ${t.name} · ${slot(r)}`,
-  `${t.name} pagó ${money(amount)} por Mercado Pago, pero ${why}:\n${reservationText(r)}\n\nEl sistema le devuelve ese pago entero por Mercado Pago (lo ves en Pagos → Devoluciones).`,
-  look('Devolución', 'warn', ...DEVOLUCIONES),
+  `${t.name} pagó ${money(amount)} por Mercado Pago, pero ${why}:\n${reservationText(r)}\n\n${VUELVE_SOLO}`,
+  look('Devolución', 'warn', ...PAGOS),
 ];
 
 /** why: por qué no correspondía («ese turno ya estaba pagado»). rs: los turnos que quería pagar. */
 export const pagoSinTurnoParaAdmin = (t, amount, paymentId, why, rs = []) => [
   `Un pago que se devuelve: ${t.name}${rs.length ? ` · ${slots(rs)}` : ''}`,
-  `${t.name} pagó ${money(amount)} por Mercado Pago (pago N.º ${paymentId}), pero ${why}${rs.length ? `:\n${listOf(rs)}` : '.'}\n\nEl sistema le devuelve ese pago entero por Mercado Pago: no tenés que hacer nada. Si no pudiera, lo vas a ver en Pagos → Devoluciones.`,
-  look('Devolución', 'warn', ...DEVOLUCIONES),
+  `${t.name} pagó ${money(amount)} por Mercado Pago (pago N.º ${paymentId}), pero ${why}${rs.length ? `:\n${listOf(rs)}` : '.'}\n\n${VUELVE_SOLO}`,
+  look('Devolución', 'warn', ...PAGOS),
 ];
 
 /* ---------- Máquinas alquiladas por horas ---------- */
@@ -201,7 +249,7 @@ const rentalText = (m) => `${m.name} de ${range(m.start, m.end)}`;
 export const maquinaAlquilada = (t, r, m, amount) => [
   `Equipo alquilado · ${slot(m)}`,
   `Hola ${t.name}:\n\nAlquilaste ${rentalText(m)} para tu turno:\n${reservationText(r)}\n\nPagaste ${money(amount)} por Mercado Pago.`,
-  look('¡Listo!', 'ok', ...MIS_RESERVAS),
+  look('¡Listo!', 'ok', ...miReserva(r)),
 ];
 
 export const maquinaAlquiladaParaAdmin = (t, r, m, amount) => [
@@ -212,15 +260,15 @@ export const maquinaAlquiladaParaAdmin = (t, r, m, amount) => [
 
 /** Pagó una máquina que ya no se podía sumar a su turno: la plata vuelve sola. */
 export const maquinaSinLugarParaAdmin = (t, m, amount) => [
-  `Devolver pago de un equipo: ${t.name} · ${slot(m)}`,
-  `${t.name} pagó ${money(amount)} por Mercado Pago para alquilar ${rentalText(m)} el ${fmtDate(m.date)}, pero ya no se podía sumar a su turno.\n\nEl sistema le devuelve el total por Mercado Pago (lo ves en Pagos → Devoluciones).`,
-  look('Devolución', 'warn', ...DEVOLUCIONES),
+  `Se devuelve el pago de un equipo: ${t.name} · ${slot(m)}`,
+  `${t.name} pagó ${money(amount)} por Mercado Pago para alquilar ${rentalText(m)} el ${fmtDate(m.date)}, pero ya no se podía sumar a su turno.\n\n${VUELVE_SOLO}`,
+  look('Devolución', 'warn', ...PAGOS),
 ];
 
 export const maquinaQuitada = (t, r, m, byAdmin) => [
   `Equipo quitado del turno · ${slot(r)}`,
   `Hola ${t.name}:\n\n${byAdmin ? 'La administración quitó' : 'Quitaste'} ${rentalText(m)} de tu turno:\n${reservationText(r)}\n\nEl turno sigue en pie. Te vamos a devolver ${money(m.amount)}.`,
-  look('Tu reserva', 'warn', ...MIS_RESERVAS),
+  look('Tu reserva', 'warn', ...miReserva(r)),
 ];
 
 export const maquinaQuitadaParaAdmin = (t, r, m, refunds) => [
@@ -233,9 +281,27 @@ export const maquinaQuitadaParaAdmin = (t, r, m, refunds) => [
 
 export const seLiberoHorario = (u, box, date, { start, end }) => [
   `¡Se liberó un horario que esperabas! · ${slot({ date, start, end })}`,
-  `Hola ${u.name}:\n\nSe liberó este horario:\n${box.name} · ${fmtDate(date)} · ${range(start, end)}\n\nEntrá a reservarlo antes de que lo tome otra persona.`,
-  look('Lista de espera', 'ok', 'Reservar ahora', `/agenda/${box._id}?dia=${date}`),
+  `Hola ${u.name}:\n\nSe liberó este horario:\n${reservationText({ box, date, start, end })}\n\nEntrá a reservarlo antes de que lo tome otra persona.`,
+  look('Lista de espera', 'ok', 'Reservarlo', `/agenda/${box._id}?dia=${date}&turno=${start}-${end}`),
 ];
+
+/** Cuántos se listan: los de una semana. Con muchos más, el mail no se puede leer y Gmail lo corta antes del botón. */
+const MAX_LISTED = 21;
+
+/** Varios a la vez (slots: [{ box, date, start, end }], en orden). */
+export const seLiberaronHorarios = (u, slots) => {
+  const [first] = slots;
+  const list = slots.slice(0, MAX_LISTED).map((s) => `• ${reservationText(s)}`);
+  if (slots.length > MAX_LISTED) list.push(`Y ${slots.length - MAX_LISTED} más.`);
+  // El botón abre la agenda en el primero: si son de varios días, la semana; si son de dos boxes, antes elige cuál.
+  const box = slots.every((s) => String(s.box._id) === String(first.box._id)) ? `/${first.box._id}` : '';
+  const view = slots.every((s) => s.date === first.date) ? '' : '&vista=semana';
+  return [
+    `¡Se liberaron ${slots.length} horarios que esperabas! · desde el ${slot(first).toLowerCase()}`,
+    `Hola ${u.name}:\n\nSe liberaron estos horarios:\n${list.join('\n')}\n\nEntrá a reservar el que te sirva antes de que lo tome otra persona.`,
+    look('Lista de espera', 'ok', 'Ver los horarios', `/agenda${box}?dia=${first.date}${view}`),
+  ];
+};
 
 const METHOD = { mp: 'Mercado Pago', efectivo: 'efectivo' };
 
@@ -244,7 +310,30 @@ export const teReservaronUnTurno = (t, r) => [
   `Hola ${t.name}:\n\nDesde Punto Almagro te reservaron este turno:\n${reservationText(r)}\n\n${
     r.paid ? `Abonado: ${money(r.paid)} en ${METHOD[r.method]}.` : 'Todavía no está abonado.'
   }${r.total - r.paid > 0 ? `\nSaldo: ${money(r.total - r.paid)}.` : ''}\n\nLo vas a ver en "Mis reservas".`,
-  look('Turno nuevo', 'ok', ...MIS_RESERVAS),
+  look('Turno nuevo', 'ok', ...miReserva(r)),
+];
+
+/**
+ * Uno que ya pasó (o está en curso) y que la administradora anotó después: no es una reserva por venir. online: si el saldo
+ * se puede pagar por Mercado Pago (sin la cuenta conectada, no). today: el día en que se manda.
+ */
+export const turnoAnotado = (t, r, { online = true, today } = {}) => [
+  `Anotamos un turno tuyo · ${slot(r, yearOf(r, today))}`,
+  `Hola ${t.name}:\n\nDesde Punto Almagro anotamos este turno tuyo${ofYear(r, today)}:\n${reservationText(r)}\n\n${
+    r.paid ? `Abonado: ${money(r.paid)} en ${METHOD[r.method]}.` : 'Todavía no está abonado.'
+  }${
+    r.total - r.paid > 0
+      ? `\nSaldo: ${money(r.total - r.paid)}.\n\nEl saldo ${online ? 'lo podés pagar por Mercado Pago desde «Mis reservas»' : 'arreglalo con la administración'}.`
+      : ''
+  }\n\n¿No es tuyo? Avisale a la administración.`,
+  look('Turno anotado', 'info', ...miReserva(r)),
+];
+
+/** La administradora se lo había anotado por error (turnoAnotado) y lo sacó. En Mis reservas ya no está. */
+export const turnoSacado = (t, r, { today } = {}) => [
+  `Sacamos un turno que te habíamos anotado · ${slot(r, yearOf(r, today))}`,
+  `Hola ${t.name}:\n\nTe habíamos anotado este turno${ofYear(r, today)} por error y ya lo sacamos:\n${reservationText(r)}\n\nNo tenés que hacer nada: no figura más en tus reservas y no lo tenés que pagar.`,
+  look('Corrección', 'info', ...MIS_RESERVAS),
 ];
 
 /** answerLink: si la pasaron de box y no respondió, dónde puede hacerlo. */
@@ -258,8 +347,8 @@ export const recordatorioManana = (t, r, answerLink) => [
       : ''
   }\n\n¡Te esperamos!`,
   answerLink
-    ? lookLink('Es mañana', 'info', 'Ver mis opciones', answerLink)
-    : look('Es mañana', 'info', 'Ver mi turno', '/mis-reservas'),
+    ? lookLink('Es mañana', 'info', 'Responder', answerLink)
+    : look('Es mañana', 'info', ...miReserva(r)),
 ];
 
 export const mpCuentaCaida = () => [
@@ -272,37 +361,42 @@ export const mpCuentaCaida = () => [
 
 const slotText = (s) => `${s.box?.name ?? 'Consultorio'} · ${fmtDate(s.date)} · ${range(s.start, s.end)}`;
 
-// Al pasarlo de box: si cambió el precio, cuánto sale ahora y lo que falta o se le devuelve.
-const newPriceText = (before, after) => {
+// Al pasarlo de box: si cambió el precio, cuánto sale ahora y lo que falta o se le devuelve. online: como en turnoAnotado.
+const newPriceText = (before, after, online) => {
   if (before.total === after.total)
-    return String(before.box?._id) === String(after.box?._id) ? '' : ' El precio del turno no cambia.';
+    return String(before.box?._id) === String(after.box?._id) ? '' : 'El precio del turno no cambia.';
   const owed = after.total - after.paid;
-  return ` El precio del turno pasó de ${money(before.total)} a ${money(after.total)}${
+  return `El precio del turno pasó de ${money(before.total)} a ${money(after.total)}${
     before.refund > 0
       ? `: te devolvemos ${money(before.refund)}, lo que habías pagado de más`
       : before.undone > 0 && owed <= 0
         ? `, así que ya no hace falta devolverte los ${money(before.undone)} de diferencia`
         : owed > 0
-          ? `: quedan ${money(owed)} por pagar, desde "Mis reservas"`
+          ? `: quedan ${money(owed)} por pagar${online ? ', desde «Mis reservas»' : '. Arreglalos con la administración'}`
           : ''
   }.`;
 };
 
+/** Un párrafo con lo que pagó y el precio de ahora. Si no pagó nada no se le dice que sigue valiendo, y puede quedar vacío. */
+const moneyText = (before, after, online) => {
+  const kept = after.paid > 0 || before.refund > 0 ? 'Lo que pagaste sigue valiendo.' : '';
+  const text = [kept, newPriceText(before, after, online)].filter(Boolean).join(' ');
+  return text && `\n\n${text}`;
+};
+
 /** Si se lo adelantó la administración sin que lo pidiera (after.noticeFrom), no pierde la anticipación que tenía. */
-export const reservaCambiadaDeDia = (t, before, after, byAdmin) => [
+export const reservaCambiadaDeDia = (t, before, after, byAdmin, { online = true } = {}) => [
   `${before.date === after.date ? 'Cambió tu turno' : 'Tu turno cambió de día'} · ${fmtDateShort(after.date)}`,
   `Hola ${t.name}:
 
 ${byAdmin ? 'La administración cambió tu turno:' : 'Cambiaste tu turno:'}
 Antes: ${slotText(before)}
-Ahora: ${slotText(after)}
-
-Lo que pagaste sigue valiendo.${newPriceText(before, after)}${
+Ahora: ${slotText(after)}${moneyText(before, after, online)}${
     after.noticeFrom?.date
       ? '\n\nSi no te sirve, la anticipación para cancelarlo o cambiarlo de día se cuenta como si no te lo hubiéramos cambiado.'
       : ''
   }`,
-  look('Cambio de turno', 'info', ...MIS_RESERVAS),
+  look('Cambio de turno', 'info', ...miReserva(after)),
 ];
 
 /** answering: lo cambió porque no le servía el box al que la pasaron. */
@@ -316,21 +410,19 @@ Ahora: ${slotText(after)}`,
 
 /* ---------- Cambios de box por un imprevisto: la profesional dice si le sirve ---------- */
 
-export const cambioDeBoxParaConfirmar = (t, before, after, link) => [
+export const cambioDeBoxParaConfirmar = (t, before, after, link, { online = true } = {}) => [
   `Te cambiamos de consultorio, ¿te sirve? · ${slot(after)}`,
   `Hola ${t.name}:
 
 Tuvimos un imprevisto y te cambiamos el turno:
 Antes: ${slotText(before)}
-Ahora: ${slotText(after)}
+Ahora: ${slotText(after)}${moneyText(before, after, online)}
 
-Lo que pagaste sigue valiendo.${newPriceText(before, after)}
-
-Decinos si te sirve. Desde acá podés confirmar el cambio${t.status === 'suspendido' ? '' : ', elegir otro día'} o cancelar (si cancelás, te devolvemos todo lo que pagaste):
+Decinos si te sirve. Desde acá podés confirmar el cambio${t.status === 'suspendido' ? '' : ', elegir otro día'} o cancelar${after.paid > 0 ? ' (si cancelás, te devolvemos todo lo que pagaste)' : ''}:
 ${link}
 
 Si no respondés, el turno queda como te lo dejamos.`,
-  lookLink('Necesitamos tu respuesta', 'warn', 'Ver mis opciones', link),
+  lookLink('Necesitamos tu respuesta', 'warn', 'Responder', link),
 ];
 
 export const cambioDeBoxConfirmado = (t, r) => [
@@ -399,6 +491,7 @@ Si no fuiste vos, ignorá este mensaje.`,
 /** ARCA da el vencimiento como "2027-01-10": "10/01/2027". */
 const dueDate = (iso) => iso.split('-').reverse().join('/');
 
+/** attached: el PDF va en el mail. Si no se pudo armar, no se nombra: lo baja desde «Ver mis facturas». */
 export const notaDeCreditoEmitida = (t, n) => [
   `Se anuló la factura del alquiler ${n.periodLabel.startsWith('del ') ? '' : 'de '}${n.periodLabel}`,
   `Hola ${t.name}:
@@ -406,8 +499,8 @@ export const notaDeCreditoEmitida = (t, n) => [
 ${n.cancelled ? 'Se canceló un turno que ya estaba facturado, así que se' : 'Hubo que corregir tu factura: se'} anuló la factura C N.º ${String(n.pointOfSale).padStart(5, '0')}-${String(n.invoiceNumber).padStart(8, '0')} con la nota de crédito C N.º ${String(n.pointOfSale).padStart(5, '0')}-${String(n.number).padStart(8, '0')} por ${money(n.amount)}.
 CAE: ${n.cae} (vence el ${dueDate(n.caeDue)}).
 
-${n.cancelled ? 'Si en esa factura había otros turnos, te va a llegar una factura nueva por esos.' : 'Te va a llegar una factura nueva por esos turnos.'}`,
-  look('Factura anulada', 'warn'),
+${n.cancelled ? 'Si en esa factura había otros turnos, te va a llegar una factura nueva por esos.' : 'Si hay que volver a facturar esos turnos, te va a llegar una factura nueva.'}${n.attached ? '\n\nLa nota de crédito va adjunta en PDF.' : ''}`,
+  look('Factura anulada', 'warn', ...MIS_FACTURAS),
 ];
 
 export const facturaEmitida = (t, inv) => [
@@ -415,8 +508,8 @@ export const facturaEmitida = (t, inv) => [
   `Hola ${t.name}:
 
 Se emitió la factura C N.º ${String(inv.pointOfSale).padStart(5, '0')}-${String(inv.number).padStart(8, '0')} por ${money(inv.amount)}, del alquiler de consultorios ${inv.periodLabel.startsWith('del ') ? '' : 'de '}${inv.periodLabel}.
-CAE: ${inv.cae} (vence el ${dueDate(inv.caeDue)}).`,
-  look('Factura', 'info'),
+CAE: ${inv.cae} (vence el ${dueDate(inv.caeDue)}).${inv.attached ? '\n\nLa factura va adjunta en PDF, para guardarla o mandársela a tu contador.' : ''}`,
+  look('Factura', 'info', ...MIS_FACTURAS),
 ];
 
 /* ---------- Copia de seguridad ---------- */

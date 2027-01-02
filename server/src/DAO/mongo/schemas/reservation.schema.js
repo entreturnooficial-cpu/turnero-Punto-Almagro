@@ -86,6 +86,7 @@ export const reservationSchema = new mongoose.Schema(
     holdUntil: Date,
     groupId: { type: String, index: true }, // reservas fijas semanales hechas juntas
     byAdmin: { type: Boolean, default: false },
+    late: Boolean, // la cargó la administradora cuando el turno ya había empezado o pasado (o la sacó: ver removeLate)
     termsVersionAccepted: Number,
     cancel: {
       at: Date,

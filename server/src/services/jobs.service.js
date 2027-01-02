@@ -30,15 +30,13 @@ export function createJobsService({
     await paymentsService
       ?.syncOpenCheckouts()
       .catch((err) => logger.warn({ err }, 'No se pudieron revisar los pagos de Mercado Pago'));
-    const expired = await reservationDao.findExpiredHolds(clock());
-    let count = 0;
-    for (const r of expired) {
-      if (!(await reservationDao.expire(r._id, clock()))) continue;
-      count++;
-      await hooks.slotFreed?.(r.box, r.date);
-    }
-    if (count) logger.info({ count }, 'Reservas vencidas por falta de pago');
-    return count;
+    const expired = [];
+    for (const r of await reservationDao.findExpiredHolds(clock()))
+      if (await reservationDao.expire(r._id, clock())) expired.push(r);
+    if (!expired.length) return 0;
+    await hooks.slotsFreed?.(expired);
+    logger.info({ count: expired.length }, 'Reservas vencidas por falta de pago');
+    return expired.length;
   }
 
   /**
@@ -54,7 +52,7 @@ export function createJobsService({
       if (!(await reservationDao.claimReminder(r._id, at))) continue;
       let sent = false;
       try {
-        const mail = T.recordatorioManana(r.tenant, r, awaitsAnswer(r) && answerLink);
+        const mail = T.recordatorioManana(r.tenant, r, awaitsAnswer(r) && answerLink(r));
         sent = await notifier.notify(r.tenant, ...mail, { again: true });
       } finally {
         if (!sent) await reservationDao.releaseReminder(r._id, at);

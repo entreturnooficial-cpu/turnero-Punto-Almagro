@@ -195,7 +195,7 @@ describe('el PDF con textos largos', () => {
 
   it('veintidós turnos de un renglón siguen detallados; si no entran arriba del código QR, van sumados', async () => {
     const count = async (n, machines) => {
-      const items = Array.from({ length: n }, (_, i) => item(i + 1, machines));
+      const items = Array.from({ length: n }, (_, i) => item(i + 1, machines, 'Gabinete'));
       const list = await texts(invoice({ items }));
       expect(
         Math.max(...list.filter((t) => t.text.startsWith('Importe total')).map((t) => t.y)),

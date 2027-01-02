@@ -216,6 +216,19 @@ describe('Mercado Pago simulado (sin credenciales)', () => {
       expect(mail.text).toContain('ahora el saldo es otro');
     });
 
+    it('si pasó a uno más caro, el pago vale, pero no le dice que está todo abonado', async () => {
+      const { r, link } = await open();
+      const checkout = await link(); // por los $20.000 que faltaban de $40.000
+      await Reservation.updateOne({ _id: r._id }, { total: 60000 });
+      const res = await simulate(t.martin, checkout.id);
+      expect(res.body.checkout.status).toBe('aprobado');
+      expect(res.body.reservations[0]).toMatchObject({ paid: 40000, balance: 20000 });
+      const mail = t.ctx.mailer.to('martin@demo.com').at(-1);
+      expect(mail.subject).toBe('Pago del saldo registrado · Sáb 28/11, 8 a 12 h');
+      expect(mail.text).toContain('Todavía quedan $20.000 por pagar: el precio del turno cambió.');
+      expect(mail.text).not.toContain('Ya está todo abonado');
+    });
+
     it('si la reserva se canceló mientras pagaba', async () => {
       const { r, link } = await open();
       const checkout = await link();

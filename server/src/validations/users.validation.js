@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { isValidCuit, IVA_CONDITIONS } from '../utils/cuit.util.js';
 import { USER_STATUS, ROLES } from '../utils/constants/user.constants.js';
+import { phoneField } from './common.validation.js';
 
 export const listUsersQuery = z.object({
   status: z.enum(USER_STATUS).optional(),
@@ -18,6 +19,7 @@ export const userProfileBody = z
       .min(1, 'El precio arreglado tiene que ser de $1 o más.')
       .max(10_000_000, 'Revisá el precio arreglado.')
       .nullable(),
+    phone: phoneField('el teléfono'),
     cuit: z
       .string()
       .trim()

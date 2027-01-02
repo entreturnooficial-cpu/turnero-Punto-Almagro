@@ -20,6 +20,7 @@ import {
 } from '../utils/time.util.js';
 import {
   teReservaronUnTurno,
+  turnoAnotado,
   reservaCambiadaDeDia,
   reservaCambiadaParaAdmin,
   cambioDeBoxParaConfirmar,
@@ -33,6 +34,7 @@ import {
   ABANDONED_WINDOW_HOURS,
   FIXED_WEEKS,
   HOLD_GRACE_MINUTES,
+  LATE_DAYS,
   MAX_ABANDONED_HOLDS,
   MAX_UNPAID_HOLDS,
 } from '../utils/constants/reservation.constants.js';
@@ -85,7 +87,9 @@ export function createBookingsService({
   clock,
   hooks = {},
   refundsService,
+  invoicesService,
   answerLink,
+  canCharge, // ¿se le puede pagar por Mercado Pago? (payments.service.js)
 }) {
   const toDto = (r) => new ReservationDto(r, availabilityService.now());
 
@@ -367,19 +371,49 @@ export function createBookingsService({
   /**
    * Reserva cargada por la administradora para un inquilino (adminBook de la demo): por ejemplo,
    * alguien que pagó en efectivo. Queda confirmada; si no cobró todo, queda el saldo.
+   * late: para anotar un turno que ya empezó o ya pasó y que nadie había reservado. Tiene que ser uno de la agenda, sin
+   * nada encima, y sale al precio de hoy. Si todavía no empezó, es una reserva como cualquiera.
+   * total y deposit: lo que se le mostró que sale. Si ya no es eso, no se carga: quedaba anotada una plata que no cobró.
+   * invoiced: esa fecha ya se le había facturado, así que este turno va en otra factura. mailed: si salió el mail.
    */
-  async function adminBook({ tenantId, boxId, date, start, end, charge, method, service = '' }) {
+  async function adminBook({
+    tenantId,
+    boxId,
+    date,
+    start,
+    end,
+    charge,
+    method,
+    service = '',
+    late,
+    total,
+    deposit,
+  }) {
     const tenant = await userDao.findById(tenantId);
     if (!tenant || tenant.role !== 'tenant') throw notFound('No encontramos a ese profesional.');
     if (tenant.status !== 'aprobado') throw badRequest('Ese profesional no tiene la cuenta aprobada.');
+    const now = availabilityService.now();
+    const isLate = Boolean(late) && isPast(date, start, now);
+    if (isLate && date < addDays(now.date, -LATE_DAYS))
+      throw badRequest('Ese turno es de hace más de un año: ya no se puede cargar.');
     const settings = await settingsService.get();
     const box = await availabilityService.activeBox(boxId);
     const pricePerHour = priceFor(tenant, settings, box);
     const q = quote(settings, start, end, { pricePerHour });
+    if (differs(total, q.total))
+      throw conflict(`El precio cambió recién: ahora el turno sale ${money(q.total)}. Revisalo.`);
+    if (charge === 'sena' && differs(deposit, q.deposit))
+      throw conflict(`La seña cambió recién: ahora es de ${money(q.deposit)}. Revisala.`);
     const paid = charge === 'total' ? q.total : charge === 'sena' ? q.deposit : 0;
+    const invoiced = isLate && (await invoicesService.isBilled(tenant._id, date));
     const [r] = await availabilityDao.withBoxDayLocks([{ boxId, date }], async (session) => {
       const input = await availabilityService.dayInput(boxId, date, { session, settings });
-      if (!isSlotFree(input, start, end)) throw conflict('Ese horario ya no está libre.');
+      if (!isSlotFree(input, start, end, { late: isLate }))
+        throw conflict(
+          isLate
+            ? 'Ese horario ya no está vacío. Mirá la agenda: puede que ya lo hayas cargado.'
+            : 'Ese horario ya no está libre.',
+        );
       return reservationDao.createMany(
         [
           {
@@ -397,6 +431,7 @@ export function createBookingsService({
             paid,
             status: 'confirmada',
             byAdmin: true,
+            ...(isLate && { late: true }),
             payments: paid ? [{ kind: charge, method, amount: paid, status: 'aprobado', at: clock() }] : [],
           },
         ],
@@ -404,8 +439,11 @@ export function createBookingsService({
       );
     });
     await reservationDao.populateBox([r]);
-    await notifier.notify(tenant, ...teReservaronUnTurno(tenant, r));
-    return toDto(r);
+    const mail = isLate
+      ? turnoAnotado(tenant, r, { online: await canCharge(), today: now.date })
+      : teReservaronUnTurno(tenant, r);
+    const mailed = await notifier.notify(tenant, ...mail);
+    return { reservation: toDto(r), mailed, ...(invoiced && { invoiced }) };
   }
 
   /** ¿Vuelve al box que había elegido la profesional? (La pasaron por un imprevisto y todavía no respondió.) */
@@ -650,15 +688,21 @@ export function createBookingsService({
     await reservationDao.populateBox([moved]);
     const tenant = r.tenant;
     const before = { ...from, box: r.box, total: r.total, refund: price?.refund ?? 0, undone };
+    const pay = { online: await canCharge() };
     await notifier.notify(
       tenant,
       ...(isAdmin && awaitsAnswer(moved)
-        ? cambioDeBoxParaConfirmar(tenant, before, moved, answerLink)
-        : reservaCambiadaDeDia(tenant, before, moved, isAdmin)),
+        ? cambioDeBoxParaConfirmar(tenant, before, moved, answerLink(moved), pay)
+        : reservaCambiadaDeDia(tenant, before, moved, isAdmin, pay)),
     );
     if (!isAdmin) await notifier.notifyAdmins(...reservaCambiadaParaAdmin(tenant, before, moved, answering));
     await refundsService?.processNow(refunds);
-    await hooks.slotFreed?.(fromBox, r.date);
+    // Si la pasó por un problema en el consultorio, ese día ahí no se le ofrece a quien lo esperaba: lo pagaba y no se podía usar.
+    const broken =
+      boxChange?.status === 'pendiente' &&
+      String(boxChange.from.box) === String(fromBox) &&
+      boxChange.from.date === r.date;
+    if (!broken) await hooks.slotFreed?.(fromBox, r.date);
     return toDto(moved);
   }
 

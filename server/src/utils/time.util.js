@@ -24,6 +24,9 @@ export function localNow(instant = new Date()) {
   return { date: `${p.year}-${p.month}-${p.day}`, min: Number(p.hour) * 60 + Number(p.minute) };
 }
 
+/** El instante en que empieza ese día en Argentina (no cambia la hora en el verano: siempre es -03:00). */
+export const startOfDay = (iso) => new Date(`${iso}T00:00:00-03:00`);
+
 const toUtc = (iso) => new Date(`${iso}T00:00:00Z`);
 const fromUtc = (d) => `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`;
 

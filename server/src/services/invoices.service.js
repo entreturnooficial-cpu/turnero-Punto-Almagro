@@ -24,7 +24,7 @@ import { userDao } from '../DAO/mongo/user-mongo.dao.js';
 import { AppError, badRequest, conflict, notFound } from '../handlers/errors/custom-error.js';
 import { isRented, rentedTotal } from '../utils/machine.util.js';
 import { netIncome } from '../utils/reservation.util.js';
-import { addDays, localNow } from '../utils/time.util.js';
+import { addDays, localNow, startOfDay } from '../utils/time.util.js';
 import { monthRange, rangeKey, rangeLabel, rangeOf } from '../utils/invoice-range.util.js';
 import { isValidCuit, normalizeCuit } from '../utils/cuit.util.js';
 import * as T from '../utils/mail-templates.util.js';
@@ -33,6 +33,7 @@ import mongoose from 'mongoose';
 
 const LOCK_SECONDS = 300;
 const TICKET_LOCK_SECONDS = 60;
+const PADRON_REST_MS = 10 * 60_000;
 const NO_CERTIFICATE = 'Falta el certificado de ARCA en el servidor. Avisale a Entreturno';
 const IVA_CODE = {
   monotributo: CONDICION_IVA.monotributo,
@@ -78,6 +79,15 @@ const notesText = (list) => list.map((a) => (a.codigo ? `${a.codigo}: ${a.mensaj
 const waitsFor = (name) =>
   `Primero hay que confirmar con ARCA la factura de ${name ?? 'otra profesional'}, que quedó en duda. Probá de nuevo en unos minutos`;
 const fingerprintOf = (c) => crypto.createHash('sha256').update(JSON.stringify(c)).digest('hex');
+/** Una factura en los cuadros de arriba de Facturación: de quién, de qué fechas y cuánto. */
+const briefOf = (invoice) => ({
+  id: String(invoice._id),
+  tenant: { id: String(invoice.tenant?._id ?? ''), name: invoice.receptorName || invoice.tenant?.name },
+  ...rangeOf(invoice),
+  pointOfSale: invoice.pointOfSale,
+  number: invoice.number,
+  amount: invoice.amount,
+});
 /**
  * Un certificado o una clave guardados como variable de entorno pueden llegar con los saltos de
  * línea perdidos, con "\n" escritos, o enteros en base64. Esto los deja como PEM de nuevo.
@@ -116,6 +126,8 @@ export function normalizePem(value) {
  */
 export function createInvoicesService({ env, logger, notifier, clock, settingsService, arca = {} }) {
   const mode = env.ARCA_MODE ?? 'apagado';
+  /** Las facturas que valen: las reales o, con el servidor en modo prueba, las de prueba. */
+  const current = mode === 'prueba' ? 'prueba' : 'real';
   const fetchFn = arca.fetchFn ?? arcaFetch;
 
   function certCuit(pem) {
@@ -245,18 +257,19 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     }
   }
 
+  let padronRestsUntil = 0;
   /**
    * El nombre de la profesional como lo tiene ARCA, para imprimirlo en la factura (como el facturador de Jarvis). Si
-   * ARCA no la tiene o no contesta, va el de la cuenta: eso nunca frena la factura. Si el padrón falla una vez, en esa
-   * corrida no se insiste con las demás.
+   * ARCA no la tiene o no contesta, va el de la cuenta: eso nunca frena la factura. Si el padrón falla una vez no se
+   * insiste por un rato: se lo espera hasta 30 segundos, y «Facturar a todas» hace un pedido por cada profesional.
    */
-  async function receptorNameFrom(cuit, padronState) {
-    if (padronState.down) return null;
+  async function receptorNameFrom(cuit) {
+    if (clock().getTime() < padronRestsUntil) return null;
     try {
       const found = await lookupTaxpayer(cuit);
       return found.found && !blank(found.name) ? found.name : null;
     } catch (e) {
-      padronState.down = true;
+      padronRestsUntil = clock().getTime() + PADRON_REST_MS;
       logger.warn(
         { code: e?.codigo },
         'No se pudo traer de ARCA el nombre para la factura: va el de la cuenta',
@@ -285,8 +298,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
    * que se muestra aparte. Las que siguen en una factura vigente no van: esperan su nota de crédito.
    */
   async function keptMoney(from, to, ambiente) {
-    const midnight = (date) => new Date(`${date}T00:00:00-03:00`);
-    const list = await reservationDao.findKept(midnight(from), midnight(addDays(to, 1)));
+    const list = await reservationDao.findKept(startOfDay(from), startOfDay(addDays(to, 1)));
     const taken = ambiente
       ? await invoiceDao.takenAmong(
           list.map((r) => r._id),
@@ -323,8 +335,9 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
           allReservations.map((r) => r._id),
         )
       : [];
-    const [toReview, kept] = await Promise.all([
+    const [toReview, uncertain, kept] = await Promise.all([
       ambiente ? invoiceDao.findToReview(ambiente) : [],
+      ambiente ? invoiceDao.findUncertain(ambiente) : [],
       keptMoney(from, to, ambiente),
     ]);
     const toVoid = ambiente ? await invoiceDao.findToVoid(ambiente) : [];
@@ -414,7 +427,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
           .filter(
             (i) =>
               i.period !== period &&
-              i.status === 'emitida' &&
+              ['emitida', 'incierta', 'revisar'].includes(i.status) &&
               String(i.tenant._id ?? i.tenant) === String(row.tenant._id),
           )
           .map((i) => ({
@@ -445,12 +458,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
       // Sean de las fechas que sean: facturas con turnos que después se cancelaron, y las que se están anulando
       // (con la nota de crédito en duda o para revisar).
       creditNotesDue: toVoid.map(({ invoice, cancelled }) => ({
-        id: String(invoice._id),
-        tenant: { id: String(invoice.tenant?._id ?? ''), name: invoice.receptorName || invoice.tenant?.name },
-        ...rangeOf(invoice),
-        pointOfSale: invoice.pointOfSale,
-        number: invoice.number,
-        amount: invoice.amount,
+        ...briefOf(invoice),
         count: invoice.reservations.length,
         cancelled: cancelled.length,
         cancelledAmount: cancelled.reduce((sum, r) => sum + r.total, 0),
@@ -460,15 +468,13 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
       reviews: toReview.map((i) => {
         const isNote = i.status === 'emitida';
         return {
-          id: String(i._id),
+          ...briefOf(i),
           kind: isNote ? 'nota' : 'factura',
-          tenant: { id: String(i.tenant?._id ?? ''), name: i.receptorName || i.tenant?.name },
-          ...rangeOf(i),
-          pointOfSale: i.pointOfSale,
-          number: isNote ? i.creditNote.number : i.number,
-          amount: i.amount,
+          ...(isNote && { number: i.creditNote.number }),
         };
       }),
+      // Las que quedaron en duda con ARCA y no se ven en la tabla: son de otras fechas.
+      doubts: uncertain.filter((i) => !rows.some((row) => row.invoice?.id === String(i._id))).map(briefOf),
       kept,
       voided: invoices
         .filter((i) => i.status === 'anulada')
@@ -483,6 +489,17 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
         })),
     };
   }
+
+  /* ---------- Turnos cargados cuando ya habían pasado ---------- */
+
+  /** ¿Ya se le facturó esa fecha? Entonces un turno que se carga ahora va en otra factura. */
+  async function isBilled(tenantId, date) {
+    const issued = await invoiceDao.findIssuedDates(tenantId, current);
+    return issued.map(rangeOf).some(({ from, to }) => from <= date && date <= to);
+  }
+
+  /** Para sacar ese turno: null si se puede, o la factura (emitida, en duda o para revisar) que ya lo tiene. */
+  const releaseTurn = (reservationId) => invoiceDao.releaseTurn(reservationId, current);
 
   /** "Facturar todo el mes". Lo que no se pudo queda para la próxima corrida. */
   async function runMonth(period, options = {}) {
@@ -512,6 +529,8 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     }
     const from = await emitter();
     const billing = (await settingsService.get()).billing ?? {};
+    // Cada una va con su name y su period: de paso se confirman las que estaban en duda, que pueden ser de otra persona o
+    // de otras fechas.
     const summary = {
       ambiente,
       period,
@@ -532,23 +551,25 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     // El cartel de «Facturar» mostró un monto y unos turnos: si cambiaron desde entonces, no se factura nada.
     if (expected && tenantId) {
       const row = rows.find((item) => item.tenant.id === tenantId);
-      const now = new Set((row.reservations ?? []).map(String));
+      // De una que está en duda, el cartel mostró lo que quedó guardado en ella.
+      const shown = row.invoice?.status === 'incierta' ? row.invoice : row;
+      const now = new Set((shown.reservations ?? []).map(String));
       const same =
-        row.amount === expected.amount &&
+        shown.amount === expected.amount &&
         now.size === new Set(expected.reservations).size &&
         expected.reservations.every((id) => now.has(id));
       if (!same) {
         summary.error = {
           codigo: 'cambio_desde_el_cartel',
-          mensaje:
-            'No se facturó: cambiaron los turnos de esta profesional desde que abriste el cartel. Revisalos y volvé a tocar «Facturar».',
+          mensaje: now.size
+            ? 'No se facturó: cambiaron los turnos de esta profesional desde que abriste el cartel. Revisalos y volvé a tocar «Facturar».'
+            : 'Ya no le queda nada por facturar en estas fechas: puede que se haya hecho desde otra ventana. Fijate en la lista.',
         };
         return summary;
       }
     }
     const today = localNow(clock()).date;
     const queue = [];
-    const padronState = { down: false };
     for (const row of rows) {
       if (tenantId && row.tenant.id !== tenantId && row.invoice?.status !== 'incierta') continue;
       if (row.missing && row.invoice?.status !== 'incierta') {
@@ -558,7 +579,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
       const inv = row.invoice;
       if (inv?.status === 'emitida') continue;
       if (inv?.status === 'revisar') {
-        summary.revisar.push({ tenantId: row.tenant.id, name: row.tenant.name });
+        summary.revisar.push({ tenantId: row.tenant.id, name: row.tenant.name, period });
         continue;
       }
       if (!row.reservations?.length && inv?.status !== 'incierta') {
@@ -595,7 +616,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
         reservations: row.reservations,
         items: row.items,
         // Solo se imprime: a ARCA va la CUIT (no entra en lo congelado ni en el fingerprint).
-        receptorName: await receptorNameFrom(row.tenant.cuit, padronState),
+        receptorName: await receptorNameFrom(row.tenant.cuit),
         printed: {
           tenantName: row.tenant.name,
           tenantAddress: row.tenant.address,
@@ -658,11 +679,15 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
             continue;
           }
           if (onlyCheck) continue;
+          let numbered = doc.status === 'incierta';
           const r = await emitirComprobante({
             ambiente,
             cred: { token: ticket.token, sign: ticket.sign, cuit },
             comprobante: { ...doc.comprobante, puntoVenta: pv, concepto: CONCEPTO.servicios },
             antesDeEnviar: async (number) => {
+              // Mientras contestaba ARCA pudieron sacar uno de esos turnos (removeLate). Con el número anotado ya no se puede.
+              if (!numbered && !(await invoiceDao.turnsStand(doc.reservations)))
+                throw new Error('factura_cambio');
               const ok = await invoiceDao.reserveNumber(doc._id, {
                 fingerprint: doc.fingerprint,
                 number,
@@ -672,6 +697,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
                 at: clock(),
               });
               if (!ok) throw new Error('factura_cambio');
+              numbered = true;
             },
             pendiente:
               doc.status === 'incierta' && doc.number ? { numero: doc.number, desde: doc.numberAt } : null,
@@ -687,23 +713,34 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
               caeDue: r.caeVence,
               notes,
             });
-            summary.emitidas.push({
+            const issued = {
               tenantId: row.tenant.id,
+              name: row.tenant.name,
               id: String(doc._id),
+              period: doc.period,
+              pointOfSale: pv,
               number: r.numero,
               cae: r.cae,
-            });
-            await notifyIssued(done);
+            };
+            summary.emitidas.push(issued);
+            issued.mailed = await notifyIssued(done);
           } else {
             await invoiceDao.setResult(doc._id, { status: 'rechazada', notes });
             summary.rechazadas.push({
               tenantId: row.tenant.id,
+              name: row.tenant.name,
+              period: doc.period,
               motivo: notesText(notes) || 'ARCA la rechazó sin decir por qué',
             });
           }
         } catch (e) {
           if (e instanceof ErrorArca && e.codigo === 'incierto') {
-            summary.inciertas.push({ tenantId: row.tenant.id, number: e.numero });
+            summary.inciertas.push({
+              tenantId: row.tenant.id,
+              name: row.tenant.name,
+              period: doc.period,
+              number: e.numero,
+            });
             for (const q of queue.slice(i + 1))
               summary.sinIntentar.push({ tenantId: q.row.tenant.id, motivo: waitsFor(row.tenant.name) });
             break;
@@ -713,7 +750,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
               status: 'revisar',
               notes: [{ codigo: 0, mensaje: e.message }],
             });
-            summary.revisar.push({ tenantId: row.tenant.id, name: row.tenant.name });
+            summary.revisar.push({ tenantId: row.tenant.id, name: row.tenant.name, period: doc.period });
             continue;
           }
           if (messageOf(e) === 'factura_cambio') {
@@ -738,11 +775,23 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     return summary;
   }
 
-  /** El mail a la profesional con su factura (solo las reales). */
+  /** El PDF para el mail. Si no se puede armar, el mail sale igual: la factura ya está hecha y la baja de la página. */
+  async function pdfToAttach(invoice, options) {
+    try {
+      const { buffer, name } = await pdfOf(invoice, options);
+      return [{ name, content: buffer }];
+    } catch (err) {
+      logger.error({ err }, 'No se pudo armar el PDF para el mail');
+      return [];
+    }
+  }
+
+  /** El mail a la profesional con su factura (solo las reales). Dice si salió; undefined si no correspondía mandarlo. */
   async function notifyIssued(invoice) {
-    if (invoice?.env !== 'real' || !invoice.tenant) return;
+    if (invoice?.env !== 'real' || !invoice.tenant) return undefined;
     const { from, to } = rangeOf(invoice);
-    await notifier.notify(
+    const files = await pdfToAttach(invoice);
+    return notifier.notify(
       invoice.tenant,
       ...T.facturaEmitida(invoice.tenant, {
         periodLabel: rangeLabel(from, to),
@@ -751,14 +800,16 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
         amount: invoice.amount,
         cae: invoice.cae,
         caeDue: invoice.caeDue,
+        attached: files.length > 0,
       }),
+      { files },
     );
   }
 
   /** Salió la nota de crédito: la factura queda anulada y se le avisa a la profesional (solo si es real). */
   async function completeCreditNote(doc, r, notes, comprobante) {
     const range = rangeOf(doc);
-    await invoiceDao.voidWithCreditNote(doc._id, {
+    const voided = await invoiceDao.voidWithCreditNote(doc._id, {
       period: `${doc.period}#nc-${r.numero}`,
       ...range,
       number: r.numero,
@@ -769,6 +820,7 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     });
     if (doc.env === 'real' && doc.tenant) {
       const turns = await reservationDao.findByIds(doc.reservations);
+      const files = await pdfToAttach(voided, { note: true });
       await notifier.notify(
         doc.tenant,
         ...T.notaDeCreditoEmitida(doc.tenant, {
@@ -780,7 +832,9 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
           amount: doc.amount,
           cae: r.cae,
           caeDue: r.caeVence,
+          attached: files.length > 0,
         }),
+        { files },
       );
     }
   }
@@ -1039,27 +1093,56 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     return out;
   }
 
-  async function pdfForId(id) {
-    const invoice = mongoose.isValidObjectId(id) ? await invoiceDao.findIssuedById(id) : null;
-    if (!invoice) throw notFound('No encontramos una factura emitida con ese identificador.');
-    const billing = (await settingsService.get()).billing ?? {};
-    const { from, to } = rangeOf(invoice);
-    const name = `Factura - ${invoice.tenant?.name ?? 'Profesional'} - ${rangeLabel(from, to, true)}.pdf`;
-    return { buffer: await renderInvoicesPdf([{ invoice, tenant: invoice.tenant, billing }]), name };
-  }
-
-  async function pdfForCreditNote(id) {
-    const invoice = mongoose.isValidObjectId(id) ? await invoiceDao.findIssuedById(id) : null;
-    if (invoice?.status !== 'anulada') throw notFound('Esa factura no tiene una nota de crédito emitida.');
+  /** El PDF de una factura emitida o, con note, el de la nota de crédito que la anuló: { buffer, name }. */
+  async function pdfOf(invoice, { note = false } = {}) {
+    const { tenant } = invoice;
     const billing = (await settingsService.get()).billing ?? {};
     const { from, to } = rangeOf(invoice);
     return {
       buffer: await renderInvoicesPdf([
-        { invoice: creditNoteAsInvoice(invoice), tenant: invoice.tenant, billing },
+        { invoice: note ? creditNoteAsInvoice(invoice) : invoice, tenant, billing },
       ]),
-      name: `Nota de crédito - ${invoice.tenant?.name ?? 'Profesional'} - ${rangeLabel(from, to, true)}.pdf`,
+      name: `${note ? 'Nota de crédito' : 'Factura'} - ${tenant?.name ?? 'Profesional'} - ${rangeLabel(from, to, true)}.pdf`,
     };
   }
+
+  /** own: si la pide la profesional, que sea de las suyas (ownOf). */
+  async function pdfForId(id, own) {
+    const invoice = mongoose.isValidObjectId(id) ? await invoiceDao.findIssuedById(id, own) : null;
+    if (!invoice) throw notFound('No encontramos esa factura.');
+    return pdfOf(invoice);
+  }
+
+  async function pdfForCreditNote(id, own) {
+    const invoice = mongoose.isValidObjectId(id) ? await invoiceDao.findIssuedById(id, own) : null;
+    if (invoice?.status !== 'anulada') throw notFound('Esa factura no tiene una nota de crédito emitida.');
+    return pdfOf(invoice, { note: true });
+  }
+
+  /* ---------- Lo que ve la profesional ---------- */
+
+  /** Las suyas. */
+  const ownOf = (user) => ({ tenant: user._id, env: current });
+
+  /** «Mis facturas»: solo lo que se muestra. test: son de prueba. */
+  async function mine(user) {
+    const list = await invoiceDao.findIssuedOf(user._id, current);
+    return {
+      test: current === 'prueba',
+      invoices: list.map((i) => ({
+        id: String(i._id),
+        ...rangeOf(i),
+        pointOfSale: i.pointOfSale,
+        number: i.number,
+        amount: i.amount,
+        date: i.comprobante.fecha,
+        status: i.status,
+        ...(i.status === 'anulada' && { creditNoteNumber: i.creditNote?.number }),
+      })),
+    };
+  }
+  const myPdf = (user, id) => pdfForId(id, ownOf(user));
+  const myCreditNotePdf = (user, id) => pdfForCreditNote(id, ownOf(user));
 
   async function pdfForPeriod(from, to) {
     if (!to && /^\d{4}-\d{2}$/.test(from ?? '')) ({ from, to } = monthRange(from));
@@ -1095,6 +1178,8 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
 
   return {
     overview,
+    isBilled,
+    releaseTurn,
     runMonth,
     runRange,
     creditNote,
@@ -1104,6 +1189,9 @@ export function createInvoicesService({ env, logger, notifier, clock, settingsSe
     pdfForId,
     pdfForCreditNote,
     pdfForPeriod,
+    mine,
+    myPdf,
+    myCreditNotePdf,
     representativeCuit,
     padron,
     fillAddressFromArca,

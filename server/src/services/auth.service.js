@@ -15,7 +15,7 @@ const DUMMY_HASH = bcrypt.hashSync('relleno-para-igualar-tiempos', BCRYPT_ROUNDS
 export const hashPassword = (plain) => bcrypt.hash(plain, BCRYPT_ROUNDS);
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
-export function createAuthService({ env, notifier, settingsService }) {
+export function createAuthService({ env, logger, notifier, settingsService }) {
   /**
    * Pedir acceso: crea la cuenta (pendiente de aprobación) pero no entra hasta confirmar el mail.
    * Si el mail ya tiene cuenta responde lo mismo y no manda nada: así nadie averigua quién tiene cuenta. Si la había
@@ -145,5 +145,36 @@ export function createAuthService({ env, notifier, settingsService }) {
     return user;
   }
 
-  return { register, confirmEmail, resendConfirmation, acceptPrivacy, login, forgotPassword, resetPassword };
+  /** La profesional cambia su teléfono o su domicilio fiscal. */
+  const updateProfile = (user, patch) => userDao.updateProfile(user._id, patch);
+
+  /**
+   * Cambiar la contraseña sabiendo la de ahora. Cierra las otras sesiones; esta sigue con la cookie nueva. Se guarda solo si
+   * la de ahora sigue siendo la que se comparó: entre medio la pudo haber cambiado desde otro lado.
+   */
+  async function changePassword({ _id }, { current, password }) {
+    const wrong = badRequest('La contraseña actual no es esa.');
+    const { passwordHash } = await userDao.findByIdWithPassword(_id);
+    if (!(await bcrypt.compare(current, passwordHash))) throw wrong;
+    if (password === current) throw badRequest('La contraseña nueva tiene que ser distinta de la actual.');
+    const user = await userDao.changePassword(_id, passwordHash, await hashPassword(password));
+    if (!user) throw wrong;
+    // No se espera al mail: hasta que llega la respuesta, este navegador sigue con la cookie de antes, que ya no vale.
+    notifier
+      .notify(user, ...T.claveCambiada(user))
+      .catch((err) => logger.error({ err }, 'No se pudo avisar que cambió la contraseña'));
+    return user;
+  }
+
+  return {
+    register,
+    confirmEmail,
+    resendConfirmation,
+    acceptPrivacy,
+    login,
+    forgotPassword,
+    resetPassword,
+    updateProfile,
+    changePassword,
+  };
 }

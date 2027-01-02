@@ -81,10 +81,13 @@ export function buildDayItems({
   return items.sort((a, b) => a.start - b.start);
 }
 
-/** ¿Ese turno exacto está libre y por venir? (lo que se puede reservar) */
-export function isSlotFree(dayInput, start, end) {
+/**
+ * ¿Ese turno exacto está libre y por venir? (lo que se puede reservar)
+ * late: también si ya empezó o ya pasó sin que nadie lo reservara (lo que la administradora puede cargar después).
+ */
+export function isSlotFree(dayInput, start, end, { late = false } = {}) {
   return buildDayItems(dayInput).some(
-    (i) => i.kind === 'libre' && !i.past && i.start === start && i.end === end,
+    (i) => i.kind === 'libre' && (late || !i.past) && i.start === start && i.end === end,
   );
 }
 

@@ -37,6 +37,10 @@ export const adminBookBody = z
     // Lo que cobró la administradora en persona.
     method: z.literal('efectivo').default('efectivo'),
     service: z.string().trim().max(120).optional(),
+    late: z.boolean().optional(), // para cargar uno que ya empezó o ya pasó
+    // Lo que se le mostró que sale, y la seña: si ya no es eso, no se carga (sin esto, se carga igual).
+    total: z.number().min(0).optional(),
+    deposit: z.number().min(0).optional(),
   })
   .strict()
   .refine((b) => b.end > b.start, endAfterStart);

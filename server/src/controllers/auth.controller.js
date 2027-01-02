@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { validate } from '../middlewares/validate.middleware.js';
-import { requireAuth, optionalAuth } from '../middlewares/auth.middleware.js';
+import { requireAuth, requireRole, optionalAuth } from '../middlewares/auth.middleware.js';
 import {
   registerSchema,
   loginSchema,
@@ -10,6 +10,8 @@ import {
   confirmSchema,
   resendSchema,
   privacyAcceptSchema,
+  profileSchema,
+  changePasswordSchema,
 } from '../validations/auth.validation.js';
 import { setSessionCookie, clearSessionCookie } from '../utils/session.util.js';
 
@@ -64,6 +66,30 @@ export function authController({ env, authService }) {
   router.get('/me', requireAuth, (req, res) => {
     res.json({ user: req.user });
   });
+
+  /** La profesional cambia su teléfono o su domicilio fiscal, también si su cuenta no está aprobada. */
+  router.patch(
+    '/me',
+    requireAuth,
+    requireRole('tenant'),
+    validate({ body: profileSchema }),
+    async (req, res) => {
+      res.json({ user: await authService.updateProfile(req.user, req.valid.body) });
+    },
+  );
+
+  /** Cambiar la contraseña. Si la actual no es esa contesta 400: para la página, un 401 es que se venció la sesión. */
+  router.post(
+    '/password',
+    limiter,
+    requireAuth,
+    validate({ body: changePasswordSchema }),
+    async (req, res) => {
+      const user = await authService.changePassword(req.user, req.valid.body);
+      setSessionCookie(res, env, user);
+      res.json({ user });
+    },
+  );
 
   /** Para el front al abrir la app: el usuario de la sesión, o null si no hay (sin error 401). */
   router.get('/session', optionalAuth, (req, res) => {

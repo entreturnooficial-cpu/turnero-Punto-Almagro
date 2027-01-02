@@ -14,7 +14,7 @@ import {
   rentalStartBody,
   rentalStartQuery,
 } from '../validations/bookings.validation.js';
-import { balanceBody } from '../validations/payments.validation.js';
+import { balanceBody, balancesBody } from '../validations/payments.validation.js';
 
 /** /api/bookings: reservas, cancelaciones y los pagos de cada reserva. */
 export function bookingsController({ bookingsService, cancellationsService, paymentsService }) {
@@ -37,9 +37,12 @@ export function bookingsController({ bookingsService, cancellationsService, paym
     res.status(201).json(result);
   });
 
-  /** Reserva cargada por la administradora para un inquilino. */
+  /**
+   * Reserva cargada por la administradora para un inquilino; con late, de un turno que ya pasó. Devuelve { reservation,
+   * mailed, invoiced }: mailed, si salió el mail que le avisa; invoiced, si esa fecha ya se le había facturado.
+   */
   router.post('/admin', requireRole('admin'), validate({ body: adminBookBody }), async (req, res) => {
-    res.status(201).json({ reservation: await bookingsService.adminBook(req.valid.body) });
+    res.status(201).json(await bookingsService.adminBook(req.valid.body));
   });
 
   router.get('/mine', async (req, res) => {
@@ -50,9 +53,11 @@ export function bookingsController({ bookingsService, cancellationsService, paym
     res.json({ reservations: await bookingsService.list(req.valid.query) });
   });
 
+  /** Para la administradora, de una cancelada va además refundLeft: qué falta devolver, y de eso qué le toca a ella. */
   router.get('/:id', validate({ params: idParams }), async (req, res) => {
     const r = await bookingsService.getFor(req.user, req.valid.params.id);
-    res.json({ reservation: bookingsService.toDto(r) });
+    const refundLeft = req.user.role === 'admin' && (await cancellationsService.refundLeft(r));
+    res.json({ reservation: { ...bookingsService.toDto(r), ...(refundLeft && { refundLeft }) } });
   });
 
   /** Cuánto saldría ese turno en cada box: para elegir el precio al pasarlo a otro. */
@@ -144,10 +149,20 @@ export function bookingsController({ bookingsService, cancellationsService, paym
     res.json({ reservation: await cancellationsService.markRefunded(req.valid.params.id) });
   });
 
+  /** Saca un turno que la administradora cargó por error y que ya empezó. Devuelve { reservation, mailed }. */
+  router.post('/:id/remove-late', requireRole('admin'), validate({ params: idParams }), async (req, res) => {
+    res.json(await cancellationsService.removeLate(req.valid.params.id));
+  });
+
   /* ---------- Pagos de la reserva ---------- */
 
   router.post('/:id/checkout', validate({ params: idParams }), async (req, res) => {
     res.json({ checkout: await paymentsService.checkoutForBooking(req.user, req.valid.params.id) });
+  });
+
+  /** Los saldos de varios turnos que una profesional le pagó juntos a la administradora: se registran todos o ninguno. */
+  router.post('/balances', requireRole('admin'), validate({ body: balancesBody }), async (req, res) => {
+    res.json(await paymentsService.registerBalances(req.valid.body.items));
   });
 
   /** Saldo: la profesional lo paga por Mercado Pago; la administradora registra el que le pagaron en persona. */

@@ -24,6 +24,13 @@ const hasPayment = (r, paymentId) => r.payments.some((p) => p.mpPaymentId === St
 
 const alreadyPaid = (many) => (many ? 'esos turnos ya estaban pagados' : 'ese turno ya estaba pagado');
 const USED_LINK = 'ese link de pago ya se había usado';
+/** Por qué no se registró ningún saldo de los que le pagaron juntos: qué pasó con ese turno mientras ella miraba la lista. */
+function whyNotRegistered(r) {
+  const day = fmtDateShort(r.date).toLowerCase();
+  if (r.status !== 'confirmada') return `el turno del ${day} se canceló`;
+  if (r.paid >= r.total) return `el saldo del ${day} ya está pagado`;
+  return `el saldo del ${day} ahora es de ${money(r.total - r.paid)}`;
+}
 /** Por qué un pago no pudo confirmar esas reservas, como están ahora. */
 function whyNotConfirmed(rs) {
   const many = rs.length > 1;
@@ -47,6 +54,7 @@ export function createPaymentsService({
   clock,
 }) {
   const toDtos = (list) => list.map(bookingsService.toDto);
+  const today = () => localNow(clock()).date;
   // Lo que se cobra ahora: el total, o la seña que se informó al reservar.
   const amountFor = (settings, r) =>
     r.payType === 'total' ? r.total : (r.deposit ?? quote(settings, r.start, r.end).deposit);
@@ -177,6 +185,15 @@ export function createPaymentsService({
     }
   }
 
+  /** El pago de un saldo que cobró la administradora en persona. */
+  const cashPayment = (amount, at) => ({
+    kind: 'saldo',
+    method: 'efectivo',
+    amount,
+    status: 'aprobado',
+    at,
+  });
+
   /**
    * Saldo de una reserva confirmada. El inquilino lo paga por Mercado Pago (devuelve el link);
    * la administradora registra el que le pagaron en persona (efectivo). También el de un turno que
@@ -190,16 +207,53 @@ export function createPaymentsService({
       assertOwner(viewer, r);
       return { checkout: await openCheckout(r.tenant, [r], 'saldo', amount) };
     }
-    const updated = await reservationDao.settleBalance(r._id, r.paid, r.total, {
-      kind: 'saldo',
-      method: 'efectivo',
-      amount,
-      status: 'aprobado',
-      at: clock(),
-    });
+    const updated = await reservationDao.settleBalance(r._id, r.paid, r.total, cashPayment(amount, clock()));
     if (!updated) throw conflict('La reserva cambió mientras registrabas el pago. Revisala de nuevo.');
-    await notifier.notify(r.tenant, ...T.saldoRegistrado(r.tenant, r, amount));
+    await notifier.notify(r.tenant, ...T.saldoRegistrado(r.tenant, r, amount, { today: today() }));
     return { reservation: bookingsService.toDto(updated) };
+  }
+
+  /**
+   * Los saldos de varios turnos que una profesional le pagó juntos en persona. shown: los que marcó la administradora y
+   * cuánto se le mostró que se debía de cada uno ({ id, amount }). Se registran todos o ninguno: si alguno ya no debe eso
+   * (lo pagó por Mercado Pago, se registró desde otra pestaña, se canceló o cambió de precio), no anota nada y dice cuál. Si
+   * entra un pago en el mismo instante, la transacción se repite y lo ve. Sale un solo mail; mailed dice si salió.
+   */
+  async function registerBalances(shown) {
+    const amounts = new Map(shown.map((x) => [x.id.toLowerCase(), x.amount]));
+    const many = amounts.size > 1;
+    const owed = (r) => r.total - r.paid;
+    const at = clock(); // la misma hora en todos: fue un solo pago, y así va en el historial (ledger.service.js)
+    const { rs, saved } = await reservationDao.inTransaction(async (session) => {
+      const list = await reservationDao.findByIds([...amounts.keys()], session);
+      if (list.length < amounts.size) throw notFound('No encontramos alguno de esos turnos.');
+      if (new Set(list.map((r) => String(r.tenant))).size > 1)
+        throw badRequest('Registrá juntos solo los turnos de una misma persona.');
+      if (list.every((r) => r.status === 'confirmada' && owed(r) <= 0))
+        throw conflict(
+          `${many ? 'Esos saldos ya están pagados' : 'Ese saldo ya está pagado'}: no se registró nada más.`,
+        );
+      const other = list.find((r) => r.status !== 'confirmada' || owed(r) !== amounts.get(String(r._id)));
+      if (other)
+        throw conflict(
+          `No se registró ${many ? 'ninguno' : 'el pago'}: ${whyNotRegistered(other)}. Volvé y revisá la lista.`,
+        );
+      const done = [];
+      for (const r of list) {
+        const payment = cashPayment(owed(r), at);
+        const updated = await reservationDao.settleBalance(r._id, r.paid, r.total, payment, session);
+        if (!updated) throw conflict('Algo cambió mientras registrabas el pago. Volvé y revisá la lista.');
+        done.push(updated);
+      }
+      return { rs: list, saved: done };
+    });
+    const paid = rs.map((r) => ({ r, amount: owed(r) })); // rs: como estaban antes de registrarlos
+    const tenant = await userDao.findById(rs[0].tenant);
+    const sent = { today: today() };
+    const mail = () =>
+      many ? T.saldosRegistrados(tenant, paid, sent) : T.saldoRegistrado(tenant, rs[0], paid[0].amount, sent);
+    const mailed = tenant && (await notifier.notify(tenant, ...mail()));
+    return { reservations: toDtos(saved), mailed: Boolean(mailed) };
   }
 
   /** Ese pago no correspondía: vuelve entero, solo. why: por qué, para contárselo a las dos. */
@@ -301,7 +355,9 @@ export function createPaymentsService({
         await checkoutDao.setStatus(checkout._id, 'saldo_de_mas');
         const why =
           now.status !== 'confirmada'
-            ? 'esa reserva ya estaba cancelada'
+            ? now.late
+              ? 'ese turno se había anotado por error'
+              : 'esa reserva ya estaba cancelada'
             : now.paid < now.total
               ? 'el precio de ese turno cambió mientras se pagaba y ahora el saldo es otro'
               : 'el saldo de ese turno ya estaba pagado';
@@ -309,8 +365,10 @@ export function createPaymentsService({
         await notifier.notifyAdmins(...T.saldoDeMasParaAdmin(tenant, r, checkout.amountEach, why));
         return done();
       }
-      await notifier.notify(tenant, ...T.saldoRegistrado(tenant, r, checkout.amountEach));
-      await notifier.notifyAdmins(...T.saldoPagadoParaAdmin(tenant, r, checkout.amountEach));
+      const left = now.total - now.paid; // si mientras pagaba el turno pasó a salir más, le falta la diferencia
+      const sent = { today: today() };
+      await notifier.notify(tenant, ...T.saldoRegistrado(tenant, r, checkout.amountEach, { left, ...sent }));
+      await notifier.notifyAdmins(...T.saldoPagadoParaAdmin(tenant, r, checkout.amountEach, sent));
       return done('aprobado');
     }
 
@@ -509,6 +567,7 @@ export function createPaymentsService({
     syncOpenCheckouts,
     finishPayments,
     balance,
+    registerBalances,
     applyPayment,
     handleNotification,
     checkoutStatus,

@@ -39,7 +39,7 @@ export function createStatsService({ settingsService, availabilityService, booki
       reservationDao.findWithBalance(),
       reservationDao.findPendingRefunds(),
       reservationDao.findUpcoming(now.date, addDays(now.date, 6)),
-      reservationDao.debts(now.date),
+      reservationDao.debts(now),
       reservationDao.findAwaitingAnswer(now.date),
     ]);
 

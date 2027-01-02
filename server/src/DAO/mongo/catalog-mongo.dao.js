@@ -48,6 +48,12 @@ class LegalMongoDao {
   }
 }
 
+/** De quién es una devolución y de qué turno. */
+const WHO_AND_TURN = [
+  { path: 'tenant', select: 'name' },
+  { path: 'reservation', select: 'date start end box', populate: { path: 'box', select: 'name' } },
+];
+
 /** Devoluciones (automáticas por Mercado Pago o a mano). */
 class RefundMongoDao {
   createMany(list, session = null) {
@@ -120,13 +126,16 @@ class RefundMongoDao {
   /** Las que la administradora tiene que mirar: manuales sin hacer y automáticas que no salieron. */
   findOpen() {
     return Refund.find({ status: { $ne: 'hecha' } })
-      .populate('tenant', 'name')
-      .populate({
-        path: 'reservation',
-        select: 'date start end box',
-        populate: { path: 'box', select: 'name' },
-      })
+      .populate(WHO_AND_TURN)
       .sort({ createdAt: 1 });
+  }
+  /** Las que se hicieron en ese lapso. */
+  findDoneBetween(since, until) {
+    return Refund.find({ status: 'hecha', doneAt: { $gte: since, $lt: until } }).populate(WHO_AND_TURN);
+  }
+  /** Los pagos que no correspondían y entraron en ese lapso, ya devueltos o no. */
+  findSurplusBetween(since, until) {
+    return Refund.find({ reason: 'sobrante', createdAt: { $gte: since, $lt: until } }).populate(WHO_AND_TURN);
   }
   /** Lo que falta devolver por la cancelación de una reserva. */
   findOpenForReservation(reservationId) {
@@ -134,6 +143,10 @@ class RefundMongoDao {
   }
   findForReservation(reservationId) {
     return Refund.find({ reservation: reservationId }).sort({ createdAt: 1 });
+  }
+  /** ¿Ya se le devolvió algo de esa reserva? */
+  existsDone(reservationId, session = null) {
+    return Refund.exists({ reservation: reservationId, status: 'hecha' }).session(session);
   }
   /** Diferencias por cambio de box que la administradora todavía no devolvió en mano (la última primero). */
   findManualBoxChange(reservationId, session = null) {

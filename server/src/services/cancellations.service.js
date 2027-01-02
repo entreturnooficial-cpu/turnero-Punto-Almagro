@@ -1,5 +1,6 @@
 import { reservationDao } from '../DAO/mongo/reservation-mongo.dao.js';
 import { availabilityDao } from '../DAO/mongo/availability-mongo.dao.js';
+import { refundDao } from '../DAO/mongo/catalog-mongo.dao.js';
 import { leftDeposit, machineRefundFor, refundFor, policyLines } from '../utils/refund-policy.util.js';
 import { answered, awaitsAnswer } from '../utils/reservation.util.js';
 import { isPast } from '../utils/time.util.js';
@@ -22,6 +23,7 @@ export function createCancellationsService({
   availabilityService,
   machinesService,
   bookingsService,
+  invoicesService,
   notifier,
   hooks,
   clock,
@@ -118,14 +120,19 @@ export function createCancellationsService({
    */
   async function dropUnpaid(tenant) {
     const rule = 'Se suspendió la cuenta antes de que se pagara.';
-    let count = 0;
+    const dropped = [];
     for (const r of await reservationDao.findUnpaid(tenant._id)) {
       const data = { at: clock(), by: 'admin', refund: 0, rule, refunded: true };
-      if (!(await reservationDao.cancel(r, data))) continue; // justo la pagó o se venció
-      count++;
-      await hooks.slotFreed?.(r.box, r.date);
+      if (await reservationDao.cancel(r, data)) dropped.push(r); // si no, justo la pagó o se venció
     }
-    return count;
+    await hooks.slotsFreed?.(dropped);
+    return dropped.length;
+  }
+
+  /** De una cancelada, lo que falta devolver y a quién le toca (refunds.leftFor). null si no falta nada. */
+  async function refundLeft(r) {
+    if (r.status !== 'cancelada' || !r.cancel?.refund || r.cancel.refunded) return null;
+    return (await refundsService?.leftFor(r)) ?? null;
   }
 
   /** La administradora marca que ya hizo la devolución ("Ya la devolví"). */
@@ -134,12 +141,55 @@ export function createCancellationsService({
     if (r.status !== 'cancelada' || !r.cancel?.refund)
       throw badRequest('Esta reserva no tiene una devolución pendiente.');
     if (r.cancel.refunded) throw conflict('Esa devolución ya estaba marcada como hecha.');
-    await refundsService?.markReservationDone(r._id);
+    const done = await refundsService?.markReservationDone(r._id);
     const updated = (await reservationDao.findById(r._id)) ?? r;
-    if (!updated.cancel?.refunded)
-      throw conflict('Una parte de la devolución la está haciendo el sistema por Mercado Pago.');
-    await notifier.notify(r.tenant, ...T.devolucionHecha(r.tenant, updated));
+    // Si lo de Mercado Pago todavía está saliendo, lo que devolvió ella ya quedó anotado: se cierra sola cuando salga.
+    if (!done && !updated.cancel?.refunded)
+      throw conflict('Esa devolución la está haciendo el sistema por Mercado Pago.');
+    await notifier.notify(r.tenant, ...T.devolucionHecha(r.tenant, updated, done ?? undefined));
     return bookingsService.toDto(updated);
+  }
+
+  /**
+   * Saca un turno que la administradora cargó por error, si ya empezó o ya pasó: esos no se pueden cancelar. Da lo mismo si
+   * lo cargó antes de la hora o después. Queda cancelado y no cuenta en ningún lado, tampoco lo que se había anotado que
+   * pagó. Si lo estaba pagando por Mercado Pago, ese pago vuelve solo, como con cualquier reserva cancelada. mailed: si salió
+   * el mail que se lo cuenta a la profesional.
+   */
+  async function removeLate(id) {
+    const r = await bookingsService.getFor({ role: 'admin' }, id);
+    if (!r.byAdmin || !isPast(r.date, r.start, now()))
+      throw badRequest('Solo se saca un turno que cargaste vos y que ya empezó.');
+    if (r.status !== 'confirmada')
+      throw conflict(r.late ? 'Ese turno ya lo habías sacado.' : 'Ese turno ya está cancelado.');
+    if (r.payments.some((p) => p.method === 'mp'))
+      throw conflict(
+        `Ese turno ya tiene un pago por Mercado Pago: no se puede sacar. Si está mal, hablalo con ${r.tenant.name}.`,
+      );
+    const rule = 'Se había cargado por error.';
+    const updated = await reservationDao.inTransaction(async (session) => {
+      // Si lo había pasado a un consultorio más barato y ya le dio la diferencia, esa plata se movió de verdad.
+      if (await refundDao.existsDone(r._id, session))
+        throw conflict(
+          `Ya le devolviste plata de ese turno por el cambio de consultorio: no se puede sacar. Si está mal, hablalo con ${r.tenant.name}.`,
+        );
+      const data = { at: clock(), by: 'admin', refund: 0, rule, refunded: true };
+      const saved = await reservationDao.removeLate(r, data, session);
+      if (!saved) throw conflict('El turno cambió mientras lo sacabas. Revisalo de nuevo.');
+      // Y si todavía no se la dio, ya no se la tiene que dar: era parte de lo que se había anotado que pagó.
+      await refundsService.undoBoxChange(r._id, Infinity, session);
+      // Al final y sin la session, para ver lo último: puede que lo estén facturando en este mismo momento.
+      const invoice = await invoicesService.releaseTurn(r._id);
+      if (invoice)
+        throw conflict(
+          invoice.status === 'emitida'
+            ? 'Ese turno ya está en una factura: primero anulala, desde Facturación.'
+            : 'Ese turno está en una factura sin confirmar: primero resolvela, desde Facturación.',
+        );
+      return saved;
+    });
+    const mailed = await notifier.notify(r.tenant, ...T.turnoSacado(r.tenant, r, { today: now().date }));
+    return { reservation: bookingsService.toDto(updated), mailed };
   }
 
   /* ---------- Quitar una máquina alquilada por horas (el turno sigue en pie) ---------- */
@@ -181,5 +231,5 @@ export function createCancellationsService({
     return { reservation: bookingsService.toDto(updated), refund };
   }
 
-  return { preview, cancel, dropUnpaid, markRefunded, previewMachine, removeMachine };
+  return { preview, cancel, dropUnpaid, refundLeft, markRefunded, removeLate, previewMachine, removeMachine };
 }
