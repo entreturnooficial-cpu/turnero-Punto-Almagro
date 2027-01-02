@@ -52,6 +52,12 @@ describe('la administradora pasa un turno a otro consultorio', () => {
     const { user, dialog, sent, answer, change } = await pickBox2();
     await answer('Hubo un problema');
     expect(within(dialog).getByText(/Sigue en \$40\.000: no se le cobra de más\./)).toBeInTheDocument();
+    // El de antes queda libre: si está roto, lo tiene que bloquear ella.
+    expect(
+      within(dialog).getByText(
+        /Box 1 queda libre a esa hora: si no se puede usar, bloquealo con «Lo uso yo»\.$/,
+      ),
+    ).toBeInTheDocument();
     await user.click(change);
     expect(
       await screen.findByText(/Le mandamos un mail a Laura para que diga si le sirve/),

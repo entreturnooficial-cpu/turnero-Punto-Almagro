@@ -96,6 +96,16 @@ describe('cómo se pagó', () => {
     expect(payLabel(turn({ ...loaded, paid: 6000, payments: [pay('maquina', 'mp', 6000)] }))).toBe(owed);
   });
 
+  it('de un turno cargado por error y sacado, los pagos anulados no cuentan', () => {
+    const annulled = ['sena', 'saldo'].map((kind) => ({
+      ...pay(kind, 'efectivo', 30000),
+      status: 'anulado',
+    }));
+    const removed = turn({ byAdmin: true, late: true, status: 'cancelada', paid: 0, payments: annulled });
+    expect(payLabel(removed)).toBe('Cargada por la administración');
+    expect(refundParts(removed)).toEqual({ mp: 0, cash: 0, exact: true });
+  });
+
   it('lo que vuelve solo y lo que hay que devolver en mano', () => {
     const both = [pay('sena', 'mp', 30000), pay('saldo', 'efectivo', 30000)];
     expect(refundParts(turn({ paid: 60000, payments: both }))).toEqual({

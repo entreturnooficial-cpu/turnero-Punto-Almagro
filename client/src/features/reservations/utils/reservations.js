@@ -8,6 +8,13 @@ import {
   range,
 } from '../../../shared/utils/format.js';
 
+/** La regla le habla a quien canceló («Cancelás con…»): a la administradora se le cuenta, igual que en su mail. */
+export const ruleForAdmin = (rule) =>
+  rule
+    .replace(/^Cancelás\b/, 'Canceló')
+    .replace('y pagaste el total', 'y había pagado el total')
+    .replace('no habías abonado', 'no había abonado');
+
 /** Una reserva que todavía ocupa el turno (la que espera el pago, solo mientras dura la retención). */
 export function isActive(r, now = Date.now()) {
   if (r.status === 'confirmada') return true;
@@ -77,8 +84,11 @@ export function moveRules(r, settings) {
   };
 }
 
-const METHOD = { mp: 'Mercado Pago', efectivo: 'Efectivo' };
+/** Por dónde se pagó, o por dónde volvió la plata. */
+export const METHOD = { mp: 'Mercado Pago', efectivo: 'Efectivo' };
 const KIND = { sena: 'Seña', total: 'Pago total', saldo: 'Saldo' };
+/** Sin los anulados: los de un turno que se cargó por error y se sacó. */
+const paymentsOf = (r) => (r.payments ?? []).filter((p) => p.status !== 'anulado');
 
 /**
  * Lo que se pagó del turno y por dónde: "Seña · Mercado Pago", "Seña $30.000 · Mercado Pago + Saldo $30.000 · Efectivo".
@@ -87,11 +97,11 @@ const KIND = { sena: 'Seña', total: 'Pago total', saldo: 'Saldo' };
  */
 export function payLabel(r) {
   const by = r.byAdmin ? ' · cargada por la administración' : '';
-  const paid = (r.payments ?? []).filter((p) => KIND[p.kind]);
+  const paid = paymentsOf(r).filter((p) => KIND[p.kind]);
   if (paid.length > 1)
     return paid.map((p) => `${KIND[p.kind]} ${money(p.amount)} · ${METHOD[p.method]}`).join(' + ') + by;
   if (!paid.length && r.byAdmin && (r.paid === 0 || r.payments?.length))
-    return 'Cargada por la administración · a cobrar';
+    return `Cargada por la administración${r.status === 'cancelada' ? '' : ' · a cobrar'}`;
   const { kind, method } = paid[0] ?? { kind: r.payType, method: r.method };
   // Un saldo solo es el turno entero, pagado de una vez.
   return `${kind === 'sena' ? KIND.sena : KIND.total} · ${METHOD[method] ?? method}${by}`;
@@ -103,7 +113,9 @@ export function payLabel(r) {
  */
 export function refundParts(r) {
   const sum = (method) =>
-    (r.payments ?? []).filter((p) => p.method === method).reduce((total, p) => total + p.amount, 0);
+    paymentsOf(r)
+      .filter((p) => p.method === method)
+      .reduce((total, p) => total + p.amount, 0);
   const [mp, cash] = [sum('mp'), sum('efectivo')];
   return { mp, cash, exact: mp + cash === r.paid };
 }

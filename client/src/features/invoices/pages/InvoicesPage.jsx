@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { TenantProfileDialog } from '../../tenants/components/TenantProfileDialog.jsx';
@@ -8,8 +8,27 @@ import { ErrorState, PageLoader } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
 import { useRefreshAll } from '../../../shared/hooks/useRefreshAll.js';
-import { MONTHS, addDays, fmtDateShort, hoursLabel, money, today } from '../../../shared/utils/format.js';
+import { addDays, fmtDateShort, hoursLabel, money, today } from '../../../shared/utils/format.js';
 import { downloadInvoicePdf, invoicesApi } from '../api/invoices.api.js';
+import { BillAll } from '../components/BillAll.jsx';
+import {
+  NO_MAIL,
+  alsoSettled,
+  canBill,
+  creditNoteFileName,
+  datesForRest,
+  invoiceDates,
+  invoiceFileName,
+  issuedTo,
+  lockReason,
+  numberLabel,
+  ofRange,
+  rangeLabel,
+  runProblem,
+  sentence,
+  toBill,
+  turnsText,
+} from '../utils/invoices.js';
 import { usageLines } from '../utils/usage.js';
 
 function lastMonth() {
@@ -20,38 +39,8 @@ function lastMonth() {
     to: `${month}-${String(new Date(Date.UTC(y, m - 1, 0)).getUTCDate()).padStart(2, '0')}`,
   };
 }
-const rangeLabel = (from, to, file = false) => {
-  const [y, m] = from.split('-').map(Number);
-  const end = `${from.slice(0, 7)}-${String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0')}`;
-  if (from.endsWith('-01') && to === end) return `${MONTHS[m - 1].toLowerCase()} de ${y}`;
-  const date = (s) =>
-    s
-      .split('-')
-      .reverse()
-      .join(file ? '-' : '/');
-  return `del ${date(from)} al ${date(to)}`;
-};
-/** «octubre de 2026» → «de octubre de 2026»; «del 1/10 al 7/10» queda igual. */
-const ofRange = (from, to) => {
-  const label = rangeLabel(from, to);
-  return label.startsWith('del ') ? label : `de ${label}`;
-};
-const numberLabel = (pointOfSale, number) =>
-  `${String(pointOfSale).padStart(5, '0')}-${String(number).padStart(8, '0')}`;
 /** El último día que se puede facturar: ayer (un turno de hoy todavía se puede cancelar). */
 const lastBillable = () => addDays(today(), -1);
-const invoiceFileName = (name, from, to) => `Factura - ${name} - ${rangeLabel(from, to, true)}.pdf`;
-/** Desde y hasta de una factura; si no vinieran, salen de su clave («2026-09» es del 1 al último día). */
-const invoiceDates = (inv) => {
-  if (inv.from && inv.to) return inv;
-  if (inv.period.includes('..')) {
-    const [from, to] = inv.period.split('..');
-    return { from, to };
-  }
-  const [y, m] = inv.period.split('-').map(Number);
-  const last = String(new Date(Date.UTC(y, m, 0)).getUTCDate()).padStart(2, '0');
-  return { from: `${inv.period}-01`, to: `${inv.period}-${last}` };
-};
 
 /** Lo mismo que controla el servidor, para avisarlo al lado de las fechas sin consultarle. */
 function rangeProblem(from, to) {
@@ -72,7 +61,6 @@ const INVOICED = {
 
 const timeLabel = (minutes) =>
   `${Math.floor(minutes / 60)}${minutes % 60 ? `:${String(minutes % 60).padStart(2, '0')}` : ''}`;
-const turnsText = (n) => (n === 1 ? '1 turno' : `${n} turnos`);
 
 const MODE = {
   apagado: ['Apagada', 'off'],
@@ -109,7 +97,7 @@ function InvoiceState({ row }) {
       {/* Si ARCA la rechazó, ese número no se usó: le toca a la próxima factura. */}
       {row.invoice.number && row.invoice.status !== 'rechazada' && (
         <small className="muted">
-          N.º {String(row.invoice.pointOfSale).padStart(5, '0')}-{String(row.invoice.number).padStart(8, '0')}
+          N.º {numberLabel(row.invoice.pointOfSale, row.invoice.number)}
           {row.invoice.cae ? ` · CAE ${row.invoice.cae}` : ''}
         </small>
       )}
@@ -122,53 +110,6 @@ function InvoiceState({ row }) {
     </span>
   );
 }
-
-/** Con un solo punto al final, traiga o no el suyo. */
-const sentence = (text) => `${String(text).replace(/[.\s]+$/, '')}.`;
-
-/** Por qué no salió la factura de esa profesional y qué hacer; nada, si salió o si no había qué facturar. */
-function runProblem(r, { tenant, name }) {
-  const hers = (list) => list.find((x) => x.tenantId === tenant);
-  if (hers(r.emitidas)) return null;
-  if (r.error) return sentence(r.error.mensaje);
-  const rejected = hers(r.rechazadas);
-  if (rejected)
-    return `ARCA rechazó la factura de ${name}: ${sentence(rejected.motivo)} Revisá eso y volvé a tocar «Facturar».`;
-  if (hers(r.inciertas))
-    return `ARCA no contestó y no se sabe si la factura de ${name} salió. En unos 3 minutos volvé a tocar «Facturar»: primero se lo pregunta, para no hacerla dos veces.`;
-  if (hers(r.revisar))
-    return `La factura de ${name} quedó para revisar: resolvela arriba, en «Para revisar con ARCA».`;
-  const skipped = hers(r.sinIntentar);
-  if (skipped) return `No se facturó a ${name}. ${sentence(skipped.motivo)}`;
-  const missing = hers(r.faltan);
-  return missing ? `No se facturó a ${name}: falta ${sentence(missing.missing)}` : null;
-}
-
-function runMessage(r) {
-  const parts = [];
-  if (r.emitidas.length) parts.push(`${r.emitidas.length} emitida${r.emitidas.length === 1 ? '' : 's'}`);
-  if (r.faltan.length) parts.push(`${r.faltan.length} con datos incompletos`);
-  if (r.rechazadas.length)
-    parts.push(`${r.rechazadas.length} rechazada${r.rechazadas.length === 1 ? '' : 's'}`);
-  if (r.inciertas.length) parts.push(`${r.inciertas.length} por confirmar`);
-  if (r.revisar.length) parts.push(`${r.revisar.length} para revisar`);
-  if (r.sinIntentar.length) parts.push(`${r.sinIntentar.length} quedaron para la próxima`);
-  return parts.length ? `Listo: ${parts.join(', ')}.` : 'No había nada nuevo para facturar.';
-}
-
-/** Por qué no se le puede facturar a esta fila todavía, o null si se puede. */
-function lockReason(row, mode, emitterMissing) {
-  if (mode === 'apagado') return 'La facturación está apagada en el servidor.';
-  if (emitterMissing) return 'Faltan datos del consultorio para la factura.';
-  // Una factura «incierta» ya se mandó a ARCA: se concilia aunque falten datos de la profesional.
-  if (row.missing && row.invoice?.status !== 'incierta')
-    return 'Faltan datos de la profesional para la factura.';
-  return null;
-}
-
-/** Si la fila tiene el botón «Facturar»: le queda algo sin facturar o tiene una factura en duda para confirmar. */
-const canBill = (row) =>
-  row.invoice?.status !== 'emitida' && (row.reservations?.length > 0 || row.invoice?.status === 'incierta');
 
 /**
  * El cartel de seguridad antes de facturar: cuánto, a quién y por qué (las horas de cada espacio y de cada
@@ -294,6 +235,9 @@ function CreditNotesDue({ list, mode, busyId, onIssue }) {
   );
 }
 
+/** Cómo quedó una factura que ARCA no confirmó: no se sabe si salió, así que sus turnos no están facturados. */
+const UNCONFIRMED = { incierta: 'en duda', revisar: 'para revisar' };
+
 /** Una factura emitida de la tabla, como la necesita el cartel de anular. */
 const toVoidFrom = (tenant, invoice) => ({
   id: invoice.id,
@@ -348,15 +292,13 @@ function CreditNoteConfirm({ due, mode, busy, onOk, onClose }) {
   );
 }
 
-/** Facturas o notas de crédito cuyo número ARCA tiene con otros datos: sus turnos quedan trabados hasta resolverlas. */
-function ReviewsDue({ list, mode, onReview }) {
+/** Un cuadro de arriba: las que quedaron sin confirmar con ARCA, sean de las fechas que sean, y el botón para resolverlas. */
+function Unconfirmed({ id, title, text, list, button, disabled = false, onPick }) {
   if (!list?.length) return null;
   return (
-    <section className="panel stack credit-notes" aria-labelledby="reviews-title">
-      <h2 id="reviews-title">Para revisar con ARCA</h2>
-      <p className="small muted">
-        No se pudo confirmar si estos comprobantes salieron. Mientras tanto, sus turnos no se pueden facturar.
-      </p>
+    <section className="panel stack credit-notes" aria-labelledby={id}>
+      <h2 id={id}>{title}</h2>
+      <p className="small muted">{text}</p>
       <ul>
         {list.map((item) => (
           <li key={item.id}>
@@ -368,10 +310,10 @@ function ReviewsDue({ list, mode, onReview }) {
             <button
               type="button"
               className="btn btn-primary"
-              disabled={mode === 'apagado'}
-              onClick={() => onReview(item.id)}
+              disabled={disabled}
+              onClick={() => onPick(item)}
             >
-              Revisar con ARCA
+              {button}
             </button>
           </li>
         ))}
@@ -482,8 +424,9 @@ function creditNoteMessage(r) {
 export function InvoicesPage() {
   useTitle('Facturación');
   const toast = useToast();
+  // picked: las eligió un botón para una sola profesional, no ella a mano. Son las que había antes, para volver.
   const [dates, setDates] = useState(lastMonth);
-  const { from, to } = dates;
+  const { from, to, picked } = dates;
   const problem = rangeProblem(from, to);
   const valid = !problem;
   const [editingTenant, setEditingTenant] = useState(null);
@@ -505,15 +448,27 @@ export function InvoicesPage() {
     mutationFn: ({ from, to, tenant, expected }) => invoicesApi.run({ from, to, tenant, expected }),
     onSuccess: (r, value) => {
       const problem = runProblem(r, value);
-      const issued = r.emitidas.find((item) => item.tenantId === value.tenant);
-      toast(problem ?? runMessage(r), { kind: problem ? 'error' : issued ? 'ok' : 'info' });
+      const issued = issuedTo(r, value.tenant);
+      const noMail = issued?.mailed === false;
+      const others = alsoSettled(r, value.tenant);
+      const text = [
+        problem ?? (issued ? 'Listo: 1 emitida.' : 'No había nada nuevo para facturar.'),
+        ...(noMail ? [NO_MAIL] : []),
+        ...others.map((x) => x.text),
+      ].join(' ');
+      const bad = Boolean(problem) || noMail || others.some((x) => x.bad);
+      toast(text, { kind: bad ? 'error' : issued ? 'ok' : 'info', long: bad || others.length > 0 });
       if (issued)
         download(
           downloadInvoicePdf(`/invoices/${issued.id}/pdf`, invoiceFileName(value.name, value.from, value.to)),
         );
     },
     onError: (err) => toast(err.message, { kind: 'error' }),
-    onSettled: () => refresh(),
+    // El cartel se cierra ya: con poca señal quedaba trabado. «Facturar» sí espera la lista nueva, para no tocarlo con la vieja.
+    onSettled: () => {
+      setConfirmingId(null);
+      return refresh();
+    },
   });
   const creditNote = useMutation({
     mutationFn: (id) => invoicesApi.creditNote(id),
@@ -581,27 +536,43 @@ export function InvoicesPage() {
         Anular
       </button>
     );
+  /** Pone las fechas de una factura de esa profesional, y al cargarlas va hasta su fila. */
+  const showNext = useRef(null);
+  const table = useRef(null);
+  const showDates = (tenant, { from, to }) => {
+    showNext.current = tenant.id;
+    setDates((d) => ({ from, to, picked: d.picked ?? { from: d.from, to: d.to } }));
+  };
+  /** Las de los turnos que le faltan facturar. */
+  const pickDates = (row) => {
+    showDates(row.tenant, datesForRest(row));
+    toast(`Elegimos las fechas de esos turnos: ahora facturale a ${row.tenant.name}.`, { kind: 'info' });
+  };
+  /** Las de una que quedó en duda. */
+  const showDoubt = (tenant, bill) => {
+    showDates(tenant, bill);
+    toast('Elegimos esas fechas: tocá «Facturar», que primero le pregunta a ARCA si ya salió.', {
+      kind: 'info',
+      long: true,
+    });
+  };
+  useEffect(() => {
+    if (!data || !showNext.current) return;
+    const row = table.current?.querySelector(`[data-tenant="${showNext.current}"]`);
+    showNext.current = null;
+    row?.scrollIntoView?.({ block: 'start' }); // arriba: en un celular chico el aviso tapaba justo «Facturar»
+    row?.querySelector('.btn-primary')?.focus({ preventScroll: true });
+  }, [data]);
   const total = rows.reduce((s, r) => s + (r.allAmount ?? r.amount), 0);
   // Si al volver a cargar la fila ya no tiene nada para facturar, el cartel se cierra solo.
   const confirming = confirmingId
     ? (rows.find((r) => r.tenant.id === confirmingId && canBill(r)) ?? null)
     : null;
   const confirmRun = () => {
-    const r = confirming;
-    if (!r) return;
-    run.mutate(
-      {
-        from,
-        to,
-        tenant: r.tenant.id,
-        name: r.tenant.name,
-        // Lo que dice el cartel: si cambió en el medio, el servidor no factura nada y avisa.
-        ...(r.invoice?.status === 'incierta'
-          ? {}
-          : { expected: { amount: r.amount, reservations: r.reservations } }),
-      },
-      { onSettled: () => setConfirmingId(null) },
-    );
+    if (!confirming) return;
+    const { tenant, name, amount, reservations } = toBill(confirming);
+    // expected: lo que dice el cartel. Si cambió en el medio, el servidor no factura nada y avisa.
+    run.mutate({ from, to, tenant, name, expected: { amount, reservations } });
   };
 
   return (
@@ -631,7 +602,25 @@ export function InvoicesPage() {
         </div>
       </section>
 
-      <ReviewsDue list={data?.reviews} mode={mode} onReview={setReviewingId} />
+      {/* ARCA tiene ese número con otros datos: sus turnos quedan trabados hasta resolverla. */}
+      <Unconfirmed
+        id="reviews-title"
+        title="Para revisar con ARCA"
+        text="No se pudo confirmar si estos comprobantes salieron. Mientras tanto, sus turnos no se pueden facturar."
+        list={data?.reviews}
+        button="Revisar con ARCA"
+        disabled={mode === 'apagado'}
+        onPick={(item) => setReviewingId(item.id)}
+      />
+      {/* Se reintentan solas antes de la próxima, y pueden terminar rechazadas: que se sepa que están. */}
+      <Unconfirmed
+        id="doubts-title"
+        title="Facturas en duda"
+        text="ARCA no contestó cuando se hicieron y no se sabe si salieron. Antes de hacer cualquier otra, el sistema se lo pregunta."
+        list={data?.doubts}
+        button="Ver esas fechas"
+        onPick={(item) => showDoubt(item.tenant, item)}
+      />
       <CreditNotesDue
         list={data?.creditNotesDue}
         mode={mode}
@@ -648,11 +637,16 @@ export function InvoicesPage() {
                 type="date"
                 value={dates[field]}
                 max={lastBillable()}
-                onChange={(e) => setDates({ ...dates, [field]: e.target.value })}
+                onChange={(e) => setDates({ from, to, [field]: e.target.value })}
               />
             </label>
           ))}
           {problem && <span className="warn-text">{problem}</span>}
+          {picked && (
+            <button type="button" className="link-btn" onClick={() => setDates(picked)}>
+              Volver a las fechas de antes
+            </button>
+          )}
         </div>
         {mode === 'apagado' && (
           <p className="small muted">
@@ -669,15 +663,30 @@ export function InvoicesPage() {
         )}
         {valid && q.isPending && <PageLoader />}
         {valid && q.error && <ErrorState error={q.error} onRetry={q.refetch} />}
-        {(data?.hasIssued || rows.some((r) => r.invoice?.status === 'emitida' || r.billed?.length)) && (
+        {(data?.hasIssued ||
+          rows.some(
+            (r) => r.invoice?.status === 'emitida' || r.billed?.some((bill) => !UNCONFIRMED[bill.status]),
+          )) && (
           <button type="button" className="btn btn-ghost" onClick={() => download(downloadMonth())}>
             Descargar todas (PDF)
           </button>
         )}
+        {/* Con las fechas de una sola no va: a las demás les haría una factura de esos días sueltos. */}
+        {valid && data && !picked && (
+          <BillAll
+            rows={rows}
+            mode={mode}
+            emitterMissing={data.emitterMissing}
+            from={from}
+            to={to}
+            disabled={run.isPending}
+            onDownload={() => download(downloadMonth())}
+          />
+        )}
         {valid &&
           data &&
           (rows.length ? (
-            <div className="table-wrap">
+            <div className="table-wrap" ref={table}>
               <table className="invoice-table">
                 <thead>
                   <tr>
@@ -690,8 +699,10 @@ export function InvoicesPage() {
                 <tbody>
                   {rows.map((r) => {
                     const lock = lockReason(r, mode, data.emitterMissing);
+                    const doubts = (r.billed ?? []).filter((bill) => UNCONFIRMED[bill.status]);
+                    const billed = (r.billed ?? []).filter((bill) => !UNCONFIRMED[bill.status]);
                     return (
-                      <tr key={r.tenant.id}>
+                      <tr key={r.tenant.id} data-tenant={r.tenant.id}>
                         <td>
                           <strong>{r.tenant.name}</strong>
                           <details>
@@ -771,16 +782,49 @@ export function InvoicesPage() {
                               )}
                             </div>
                           </div>
-                          {!r.reservations?.length && (!r.invoice || r.invoice.status === 'emitida') && (
-                            <div>Todo facturado</div>
-                          )}
-                          {r.billed?.map((bill) => (
+                          {!r.reservations?.length &&
+                            (!r.invoice || r.invoice.status === 'emitida') &&
+                            !doubts.length && <div>Todo facturado</div>}
+                          {doubts.map((bill) => (
+                            <div key={bill.id} className="small invoice-head invoice-billed">
+                              <span className="warn-text">
+                                {turnsText(bill.count)} {bill.count === 1 ? 'está' : 'están'} en la factura{' '}
+                                <span className="nowrap">
+                                  N.º {numberLabel(bill.pointOfSale, bill.number)}
+                                </span>{' '}
+                                {ofRange(bill.from, bill.to)}, que quedó {UNCONFIRMED[bill.status]} con ARCA.
+                              </span>
+                              <div className="row-actions">
+                                {bill.status === 'revisar' ? (
+                                  <button
+                                    type="button"
+                                    className="btn btn-ghost"
+                                    disabled={mode === 'apagado'}
+                                    onClick={() => setReviewingId(bill.id)}
+                                  >
+                                    Revisar con ARCA
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="btn btn-ghost"
+                                    onClick={() => showDoubt(r.tenant, bill)}
+                                  >
+                                    Ver esas fechas
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          ))}
+                          {billed.map((bill) => (
                             <div key={bill.id} className="small invoice-head invoice-billed">
                               <span>
-                                {r.invoice ? 'También en otra factura' : 'Ya facturado en otra factura'}:{' '}
+                                {r.invoice || doubts.length
+                                  ? 'También en otra factura'
+                                  : 'Ya facturado en otra factura'}
+                                :{' '}
                                 <span className="nowrap">
-                                  N.º{' '}
-                                  {`${String(bill.pointOfSale).padStart(5, '0')}-${String(bill.number).padStart(8, '0')}`}
+                                  N.º {numberLabel(bill.pointOfSale, bill.number)}
                                 </span>
                               </span>
                               <div className="row-actions">
@@ -803,9 +847,18 @@ export function InvoicesPage() {
                             </div>
                           ))}
                           {r.invoice?.status === 'emitida' && r.reservations?.length > 0 && (
-                            <div>
-                              Hay turnos de estas fechas que no estaban cuando facturaste: para facturarlos,
-                              elegí otras fechas, por ejemplo solo el día de ese turno.
+                            <div className="small invoice-head invoice-billed">
+                              <span>
+                                {r.reservations.length === 1
+                                  ? 'Hay 1 turno de estas fechas que no estaba cuando facturaste: va'
+                                  : `Hay ${r.reservations.length} turnos de estas fechas que no estaban cuando facturaste: van`}{' '}
+                                en otra factura.
+                              </span>
+                              <div className="row-actions">
+                                <button type="button" className="btn btn-ghost" onClick={() => pickDates(r)}>
+                                  Elegir esas fechas
+                                </button>
+                              </div>
                             </div>
                           )}
                           {r.invoice?.status !== 'emitida' && r.missing && (
@@ -868,7 +921,7 @@ export function InvoicesPage() {
                       download(
                         downloadInvoicePdf(
                           `/invoices/${v.id}/credit-note/pdf`,
-                          `Nota de crédito - ${v.tenant.name} - ${rangeLabel(v.from, v.to, true)}.pdf`,
+                          creditNoteFileName(v.tenant.name, v.from, v.to),
                         ),
                       )
                     }

@@ -6,7 +6,7 @@ import { Icon } from '../../../shared/ui/Icon.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { Field, PasswordField, FormError, SubmitButton } from '../components/fields.jsx';
 import { PrivacyDialog } from '../components/PrivacyNotice.jsx';
-import { formValues, looksLikeEmail, markInvalid, MIN_PASSWORD } from '../utils/forms.js';
+import { formValues, looksLikeEmail, markInvalid, MIN_PASSWORD, phoneProblem } from '../utils/forms.js';
 import { isValidCuit, IVA_OPTIONS } from '../utils/cuit.js';
 import { authApi } from '../api/auth.api.js';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
@@ -71,9 +71,7 @@ export function RegisterPage() {
     const missing = required.find((k) => !data[k]);
     if (missing) return fail(missing, 'Completá todos los datos.');
     if (!looksLikeEmail(data.email)) return fail('email', 'Revisá el mail: parece incompleto.');
-    if (data.phone.replace(/\D/g, '').length < 8) {
-      return fail('phone', 'Revisá el teléfono: tiene que tener al menos 8 números.');
-    }
+    if (phoneProblem(data.phone)) return fail('phone', phoneProblem(data.phone));
     if (!isValidCuit(data.cuit)) {
       return fail(
         'cuit',

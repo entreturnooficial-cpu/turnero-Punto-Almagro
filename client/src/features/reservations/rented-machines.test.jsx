@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockApi, renderApp } from '../../test/renderApp.jsx';
 import { NOW, TODAY, reservation, tenantApi } from '../../test/fixtures.js';
@@ -52,6 +52,23 @@ describe('máquinas alquiladas en Mis reservas', () => {
     expect(fetch.mock.calls.filter(([url]) => url.includes('refund-preview'))).toHaveLength(1);
   });
 
+  it('con poca señal, la ventana se cierra apenas la quitó: no espera a que se traiga todo de nuevo', async () => {
+    let removed = false;
+    openMine({
+      'GET /bookings/mine': () => (removed ? new Promise(() => {}) : [200, { reservations: [turn] }]),
+      'GET /bookings/t1/machines/m1/refund-preview': () => [200, removal],
+      'POST /bookings/t1/machines/m1/remove': () => {
+        removed = true;
+        return [200, { reservation: turn, refund: removal }];
+      },
+    });
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: QUIT }));
+    await user.click(await screen.findByRole('button', { name: 'Sí, quitarlo' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByText(/Te devolvemos \$6\.000\./)).toBeInTheDocument();
+  });
+
   it('si ya es tarde, explica por qué no se puede', async () => {
     openMine({
       'GET /bookings/t1/machines/m1/refund-preview': () => [
@@ -68,7 +85,8 @@ describe('máquinas alquiladas en Mis reservas', () => {
 
   it('en un turno que ya pasó no ofrece quitarla', async () => {
     openMine({}, { ...turn, date: '2026-11-20', fulfilled: true, balance: 0 });
-    expect(await screen.findByText(/Sculp de 10 a 12 h/)).toBeInTheDocument();
+    await userEvent.setup().click(await screen.findByRole('button', { name: /^Vie 20\/11/ })); // está en el historial
+    expect(screen.getByText(/Sculp de 10 a 12 h/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: QUIT })).not.toBeInTheDocument();
   });
 });

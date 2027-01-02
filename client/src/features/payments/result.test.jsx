@@ -134,10 +134,39 @@ describe('un pago que se devuelve', () => {
     expect(card()).not.toMatch(/ya estaba pagado/);
   });
 
+  it('si era el saldo de un turno que le habían anotado por error, lo dice: ella no canceló nada', async () => {
+    open({ kind: 'saldo', status: 'saldo_de_mas', amount: 20000 }, [cancelled({ late: true })]);
+    expect(await title('Te devolvemos este pago')).toBeInTheDocument();
+    expect(card()).toContain('ya no hacía falta: ese turno se había anotado por error.');
+    expect(card()).not.toMatch(/cancelada/);
+  });
+
   it('si el monto no coincide, también vuelve', async () => {
     open({ status: 'monto_incorrecto' }, [held()]);
     expect(await title('Hubo un problema con el pago')).toBeInTheDocument();
     expect(card()).toContain('Te lo devolvemos entero por Mercado Pago');
+  });
+});
+
+describe('un saldo que se acreditó', () => {
+  const paid = { kind: 'saldo', status: 'aprobado', amount: 30000 };
+
+  it('si no debe nada más, dice que está todo abonado', async () => {
+    open(paid, [confirmed()]);
+    expect(await title('¡Saldo pagado!')).toBeInTheDocument();
+    expect(card()).toContain('Ya está todo abonado.');
+  });
+
+  it('si el turno pasó a salir más mientras lo pagaba, dice cuánto le falta', async () => {
+    open(paid, [confirmed({ total: 100000, paid: 60000, balance: 40000 })]);
+    expect(await title('¡Recibimos tu pago!')).toBeInTheDocument();
+    expect(card()).toContain('Todavía quedan $40.000 por pagar: el precio del turno cambió.');
+    expect(card()).not.toMatch(/todo abonado|Saldo pagado/);
+  });
+
+  it('si esa reserva ya no está en el sistema, igual se ve', async () => {
+    open(paid, []);
+    expect(await title('¡Saldo pagado!')).toBeInTheDocument();
   });
 });
 

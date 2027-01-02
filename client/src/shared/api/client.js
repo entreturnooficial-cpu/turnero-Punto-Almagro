@@ -15,7 +15,18 @@ export class ApiError extends Error {
   }
 }
 
-async function request(method, path, { body, query, form, signal, blob = false } = {}) {
+/**
+ * Cuántas veces cambió la llave de la sesión (la cookie) con la página abierta: pasa al elegir otra contraseña, acá o en otra
+ * pestaña (useSession.js). Lo que ya había salido con la de antes vuelve con un 401, que no es una sesión vencida.
+ */
+let key = 0;
+export const sessionKeyChanged = () => {
+  key += 1;
+};
+
+async function request(method, path, opts = {}) {
+  const { body, query, form, signal, blob = false } = opts;
+  const sentWith = key;
   const qs = query
     ? '?' +
       new URLSearchParams(
@@ -39,6 +50,7 @@ async function request(method, path, { body, query, form, signal, blob = false }
     if (err.name === 'AbortError') throw err;
     throw new ApiError(0, 'NETWORK', 'No pudimos conectarnos. Revisá tu conexión y probá de nuevo.');
   }
+  if (res.status === 401 && sentWith !== key) return request(method, path, opts); // con la de ahora
   if (res.status === 204) return null;
   if (res.ok && blob) return res.blob();
   const data = await res.json().catch(() => null);

@@ -44,12 +44,15 @@ export function useMachineRefund(rental) {
   });
 }
 
-/** La usan la profesional y la administradora: cambia la agenda, los pagos y la reserva. */
+/**
+ * La usan la profesional y la administradora: cambia la agenda, los pagos y la reserva. No se espera a traer todo de nuevo: la
+ * ventana no se puede cerrar hasta que termine, y con poca señal quedaba trabada después de haberlo hecho.
+ */
 export function useRemoveMachine() {
   const refresh = useRefreshAll();
   return useMutation({
     mutationFn: reservationsApi.removeMachine,
-    onSuccess: refresh,
+    onSuccess: () => void refresh(),
     onError: (err) => {
       if (err.status) refresh();
     },

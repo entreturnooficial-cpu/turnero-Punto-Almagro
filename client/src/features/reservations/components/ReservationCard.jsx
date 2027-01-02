@@ -1,3 +1,4 @@
+import { WhatsAppLink } from '../../../shared/contact/WhatsAppLink.jsx';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { StatusBadge } from '../../../shared/ui/feedback.jsx';
 import {
@@ -7,11 +8,13 @@ import {
   fmtTime,
   isPast,
   money,
+  needsYear,
   relDays,
   shortRange,
   weekday,
 } from '../../../shared/utils/format.js';
 import { isRented, machineLabel } from '../../settings/index.js';
+import { turnAnchor } from '../hooks/useAskedTurn.js';
 import { gcalUrl, isActive, payLabel, statusKey } from '../utils/reservations.js';
 
 /**
@@ -23,6 +26,8 @@ import { gcalUrl, isActive, payLabel, statusKey } from '../utils/reservations.js
  * moves: los cambios de día que le quedan y si todavía está a tiempo (moveRules); sin esto, no se ofrece.
  * Las máquinas alquiladas por horas van en su renglón, con «Quitar» (onRemoveMachine).
  * groupLabel: si se reservó junto con otras ("Semanal" o "Varios días").
+ * lit: la marca un momento, al llegar hasta ella desde un aviso o un mail (useAskedTurn).
+ * onPayBalance: sin esto (el consultorio no tiene conectado su Mercado Pago), el saldo no se ofrece pagar: se arregla aparte.
  */
 export function ReservationCard({
   r,
@@ -39,6 +44,7 @@ export function ReservationCard({
   onConfirmBox,
   confirming,
   boxName,
+  lit = false,
 }) {
   const future = !isPast(r.date, r.start);
   const active = isActive(r, now);
@@ -62,7 +68,8 @@ export function ReservationCard({
       </button>,
     );
   // El saldo se puede pagar siempre, también el de un turno que ya pasó.
-  if (r.status === 'confirmada' && r.balance > 0)
+  const owes = r.status === 'confirmada' && r.balance > 0;
+  if (owes && onPayBalance)
     actions.push(
       <button key="balance" type="button" className="btn btn-primary btn-sm" onClick={() => onPayBalance(r)}>
         Pagar saldo {money(r.balance)}
@@ -112,11 +119,17 @@ export function ReservationCard({
   const holdTime = holding ? fmtTime(r.holdUntil) : null;
   const when = ongoing ? 'Ahora' : future && active && relDays(r.date);
   return (
-    <article className={`res-card${active ? '' : ' faded'}${asking ? ' ask' : ''}`} style={style}>
+    <article
+      id={turnAnchor(r.id)}
+      className={`res-card${active ? '' : ' faded'}${asking ? ' ask' : ''}${lit ? ' lit' : ''}`}
+      style={style}
+      tabIndex={-1}
+    >
       <div className="res-date" aria-hidden="true">
         <span>{DAYS_SHORT[weekday(r.date)]}</span>
         <strong>{Number(r.date.slice(8))}</strong>
         <span>{month}</span>
+        {needsYear(r.date) && <span>{r.date.slice(0, 4)}</span>}
       </div>
       <div className="res-info">
         <div className="res-top">
@@ -126,7 +139,10 @@ export function ReservationCard({
         </div>
         <h3>
           <i className="box-dot" />
-          <span className="sr-only">{fmtDate(r.date)} · </span>
+          <span className="sr-only">
+            {fmtDate(r.date)}
+            {needsYear(r.date) && ` de ${r.date.slice(0, 4)}`} ·{' '}
+          </span>
           {r.box?.name} · {shortRange(r.start, r.end)}
         </h3>
         <p className="muted small">{payLabel(r)}</p>
@@ -159,8 +175,8 @@ export function ReservationCard({
               {boxName ?? 'en otro consultorio'} · {fmtDate(r.boxChange.from.date)} ·{' '}
               {shortRange(r.boxChange.from.start, r.boxChange.from.end)}
             </strong>
-            . Si no te sirve, podés {canBook && 'elegir otro día o '}cancelarlo y te devolvemos todo lo que
-            pagaste.
+            . Si no te sirve, podés {canBook && 'elegir otro día o '}cancelarlo
+            {r.paid > 0 && ' y te devolvemos todo lo que pagaste'}.
           </p>
         )}
         {holding && (
@@ -184,6 +200,18 @@ export function ReservationCard({
               {money(r.paid)} de {money(r.total)}
             </span>
           </div>
+        )}
+        {owes && !onPayBalance && (
+          <p className="small muted">
+            El saldo ({money(r.balance)}) arreglalo con la administración: por ahora no se puede pagar por
+            Mercado Pago.{' '}
+            <WhatsAppLink
+              className="inline-link"
+              about={`Te escribo por el saldo de mi turno del ${fmtDate(r.date).toLowerCase()}.`}
+            >
+              Escribirle por WhatsApp
+            </WhatsAppLink>
+          </p>
         )}
         {canMove && moves.late && (
           <p className="small muted">

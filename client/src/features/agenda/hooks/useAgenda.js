@@ -113,6 +113,7 @@ export function useToggleWait() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: agendaApi.toggleWait,
-    onSettled: () => qc.invalidateQueries({ queryKey: AGENDA_KEY }), // también si falla: puede haberse liberado recién
+    // También si falla: puede haberse liberado recién. Sin esperarlo: mientras tanto la ventana no se puede cerrar.
+    onSettled: () => void qc.invalidateQueries({ queryKey: AGENDA_KEY }),
   });
 }

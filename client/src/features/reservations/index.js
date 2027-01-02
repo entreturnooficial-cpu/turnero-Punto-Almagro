@@ -6,4 +6,4 @@ export { ReservationDetailDialog } from './components/ReservationDetailDialog.js
 export { useMyReservations, MY_RESERVATIONS_KEY } from './hooks/useMyReservations.js';
 export { useMarkRefunded } from './hooks/useAdminReservations.js';
 export { adminReservationsApi } from './api/reservations.api.js';
-export { isActive, owedSummary, payLabel, reservationText, statusKey } from './utils/reservations.js';
+export { METHOD, isActive, owedSummary, payLabel, reservationText, statusKey } from './utils/reservations.js';

@@ -6,13 +6,20 @@ export function Field({ label, hint, ...input }) {
   return (
     <div className="field">
       <label htmlFor={id}>{label}</label>
-      <input id={id} type="text" {...input} />
-      {hint && <span className="field-hint">{hint}</span>}
+      <input id={id} type="text" aria-describedby={hint && `${id}-hint`} {...input} />
+      {hint && (
+        <span id={`${id}-hint`} className="field-hint">
+          {hint}
+        </span>
+      )}
     </div>
   );
 }
 
-/** Contraseña con botón para mostrarla u ocultarla. */
+/**
+ * Contraseña con botón para mostrarla u ocultarla. A la vista es un texto como cualquiera: que el teclado no la corrija ni le
+ * ponga mayúscula (después no podría entrar), y que no la lea el corrector del navegador.
+ */
 export function PasswordField({ label = 'Contraseña', hint, ...input }) {
   const id = useId();
   const [visible, setVisible] = useState(false);
@@ -20,7 +27,15 @@ export function PasswordField({ label = 'Contraseña', hint, ...input }) {
     <div className="field">
       <label htmlFor={id}>{label}</label>
       <div className="pass-field">
-        <input id={id} type={visible ? 'text' : 'password'} {...input} />
+        <input
+          id={id}
+          type={visible ? 'text' : 'password'}
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          aria-describedby={hint && `${id}-hint`}
+          {...input}
+        />
         <button
           type="button"
           className="pass-toggle"
@@ -31,7 +46,11 @@ export function PasswordField({ label = 'Contraseña', hint, ...input }) {
           {visible ? 'Ocultar' : 'Mostrar'}
         </button>
       </div>
-      {hint && <span className="field-hint">{hint}</span>}
+      {hint && (
+        <span id={`${id}-hint`} className="field-hint">
+          {hint}
+        </span>
+      )}
     </div>
   );
 }

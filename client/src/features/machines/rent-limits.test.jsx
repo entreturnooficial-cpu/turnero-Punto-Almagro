@@ -34,6 +34,20 @@ describe('el mínimo de horas', () => {
   });
 });
 
+it('sin el Mercado Pago conectado lo dice al abrir, no después de elegir las horas', async () => {
+  mockApi(
+    tenantApi({
+      'GET /settings': () => [200, { settings: { ...settings, canCharge: false } }],
+      'GET /bookings/mine': () => [200, { reservations: [reservation({ id: 't1', date: '2026-12-10' })] }],
+    }),
+  );
+  renderApp('/equipos');
+  await userEvent.setup().click(await screen.findByRole('button', { name: 'Alquilar Radiofrecuencia' }));
+  const dialog = within(await screen.findByRole('dialog', { name: 'Alquilar Radiofrecuencia' }));
+  expect(dialog.getByText(/^Por ahora los equipos no se pueden alquilar desde acá\./)).toBeInTheDocument();
+  expect(dialog.queryByRole('combobox')).not.toBeInTheDocument();
+});
+
 describe('hasta cuándo se puede quitar el equipo', () => {
   const open = async (cancelDays, removable) => {
     mockApi(

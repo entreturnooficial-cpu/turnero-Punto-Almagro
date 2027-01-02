@@ -44,6 +44,11 @@ export function EmailsDialog({ onClose }) {
                   <small>{fmtStamp(m.at)}</small>
                 </summary>
                 <pre>{m.body}</pre>
+                {m.files?.length > 0 && (
+                  <p className="mail-files">
+                    <strong>{m.files.length === 1 ? 'Adjunto' : 'Adjuntos'}:</strong> {m.files.join(', ')}
+                  </p>
+                )}
               </details>
             ))}
           </div>

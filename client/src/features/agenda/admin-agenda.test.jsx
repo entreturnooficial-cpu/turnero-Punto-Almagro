@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockApi, renderApp } from '../../test/renderApp.jsx';
 import { boxes, NOW } from '../../test/fixtures.js';
@@ -78,6 +78,31 @@ describe('elegir qué box mirar', () => {
     const { router } = renderApp('/admin/agenda?dia=2026-11-27');
     expect(await screen.findByRole('heading', { name: 'Viernes 27 de noviembre' })).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/admin/agenda/todos');
+  });
+
+  it('si el link dice qué reserva es, la abre una sola vez; si ya no está, lo dice', async () => {
+    mockApi(
+      adminApi({
+        'GET /bookings/r9': () => [
+          404,
+          { error: { code: 'NOT_FOUND', message: 'No encontramos esa reserva.' } },
+        ],
+      }),
+    );
+    const { router, qc, unmount } = renderApp('/admin/agenda?dia=2026-11-25&turno=r5');
+    const where = () => router.state.location.pathname + router.state.location.search;
+    const dialog = await screen.findByRole('dialog', { name: 'Reserva de Laura Gómez' });
+    expect(within(dialog).getByText('$20.000 de $40.000 · saldo $20.000')).toBeInTheDocument();
+    await waitFor(() => expect(where()).toBe('/admin/agenda/todos?dia=2026-11-25'));
+    await userEvent.setup().click(within(dialog).getByRole('button', { name: 'Cerrar' }));
+    await act(() => qc.invalidateQueries());
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    unmount();
+
+    renderApp('/admin/agenda?dia=2026-11-25&turno=r9');
+    expect(
+      await within(await screen.findByRole('dialog')).findByText('No encontramos esa reserva.'),
+    ).toBeInTheDocument();
   });
 });
 
@@ -206,6 +231,8 @@ describe('agenda de la administradora', () => {
       end: 1200,
       charge: 'sena',
       method: 'efectivo',
+      total: 40000,
+      deposit: 12000,
     });
   });
 

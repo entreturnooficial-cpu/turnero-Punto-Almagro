@@ -95,7 +95,7 @@ describe('profesionales: la lista', () => {
   });
 });
 
-describe('los datos para facturar', () => {
+describe('«Cambiar datos»', () => {
   const summary = { paid: 0, hours: 0, cancelled: 0, total: 0, upcoming: [], debt: 0, consent: null };
   async function edit(user) {
     const patches = [];
@@ -132,6 +132,53 @@ describe('los datos para facturar', () => {
     );
     expect(patches).toEqual([]);
     expect(screen.queryByText(/Se guardaron los datos/)).not.toBeInTheDocument();
+  });
+
+  it('corrige el teléfono, con la misma regla que al registrarse', async () => {
+    const { ev, form, save, patches } = await edit(laura);
+    const phone = form.getByLabelText('Teléfono');
+    expect(phone).toHaveValue('11 5555-0001');
+    for (const wrong of ['5555-000', null]) {
+      await ev.clear(phone);
+      if (wrong) await ev.type(phone, wrong);
+      await save();
+      expect(form.getByRole('alert')).toHaveTextContent(
+        'Revisá el teléfono: tiene que tener al menos 8 números.',
+      );
+    }
+    expect(patches).toEqual([]);
+    await ev.type(phone, ' 11 4444-7777 ');
+    await save();
+    expect(await screen.findByText('Se guardaron los datos de Laura Gómez.')).toBeInTheDocument();
+    expect(patches).toEqual([{ phone: '11 4444-7777' }]);
+  });
+
+  it('un teléfono viejo que no cumple la regla no traba lo demás', async () => {
+    const { ev, form, save, patches } = await edit({ ...laura, phone: '4861-12' });
+    await ev.type(form.getByLabelText('Domicilio fiscal'), 'Calle 2');
+    await save();
+    expect(await screen.findByText('Se guardaron los datos de Laura Gómez.')).toBeInTheDocument();
+    expect(patches).toEqual([{ address: 'Calle 2' }]);
+  });
+
+  it('lo que no tocó no va: el teléfono y el domicilio los puede haber cambiado ella mientras tanto', async () => {
+    const { ev, form, save, patches } = await edit(complete);
+    await ev.selectOptions(form.getByLabelText('Condición frente al IVA'), 'exento');
+    await save();
+    expect(await screen.findByText('Se guardaron los datos de Laura Gómez.')).toBeInTheDocument();
+    expect(patches).toEqual([{ cuit: '27-12345678-0', ivaCondition: 'exento' }]);
+  });
+
+  it('desde Facturación, para completar lo que falta, no pide el teléfono', async () => {
+    const tenant = { id: laura.id, name: laura.name, cuit: '27123456780', ivaCondition: 'monotributo' };
+    const turns = { amount: 40000, hours: 4, reservations: ['r1'], items: [], invoice: null };
+    const rows = [{ tenant, ...turns, missing: 'domicilio fiscal' }];
+    mockApi(adminApi({ 'GET /invoices': () => [200, { mode: 'prueba', rows }] }));
+    renderApp('/admin/facturacion');
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Completar datos' }));
+    const form = within(screen.getByRole('dialog', { name: 'Datos para facturar a Laura Gómez' }));
+    expect(form.getByLabelText('CUIT')).toBeInTheDocument();
+    expect(form.queryByLabelText('Teléfono')).not.toBeInTheDocument();
   });
 
   it('sin nada cargado no dice que guardó; con un dato solo, lo guarda', async () => {

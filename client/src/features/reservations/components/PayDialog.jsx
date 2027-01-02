@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import { ConfirmDialog } from '../../../shared/ui/Modal.jsx';
 import { FormError } from '../../../shared/ui/feedback.jsx';
+import { useMounted } from '../../../shared/hooks/useMounted.js';
 import { money } from '../../../shared/utils/format.js';
 import { openCheckout, paymentsApi } from '../../payments/checkout.js';
 import { MY_RESERVATIONS_KEY } from '../hooks/useMyReservations.js';
@@ -12,12 +13,14 @@ import { reservationText } from '../utils/reservations.js';
  * Ir a pagar por Mercado Pago: el saldo de una reserva confirmada (kind 'saldo') o una reserva
  * que quedó esperando el pago (kind 'reserva'). turns: las que se pagan juntas, each lo que se paga por cada una.
  * Si desde otra pantalla cambió cuánto es (canceló una y las demás se pagan enteras), no se va: lo dice y lo confirma.
+ * Yendo a pagar (leaving) se puede cerrar: si Mercado Pago no abre y toca «atrás», el navegador deja de ir.
  */
 export function PayDialog({ turns, each, kind, onClose }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const [state, setState] = useState({ busy: false, error: null });
+  const [state, setState] = useState({ busy: false, error: null }); // leaving: ya tiene el link y se está yendo
   const [changed, setChanged] = useState(null); // el monto de ahora, si no es el que se mostraba
+  const mounted = useMounted();
   const [reservation] = turns;
   const amount = changed ?? each * turns.length;
 
@@ -28,6 +31,7 @@ export function PayDialog({ turns, each, kind, onClose }) {
         kind === 'saldo'
           ? await paymentsApi.balance(reservation.id)
           : await paymentsApi.checkoutForBooking(reservation.id);
+      if (!mounted.current) return; // tardó y la cerró: no se la saca de donde esté
       if (checkout.amount !== amount) {
         setChanged(checkout.amount);
         setState({ busy: false, error: `El monto cambió: ahora son ${money(checkout.amount)}.` });
@@ -35,6 +39,7 @@ export function PayDialog({ turns, each, kind, onClose }) {
         return;
       }
       openCheckout(checkout, navigate);
+      setState({ busy: false, error: null, leaving: true });
     } catch (err) {
       setState({ busy: false, error: err.message });
       // Puede que ya no haya nada que pagar (venció, o lo cobró la administración): que la lista muestre lo último.
@@ -49,6 +54,7 @@ export function PayDialog({ turns, each, kind, onClose }) {
       title={kind === 'saldo' ? 'Pagar saldo' : 'Pagar reserva'}
       okLabel={`Pagar ${money(amount)}`}
       busy={state.busy}
+      okDisabled={state.leaving}
       onOk={go}
       onClose={onClose}
     >
@@ -66,7 +72,11 @@ export function PayDialog({ turns, each, kind, onClose }) {
           {more > 0 && (more > 1 ? ` y ${more} turnos más` : ' y 1 turno más')}
         </p>
         <p className="pay-amount">{money(amount)}</p>
-        <p className="small muted">Te llevamos a Mercado Pago para pagar con tarjeta o dinero en cuenta.</p>
+        <p className="small muted" role="status">
+          {state.leaving
+            ? 'Te estamos llevando a Mercado Pago…'
+            : 'Te llevamos a Mercado Pago para pagar con tarjeta o dinero en cuenta.'}
+        </p>
         <FormError>{state.error}</FormError>
       </div>
     </ConfirmDialog>

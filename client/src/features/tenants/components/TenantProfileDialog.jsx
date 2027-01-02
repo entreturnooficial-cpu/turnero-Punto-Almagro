@@ -4,19 +4,22 @@ import { Modal } from '../../../shared/ui/Modal.jsx';
 import { FormError } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { useRefreshAll } from '../../../shared/hooks/useRefreshAll.js';
-import { IVA_OPTIONS, formatCuit, isValidCuit } from '../../auth/index.js';
+import { IVA_OPTIONS, formatCuit, isValidCuit, phoneProblem } from '../../auth/index.js';
 import { tenantsApi } from '../api/tenants.api.js';
 
-/** La administradora cambia los datos para facturar de una profesional. */
+/** La administradora cambia los datos de una profesional: el teléfono y los de la factura. billingOnly: solo estos. */
 export function TenantProfileDialog({ user, onClose, billingOnly = false }) {
   const toast = useToast();
   const refresh = useRefreshAll();
-  const [v, setV] = useState({
+  const [before] = useState({
+    phone: user.phone ?? '',
     cuit: user.cuit ? formatCuit(user.cuit) : '',
     ivaCondition: user.ivaCondition ?? '',
     address: user.address ?? '',
   });
+  const [v, setV] = useState(before);
   const [problem, setProblem] = useState(null);
+  const [tries, setTries] = useState(0); // el mismo error de nuevo también se lleva a la vista
   const save = useMutation({
     mutationFn: (patch) => tenantsApi.updateProfile(user.id, patch),
     onSuccess: () => {
@@ -57,6 +60,7 @@ export function TenantProfileDialog({ user, onClose, billingOnly = false }) {
   };
   const submit = (e) => {
     e.preventDefault();
+    setTries((n) => n + 1);
     // A consumidor final no le hace falta el domicilio en la factura (RG 1415, Anexo II).
     const needsAddress = v.ivaCondition !== 'consumidor_final';
     if (billingOnly && (!v.cuit.trim() || !v.ivaCondition || (needsAddress && !v.address.trim())))
@@ -65,6 +69,8 @@ export function TenantProfileDialog({ user, onClose, billingOnly = false }) {
           ? 'Completá la CUIT, la condición frente al IVA y el domicilio fiscal.'
           : 'Completá la CUIT y la condición frente al IVA.',
       );
+    const [phone, address] = [v.phone.trim(), v.address.trim()];
+    if (phone !== before.phone && phoneProblem(phone)) return setProblem(phoneProblem(phone));
     // Lo que ya tenía se puede cambiar, pero no borrar: hace falta para la factura.
     if (Object.keys(v).some((k) => user[k] && !v[k].trim()))
       return setProblem(
@@ -75,7 +81,9 @@ export function TenantProfileDialog({ user, onClose, billingOnly = false }) {
     const patch = {};
     if (v.cuit) patch.cuit = v.cuit;
     if (v.ivaCondition) patch.ivaCondition = v.ivaCondition;
-    if (v.address.trim()) patch.address = v.address.trim();
+    // Estos dos los cambia también ella, desde «Tu cuenta»: van solo si se tocaron acá, para no pisar lo que haya puesto.
+    if (phone !== before.phone) patch.phone = phone;
+    if (address && address !== before.address) patch.address = address;
     if (!Object.keys(patch).length) return setProblem('Todavía no cargaste ningún dato.');
     save.mutate(patch);
   };
@@ -86,18 +94,26 @@ export function TenantProfileDialog({ user, onClose, billingOnly = false }) {
       stacked
       title={billingOnly ? `Datos para facturar a ${user.name}` : `Datos de ${user.name}`}
       onClose={onClose}
+      busy={save.isPending}
       footer={
         <>
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
+          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={save.isPending}>
             Cancelar
           </button>
           <button type="submit" form="tenant-profile" className="btn btn-primary" disabled={save.isPending}>
+            {save.isPending && <span className="spinner" aria-hidden="true" />}
             Guardar
           </button>
         </>
       }
     >
       <form id="tenant-profile" className="stack" noValidate onSubmit={submit}>
+        {!billingOnly && (
+          <label className="field">
+            <span>Teléfono</span>
+            <input type="tel" maxLength={40} value={v.phone} onChange={set('phone')} />
+          </label>
+        )}
         <div className="grid-2">
           <label className="field">
             <span>CUIT</span>
@@ -134,7 +150,7 @@ export function TenantProfileDialog({ user, onClose, billingOnly = false }) {
             </span>
           )}
         </div>
-        <FormError>{problem ?? save.error?.message}</FormError>
+        <FormError key={tries}>{problem ?? save.error?.message}</FormError>
       </form>
     </Modal>
   );

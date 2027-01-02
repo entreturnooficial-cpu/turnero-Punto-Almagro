@@ -1,0 +1,59 @@
+/* «Tu cuenta»: los datos que cambia la profesional, la contraseña y los links. */
+.account-window {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.account-window form > .btn {
+  align-self: flex-start;
+}
+/* Al pasar a un campo, que se vea también qué es. */
+.account-window input {
+  scroll-margin-block: 44px;
+}
+.account-window input:disabled {
+  background: var(--surface-2);
+  border-color: var(--line-strong);
+}
+.account-pass {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere; /* un mail largo sacaba la ventana de la pantalla */
+}
+.account-pass form {
+  scroll-margin-block: 16px;
+}
+.account-pass-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.account-pass-head h3 {
+  font-size: 1rem;
+}
+.account-pass-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.account-forgot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 5px;
+}
+@container app (max-width: 720px) {
+  .account-window .btn,
+  .account-window .pass-toggle,
+  .account-forgot .inline-link {
+    min-height: 44px;
+  }
+  .account-pass-actions .btn {
+    flex: 1 1 auto;
+  }
+}

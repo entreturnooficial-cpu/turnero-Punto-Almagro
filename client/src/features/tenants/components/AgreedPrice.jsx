@@ -41,12 +41,14 @@ function AgreedPriceDialog({ user, onClose }) {
       stacked
       title={`Precio arreglado con ${user.name}`}
       onClose={onClose}
+      busy={save.isPending}
       footer={
         <>
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
+          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={save.isPending}>
             Cancelar
           </button>
           <button type="submit" form={formId} className="btn btn-primary" disabled={save.isPending}>
+            {save.isPending && <span className="spinner" aria-hidden="true" />}
             Guardar
           </button>
         </>

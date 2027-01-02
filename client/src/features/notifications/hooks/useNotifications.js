@@ -8,17 +8,17 @@ export function useInbox() {
   return useQuery({ queryKey: NOTIFICATIONS_KEY, queryFn: notificationsApi.inbox, refetchInterval: 60_000 });
 }
 
-/** Marca todo como leído. El contador baja enseguida, sin esperar a la API. */
-export function useMarkAllRead() {
+/** Marca como leídos los que se mostraron, hasta el de esa hora (until). El contador baja enseguida, sin esperar a la API. */
+export function useMarkRead() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: notificationsApi.markAllRead,
-    onMutate: () =>
-      qc.setQueryData(NOTIFICATIONS_KEY, (old) =>
-        old
-          ? { ...old, unread: 0, notifications: old.notifications.map((n) => ({ ...n, read: true })) }
-          : old,
-      ),
+    mutationFn: notificationsApi.markRead,
+    onMutate: (until) =>
+      qc.setQueryData(NOTIFICATIONS_KEY, (old) => {
+        if (!old) return old;
+        const notifications = old.notifications.map((n) => (n.createdAt <= until ? { ...n, read: true } : n));
+        return { unread: notifications.filter((n) => !n.read).length, notifications };
+      }),
     onSettled: () => qc.invalidateQueries({ queryKey: NOTIFICATIONS_KEY }),
   });
 }

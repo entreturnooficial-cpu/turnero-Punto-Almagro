@@ -71,8 +71,17 @@ a.alert-chip {
     background: var(--accent-soft);
   }
 }
+.action-item:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
 .action-item > .ico {
   color: var(--accent);
+  flex: none;
+}
+.action-item > .spinner {
+  width: 22px;
+  height: 22px;
   flex: none;
 }
 .action-item strong {

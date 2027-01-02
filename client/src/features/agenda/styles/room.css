@@ -651,6 +651,10 @@ html[data-vt='cross'] .room-wall {
     letter-spacing: -0.02em;
     gap: 4px;
   }
+  /* «+ Cargar» no entra al lado de la hora: queda el «+». */
+  .solo-turn.is-tiny .chip-late i {
+    display: none;
+  }
 }
 .solo-turn .chip-busy {
   background: var(--busy);
@@ -890,7 +894,8 @@ html[data-vt='cross'] .room-wall {
   }
   .room-gear ul {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    /* De a dos; de a una si con la letra grande no entran: se corría toda la página. */
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(8rem, 50% - 10px)), 1fr));
     gap: 0 18px;
     margin-top: 10px;
   }

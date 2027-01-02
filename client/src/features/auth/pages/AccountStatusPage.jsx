@@ -81,7 +81,11 @@ export function AccountStatusPage({ homeFor }) {
           onClick={() => logout.mutate()}
           disabled={logout.isPending}
         >
-          <Icon name="logout" size={18} />
+          {logout.isPending ? (
+            <span className="spinner" aria-hidden="true" />
+          ) : (
+            <Icon name="logout" size={18} />
+          )}
           Salir
         </button>
       </div>

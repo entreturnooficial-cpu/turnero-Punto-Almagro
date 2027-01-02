@@ -11,6 +11,18 @@
   border-radius: var(--radius);
   background: var(--surface);
   border: 1px solid var(--line);
+  scroll-margin-top: 130px; /* la barra de arriba y, en el historial, su renglón */
+  transition:
+    border-color 0.4s,
+    box-shadow 0.4s;
+}
+/* A la que se llega desde un aviso o un mail: el foco va ahí, y la marca alcanza para verla. */
+.res-card:focus {
+  outline: none;
+}
+.res-card.lit {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 4px var(--accent-soft);
 }
 /* Historial: la fecha pierde el color del consultorio, pero se lee igual. */
 .res-card.faded .res-date {
@@ -110,6 +122,73 @@
   margin-top: 8px;
 }
 
+/* El historial: un renglón por turno, y abajo su tarjeta si se lo tocó. */
+.history {
+  margin: 0;
+  padding: 2px 14px;
+  list-style: none;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.history > li + li {
+  border-top: 1px solid var(--line);
+}
+.history-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+/* Si no entra en un renglón (un nombre largo, un celular angosto), dónde y a qué hora pasa abajo del día. */
+.history-what {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 10px;
+}
+/* Para que dónde y a qué hora empiecen todos en el mismo lugar. */
+.history-what strong {
+  min-width: 5em;
+}
+.history-what .with-year {
+  min-width: 6.6em;
+}
+.history-what .muted {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.history-amount {
+  font-variant-numeric: tabular-nums;
+}
+.history-row .ico {
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.history-row[aria-expanded='true'] .ico {
+  transform: rotate(90deg);
+}
+@media (hover: hover) {
+  .history-row:hover .ico {
+    color: var(--accent);
+  }
+}
+.history .res-card {
+  margin-bottom: 14px;
+}
+.history + .btn {
+  margin-top: 12px;
+}
+
 .refund-box {
   display: flex;
   justify-content: space-between;
@@ -121,6 +200,7 @@
   border: 1px solid var(--line);
 }
 .refund-box + .form-error,
+.modal-body > p + .form-error,
 .move-bottom .form-error {
   margin-top: 10px;
 }

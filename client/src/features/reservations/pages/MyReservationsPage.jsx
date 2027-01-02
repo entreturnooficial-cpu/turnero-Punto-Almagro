@@ -8,10 +8,13 @@ import { useNow } from '../../../shared/hooks/useNow.js';
 import { isPast, weekday } from '../../../shared/utils/format.js';
 import { useBoxes, boxStyle } from '../../boxes/index.js';
 import { useSession } from '../../auth/index.js';
+import { MyInvoices } from '../../invoices/index.js';
 import { useSettings } from '../../settings/index.js';
+import { useAskedTurn } from '../hooks/useAskedTurn.js';
 import { useConfirmBoxChange, useMyReservations } from '../hooks/useMyReservations.js';
 import { moveRules, splitReservations } from '../utils/reservations.js';
 import { ReservationCard } from '../components/ReservationCard.jsx';
+import { ReservationHistory } from '../components/ReservationHistory.jsx';
 import { CancelDialog } from '../components/CancelDialog.jsx';
 import { RescheduleDialog } from '../components/RescheduleDialog.jsx';
 import { PayDialog } from '../components/PayDialog.jsx';
@@ -20,11 +23,12 @@ import { useTitle } from '../../../shared/hooks/useTitle.js';
 
 /**
  * Mis reservas: los cambios de box que tiene que responder, lo que quedó sin pagar, las próximas con sus
- * acciones y, abajo, el historial.
+ * acciones y, abajo, el historial. Con ?turno=ID baja hasta esa reserva (useAskedTurn).
  */
 export function MyReservationsPage() {
   useTitle('Mis reservas');
   const query = useMyReservations();
+  const asked = useAskedTurn(query);
   const canBook = useSession().user?.status !== 'suspendido'; // suspendida: ve, paga y cancela, pero no reserva
   const { data: boxes } = useBoxes();
   const { data: settings } = useSettings();
@@ -86,8 +90,13 @@ export function MyReservationsPage() {
       boxName={boxes?.find((b) => b.id === r.boxChange?.from?.box)?.name}
       canBook={canBook}
       moves={canBook ? rules(r) : undefined}
-      onPayBalance={(x) => setPaying({ turns: [x], each: x.balance, kind: 'saldo' })}
+      onPayBalance={
+        settings?.canCharge === false
+          ? undefined
+          : (x) => setPaying({ turns: [x], each: x.balance, kind: 'saldo' })
+      }
       onPay={(x) => setPaying(dueFor(x))}
+      lit={r.id === asked?.id}
     />
   );
 
@@ -163,10 +172,14 @@ export function MyReservationsPage() {
           </EmptyState>
         ))}
 
+      <MyInvoices ready={Boolean(query.data)} />
+
       {rest.length > 0 && (
         <>
-          <h2 className="section-title">Historial</h2>
-          <div className="res-list">{rest.map(card)}</div>
+          <h2 className="section-title">
+            Historial <span className="count">{rest.length}</span>
+          </h2>
+          <ReservationHistory list={rest} now={now} card={card} asked={asked} />
         </>
       )}
 

@@ -131,6 +131,7 @@ export const tenantApi = (over = {}) => ({
   'GET /boxes': () => [200, { boxes }],
   'GET /agenda': (_b, q) => [200, agendaFor(q)],
   'GET /bookings/mine': () => [200, { reservations: [reservation()] }],
+  'GET /invoices/mine': () => [200, { test: false, invoices: [] }],
   'GET /catalog/machines': () => [200, { machines }],
   'GET /catalog/machines/availability': () => [
     200,

@@ -137,7 +137,7 @@ describe('facturación', () => {
             rechazadas: [],
             inciertas: [],
             revisar: [],
-            faltan: [{}],
+            faltan: [],
             sinIntentar: [],
           },
         ],
@@ -173,7 +173,7 @@ describe('facturación', () => {
     expect(confirm).toHaveTextContent('Modo prueba: no vale fiscalmente.');
     expect(posted()).toBe(false);
     await user.click(within(confirm).getByRole('button', { name: 'Sí, facturar $80.000' }));
-    expect(await screen.findByText('Listo: 1 emitida, 1 con datos incompletos.')).toBeInTheDocument();
+    expect(await screen.findByText('Listo: 1 emitida.')).toBeInTheDocument();
     const call = fetch.mock.calls.find(([url, o]) => o.method === 'POST' && url.endsWith('/invoices/run'));
     // Va también lo que mostró el cartel: si cambió en el medio, el servidor no factura.
     expect(JSON.parse(call[1].body)).toEqual({
@@ -285,6 +285,7 @@ describe('facturación', () => {
           status: 'incierta',
           period: '2026-10-01..2026-10-07',
           amount: 30000,
+          reservations: ['r0'],
           items: [{ ...rows[0].items[0], hours: 3, end: 660, machines: [] }],
         },
       },
@@ -312,9 +313,14 @@ describe('facturación', () => {
     expect(confirm).toHaveTextContent(/primero se le pregunta a ARCA si ya salió/);
     await user.click(within(confirm).getByRole('button', { name: 'Sí, facturar $30.000' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
-    // Una factura en duda ya se mandó a ARCA tal cual: no lleva lo del cartel.
+    // Va lo del cartel, que es lo de esa factura y no lo que le falta: si la resolvieron desde otro lado, no se factura otra cosa.
     const call = fetch.mock.calls.find(([url, o]) => o.method === 'POST' && url.endsWith('/invoices/run'));
-    expect(JSON.parse(call[1].body)).toEqual({ from: '2026-10-01', to: '2026-10-31', tenant: 'u1' });
+    expect(JSON.parse(call[1].body)).toEqual({
+      from: '2026-10-01',
+      to: '2026-10-31',
+      tenant: 'u1',
+      expected: { amount: 30000, reservations: ['r0'] },
+    });
   });
 
   it('permite completar los datos de facturación', async () => {

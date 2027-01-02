@@ -38,7 +38,11 @@ export function RequireAuth() {
     const state =
       end === 'salio'
         ? null
-        : { from: location.pathname + location.search, expired: wasIn || end === 'vencida' };
+        : {
+            from: location.pathname + location.search,
+            expired: wasIn || end === 'vencida',
+            password: end === 'clave', // justo la estaba cambiando (useChangePassword)
+          };
     return <Navigate to="/ingresar" replace state={state} />;
   }
   return <Outlet />;

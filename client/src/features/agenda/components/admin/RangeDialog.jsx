@@ -37,11 +37,13 @@ export function RangeDialog({ kind, initial, boxes, onClose, onDone }) {
     weekly: false,
   });
   const [problem, setProblem] = useState(null);
+  const [tries, setTries] = useState(0); // el mismo error de nuevo también se lleva a la vista
   const set = (k) => (e) => setV((x) => ({ ...x, [k]: e.target.value }));
   const text = TEXT[kind];
 
   const submit = (e) => {
     e.preventDefault();
+    setTries((n) => n + 1);
     if (!v.date || !v.start || !v.end) return setProblem('Completá el día y el horario.');
     const values = { boxId: v.boxId, date: v.date, start: strToMin(v.start), end: strToMin(v.end) };
     if (values.end <= values.start)
@@ -63,9 +65,11 @@ export function RangeDialog({ kind, initial, boxes, onClose, onDone }) {
       open
       title={text.title}
       onClose={onClose}
+      busy={mutation.isPending}
+      autoFocus={kind !== 'block'} // arrancaba parada en una casilla, y ahí un Enter de más lo bloqueaba
       footer={
         <>
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
+          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={mutation.isPending}>
             Cancelar
           </button>
           <button type="submit" form={id} className="btn btn-primary" disabled={mutation.isPending}>
@@ -146,7 +150,7 @@ export function RangeDialog({ kind, initial, boxes, onClose, onDone }) {
             />
           </label>
         )}
-        <FormError>{problem ?? mutation.error?.message}</FormError>
+        <FormError key={tries}>{problem ?? mutation.error?.message}</FormError>
       </form>
     </Modal>
   );

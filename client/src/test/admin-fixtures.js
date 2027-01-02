@@ -188,6 +188,7 @@ export const adminApi = (over = {}) => ({
   'GET /bookings': () => [200, { reservations: [detail({ status: 'confirmada' })] }],
   'GET /bookings/r5': () => [200, { reservation: detail() }],
   'GET /refunds': () => [200, { refunds: [refund()] }],
+  'GET /payments/history': (_b, q) => [200, { month: q.get('month'), in: 0, out: 0, entries: [] }],
   'GET /catalog/machines': () => [200, { machines }],
   'GET /payments/mp/account': () => [
     200,

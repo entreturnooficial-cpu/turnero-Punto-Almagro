@@ -82,6 +82,11 @@ export function relDays(iso, base = today()) {
   return d === 0 ? 'Hoy' : d === 1 ? 'Mañana' : d === -1 ? 'Ayer' : null;
 }
 
+const RECENT = 180; // en días: uno de diciembre visto en enero se entiende sin el año
+/** Si a un día que ya pasó hay que ponerle el año: es de otro, y de hace rato. Sin eso «13/1» parece el de la semana que viene. */
+export const needsYear = (iso, base = today()) =>
+  iso.slice(0, 4) !== base.slice(0, 4) && daysBetween(iso, base) > RECENT;
+
 export const isPast = (iso, min, now = localNow()) => iso < now.date || (iso === now.date && min < now.min);
 
 /** "$40.000" */
@@ -130,6 +135,8 @@ export function firstName(name) {
 
 /** «1 día», «7 días» */
 export const daysText = (n) => `${n} ${n === 1 ? 'día' : 'días'}`;
+/** El botón de una lista que se muestra de a poco: «Ver más · quedan 47». */
+export const moreText = (left) => `Ver más · ${left === 1 ? 'queda 1' : `quedan ${left}`}`;
 
 /** El día 1 del mes que está n meses después (o antes, si es negativo) del de esa fecha. */
 export function addMonths(iso, n) {

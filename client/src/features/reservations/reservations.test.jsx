@@ -35,10 +35,12 @@ describe('mis reservas', () => {
     mockApi(tenantApi({ 'GET /bookings/mine': () => [200, { reservations: [old, next, cancelled] }] }));
     renderApp('/mis-reservas');
     expect(await screen.findByText('Tenés 1 turno próximo.')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Historial' })).toBeInTheDocument();
-    expect(screen.getByText('Cumplida')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Historial 2' })).toBeInTheDocument();
     expect(screen.getByText('Cancelada')).toBeInTheDocument();
     expect(screen.getByText('$12.000 de $40.000')).toBeInTheDocument();
+    await userEvent.setup().click(screen.getByRole('button', { name: /^Mar 10\/11/ }));
+    expect(screen.getByText('Cumplida')).toBeInTheDocument();
+    expect(screen.getByText('$40.000 de $40.000')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /Agregar a Google Calendar/ })).toHaveAttribute(
       'href',
       expect.stringContaining('dates=20261210T080000%2F20261210T120000'),
@@ -138,8 +140,8 @@ describe('mis reservas', () => {
     await userEvent.setup().click(within(section).getByRole('button', { name: 'Pagar saldo $28.000' }));
     expect(screen.getByRole('dialog', { name: 'Pagar saldo' })).toBeInTheDocument();
     // El historial queda solo con lo que ya está pago.
-    const history = screen.getByRole('heading', { name: 'Historial', hidden: true }).nextElementSibling;
-    expect(within(history).queryByText('$12.000 de $40.000')).not.toBeInTheDocument();
+    const history = screen.getByRole('heading', { name: 'Historial 1', hidden: true }).nextElementSibling;
+    expect(within(history).getByText('Mar 10/11')).toBeInTheDocument();
   });
 
   it('sin reservas invita a reservar', async () => {

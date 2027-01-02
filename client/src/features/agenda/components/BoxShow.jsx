@@ -98,7 +98,7 @@ function Room({ box, boxes, base, facts, cta, slim, all, title, note, tools, str
   // Un link a un día, o recargar la página, va derecho a los horarios. Mientras lo demás termina de llegar y cambia de
   // alto (los datos de la placa, el calendario, la letra), los sigue; hasta que la persona toque algo. Solo al abrir:
   // después, elegir un día no desplaza nada.
-  const { state } = useLocation();
+  const { state, key } = useLocation();
   const [direct] = useState(straight && !arrived && !state?.switched);
   useLayoutEffect(() => {
     if (!direct) return undefined;
@@ -116,6 +116,12 @@ function Room({ box, boxes, base, facts, cta, slim, all, title, note, tools, str
       for (const type of touches) window.removeEventListener(type, stop);
     };
   }, [direct]);
+  // El aviso de unos horarios, tocado desde esta misma página: cambiaba lo de abajo y parecía que no había pasado nada.
+  const lastKey = useRef(key);
+  useEffect(() => {
+    if (state?.notice && key !== lastKey.current) showTurns(isStill() ? 'auto' : 'smooth');
+    lastKey.current = key;
+  }, [key, state]);
   // Al cambiar de pantalla (no al recargar), el teclado y los lectores siguen desde el nombre.
   const name = useRef(null);
   const moved = useNavigationType() !== 'POP';

@@ -81,6 +81,31 @@ describe('qué se puede hacer según cuándo es el turno', () => {
   });
 });
 
+describe('sin el Mercado Pago conectado', () => {
+  it('no le ofrece pagar el saldo por ahí: que lo arregle con la administración', async () => {
+    open({ rules: { canCharge: false } });
+    expect(
+      await screen.findByText(/^El saldo \(\$28\.000\) arreglalo con la administración/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Pagar saldo/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('un turno de hace casi un año que todavía debe', () => {
+  it('dice de qué año es', async () => {
+    open({ list: [reservation({ id: 'viejo', date: '2025-12-09', fulfilled: true })] });
+    const card = (await screen.findByRole('button', { name: 'Pagar saldo $28.000' })).closest('article');
+    expect(card).toHaveTextContent('Martes 9 de diciembre de 2025 · Box 2');
+    expect(within(card).getByText('2025')).toBeInTheDocument();
+  });
+
+  it('uno de hace poco, no', async () => {
+    open({ list: [reservation({ id: 'reciente', date: '2026-11-03', fulfilled: true })] });
+    const card = (await screen.findByRole('button', { name: 'Pagar saldo $28.000' })).closest('article');
+    expect(card).not.toHaveTextContent('2026');
+  });
+});
+
 describe('pagar lo que quedó esperando el pago', () => {
   const hold = (id, date, over) =>
     reservation({
@@ -121,7 +146,7 @@ describe('pagar lo que quedó esperando el pago', () => {
     state.list = [{ ...one, status: 'vencida' }];
     await user.click(pay.getByRole('button', { name: 'Pagar $40.000' }));
     expect(await pay.findByRole('alert')).toHaveTextContent('Se venció el tiempo para pagar.');
-    expect(await screen.findByText('Venció el plazo de pago')).toBeInTheDocument();
+    expect(await screen.findByText('Vencida')).toBeInTheDocument();
   });
 
   it('si desde otra pantalla cambió cuánto es, no va a Mercado Pago sin decirlo', async () => {
@@ -213,7 +238,7 @@ describe('si algo cambió mientras miraba', () => {
     expect(await screen.findByText('Cancelada')).toBeInTheDocument();
   });
 
-  it('si cierra la ventana mientras se cancela, igual se entera de cuánto le devuelven', async () => {
+  it('mientras se cancela la ventana no se cierra, y después dice cuánto le devuelven', async () => {
     let finish;
     const { user } = open({
       'GET /bookings/r2/refund-preview': () => preview(12000),
@@ -226,10 +251,12 @@ describe('si algo cambió mientras miraba', () => {
     const box = dialog('Cancelar reserva');
     await waitFor(() => expect(box.getByRole('button', { name: 'Sí, cancelar' })).toBeEnabled());
     await user.click(box.getByRole('button', { name: 'Sí, cancelar' }));
-    await user.click(box.getByRole('button', { name: 'Cerrar' }));
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(box.getByRole('button', { name: 'Cerrar' })).toBeDisabled();
+    await user.keyboard('{Escape}');
+    expect(screen.getByRole('dialog', { name: 'Cancelar reserva' })).toBeInTheDocument();
     finish();
-    expect(await screen.findByText(/Te devolvemos \$12\.000/)).toBeInTheDocument();
+    expect(await screen.findByText(/Te devolvemos \$12\.000: te mandamos/)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('cada ventana empieza sin el error de la anterior', async () => {
@@ -294,6 +321,24 @@ describe('si algo cambió mientras miraba', () => {
     expect(new URL(link.href).searchParams.get('text')).toBe(
       'Hola, soy Laura Gómez. Quiero pasar este turno a otro consultorio: Box 2 · Jueves 10 de diciembre · 08:00 a 12:00.',
     );
+  });
+
+  it('cambiar de día: mientras se guarda la ventana no se cierra', async () => {
+    let finish;
+    const { user } = open({
+      'POST /bookings/r2/reschedule': () =>
+        new Promise((done) => (finish = () => done(failed(409, 'Ese horario ya no está disponible.')))),
+    });
+    await click(user, 'Cambiar de día');
+    const box = dialog('Cambiar de día');
+    await user.click((await box.findAllByRole('radio'))[0]);
+    await user.click(box.getByRole('button', { name: 'Cambiar' }));
+    for (const name of ['Cerrar', 'Volver']) expect(box.getByRole('button', { name })).toBeDisabled();
+    for (const option of box.getAllByRole('radio')) expect(option).toBeDisabled(); // elegir otro mandaba un segundo cambio
+    await user.keyboard('{Escape}');
+    finish();
+    expect(await box.findByText('Ese horario ya no está disponible.')).toBeInTheDocument();
+    expect(box.getByRole('button', { name: 'Volver' })).toBeEnabled();
   });
 
   it('cambiar de día sin conexión: queda lo elegido para probar de nuevo', async () => {

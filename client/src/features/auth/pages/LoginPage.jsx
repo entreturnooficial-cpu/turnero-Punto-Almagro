@@ -45,7 +45,9 @@ export function LoginPage() {
       <h2>Ingresar</h2>
       {state?.expired && (
         <p className="muted" role="status">
-          Tu sesión venció. Ingresá de nuevo y seguís donde estabas.
+          {state.password
+            ? 'Tu sesión se cerró mientras cambiabas la contraseña. Lo más probable es que ya esté cambiada: probá con la nueva y, si no entrás, con la de antes.'
+            : 'Tu sesión venció. Ingresá de nuevo y seguís donde estabas.'}
         </p>
       )}
       <form className="stack" onSubmit={onSubmit} noValidate>

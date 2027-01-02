@@ -122,6 +122,13 @@
   border: 1.5px solid var(--line);
   color: var(--muted);
 }
+/* Ya pasó y quedó vacío: la administradora lo puede cargar. Igual de gris que los demás: lo importante es lo que viene. */
+.chip-late {
+  font-weight: 500;
+}
+.chip-late i {
+  font-style: normal;
+}
 span.chip {
   cursor: default;
 }
@@ -273,6 +280,15 @@ span.chip {
   text-align: center;
 }
 
+/* Tablet parada: los siete días entran achicándose. Corrida de costado, el domingo no se veía, y al deslizar cambiaba de semana. */
+@container app (min-width: 721px) and (max-width: 880px) {
+  .wk {
+    grid-template-columns: fit-content(110px) repeat(7, minmax(0, 1fr));
+    gap: 4px;
+    min-width: 0;
+  }
+}
+
 @container app (max-width: 720px) {
   /* La semana en el celular: un renglón por día y una columna por box. */
   .wk {
@@ -339,8 +355,16 @@ span.chip {
     min-height: 40px;
     padding: 4px;
   }
-  /* Un horario libre que ya pasó no ocupa lugar. */
-  .wk-cell .chip-past:not(.is-locked) {
+  /* Uno vacío que ya pasó no ocupa lugar si no se puede cargar… */
+  .wk-cell .chip-past:not(.is-locked, .chip-late) {
+    display: none;
+  }
+  /* …ni si son más de tres por día, que empujaban para abajo lo que viene: esos se cargan abriendo el día. */
+  .wk-cell:has(> :nth-child(4)) .chip-late {
+    display: none;
+  }
+  /* En la semana en curso tampoco los de los días que pasaron: con tres consultorios, hoy quedaba una pantalla más abajo. */
+  .wk:has(> .wk-day.is-today) .wk-cell.past .chip-late {
     display: none;
   }
 

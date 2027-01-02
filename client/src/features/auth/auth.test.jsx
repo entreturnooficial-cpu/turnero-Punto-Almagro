@@ -59,6 +59,10 @@ describe('ingresar', () => {
     expect(input).toHaveAttribute('type', 'password');
     await user.click(screen.getByRole('button', { name: 'Mostrar contraseña' }));
     expect(input).toHaveAttribute('type', 'text');
+    // A la vista, el teclado del celular no la corrige ni le pone mayúscula.
+    expect(input).toHaveAttribute('autocapitalize', 'none');
+    expect(input).toHaveAttribute('autocorrect', 'off');
+    expect(input).toHaveAttribute('spellcheck', 'false');
   });
 
   it('vuelve a la página que quería ver después de ingresar', async () => {

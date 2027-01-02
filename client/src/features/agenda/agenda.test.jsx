@@ -150,7 +150,16 @@ describe('agenda de la inquilina', () => {
   });
 
   it('en un horario ocupado se anota en la lista de espera', async () => {
-    const fetch = mockApi(tenantApi({ 'POST /waitlist/toggle': () => [200, { waiting: true }] }));
+    const onlyOne = (agenda) => {
+      for (const d of agenda.days.filter((x) => x.date !== '2026-11-25')) d.boxes.b1 = [];
+      return agenda;
+    };
+    const fetch = mockApi(
+      tenantApi({
+        'GET /agenda': (_b, q) => [200, onlyOne(agendaFor(q))],
+        'POST /waitlist/toggle': () => [200, { waiting: true, count: 1 }],
+      }),
+    );
     renderApp('/agenda/b1?vista=dia');
     const user = userEvent.setup();
     await user.click(await screen.findByRole('button', { name: /Box 1 de 12:00 a 16:00: ocupado/ }));
@@ -168,7 +177,7 @@ describe('agenda de la inquilina', () => {
   });
 
   it('si ya está en la lista, puede salir', async () => {
-    mockApi(tenantApi({ 'POST /waitlist/toggle': () => [200, { waiting: false }] }));
+    mockApi(tenantApi({ 'POST /waitlist/toggle': () => [200, { waiting: false, count: 1 }] }));
     renderApp('/agenda/b2?vista=dia');
     const user = userEvent.setup();
     await user.click(
@@ -236,6 +245,281 @@ describe('agenda de la inquilina', () => {
     expect(screen.getByRole('button', { name: 'Foto 1 de 2' })).toHaveFocus();
     await user.click(screen.getByRole('button', { name: 'Ver completas' }));
     expect(within(screen.getByRole('dialog', { name: 'Box 1' })).getAllByRole('img')).toHaveLength(2);
+  });
+});
+
+describe('avisame de cualquiera de ese día o de esa semana', () => {
+  // En el Box 1 están ocupados todos los de 12 a 16 y, además, el jueves de 8 a 12.
+  const busy = { busy: ['2026-11-26'] };
+  const sent = (fetch) =>
+    fetch.mock.calls
+      .filter(([url]) => url.endsWith('/waitlist/toggle'))
+      .map(([, { body }]) => JSON.parse(body));
+  const open = async (name) => {
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name }));
+    return { user, dialog: within(screen.getByRole('dialog')) };
+  };
+
+  it('pregunta cuál le sirve, con ese elegido, y se anota en lo que elija', async () => {
+    let waiting = false;
+    const fetch = mockApi(
+      tenantApi({
+        'GET /agenda': (_b, q) => {
+          const agenda = agendaFor(q, busy);
+          for (const it of agenda.days.flatMap((d) => d.boxes.b1))
+            if (it.kind === 'ocupado') it.waiting = waiting;
+          return [200, agenda];
+        },
+        'POST /waitlist/toggle': () => {
+          waiting = true;
+          return [200, { waiting, count: 5 }];
+        },
+      }),
+    );
+    renderApp('/agenda/b1?vista=semana');
+    const { user, dialog } = await open(/^Box 1 el Jueves 26 de noviembre de 08:00 a 12:00: ocupado/);
+    expect(screen.getByRole('dialog', { name: '¿Qué horario te sirve?' })).toBeInTheDocument();
+    const options = within(dialog.getByRole('radiogroup', { name: '¿Qué horario te sirve?' }));
+    expect(options.getAllByRole('radio')).toHaveLength(3);
+    const one = options.getByRole('radio', { name: /^Solo ese horario/ });
+    expect(one).toBeChecked();
+    expect(one).toHaveFocus(); // se puede elegir con las flechas del teclado
+    expect(options.getByText('Jueves 26 de noviembre, de 08:00 a 12:00')).toBeInTheDocument();
+    expect(options.getByText('Jueves 26 de noviembre: 2 horarios')).toBeInTheDocument();
+    await user.click(options.getByText('Del miércoles 25 al sábado 28: 5 horarios'));
+    expect(options.getByRole('radio', { name: /^Cualquiera de esa semana/ })).toBeChecked();
+    await user.click(dialog.getByRole('button', { name: 'Avisame si se libera' }));
+    expect(
+      await screen.findByText('Listo: te avisamos si se libera alguno de esos 5 horarios.'),
+    ).toBeInTheDocument();
+    expect(sent(fetch)).toEqual([
+      { boxId: 'b1', date: '2026-11-26', start: 480, end: 720, on: true, scope: 'semana' },
+    ]);
+    // Cada ficha anotada lo dice.
+    expect(
+      await screen.findAllByRole('button', { name: /^Box 1 el .*Ya te avisamos si se libera$/ }),
+    ).toHaveLength(5);
+  });
+
+  it('sin cambiar nada, es solo ese horario', async () => {
+    const fetch = mockApi(tenantApi({ 'POST /waitlist/toggle': () => [200, { waiting: true, count: 1 }] }));
+    renderApp('/agenda/b1?vista=semana');
+    const { user, dialog } = await open(/^Box 1 el Viernes 27 de noviembre de 12:00 a 16:00: ocupado/);
+    await user.click(dialog.getByRole('button', { name: 'Avisame si se libera' }));
+    expect(await screen.findByText('Listo: te avisamos si se libera.')).toBeInTheDocument();
+    expect(sent(fetch)).toEqual([{ boxId: 'b1', date: '2026-11-27', start: 720, end: 960, on: true }]);
+  });
+
+  it('lo que eligió para un horario no queda elegido al tocar otro', async () => {
+    mockApi(tenantApi({ 'GET /agenda': (_b, q) => [200, agendaFor(q, busy)] }));
+    renderApp('/agenda/b1?vista=semana');
+    const { user, dialog } = await open(/^Box 1 el Jueves 26 de noviembre de 08:00 a 12:00: ocupado/);
+    await user.click(dialog.getByText('Cualquiera de esa semana'));
+    await user.click(dialog.getAllByRole('button', { name: 'Cerrar' })[0]);
+    const other = await open(/^Box 1 el Viernes 27 de noviembre de 12:00 a 16:00: ocupado/);
+    expect(other.dialog.getByRole('radio', { name: /^Solo ese horario/ })).toBeChecked();
+  });
+
+  it('para salir pregunta lo mismo, contando solo los que espera', async () => {
+    const fetch = mockApi(
+      tenantApi({
+        'GET /agenda': (_b, q) => {
+          const agenda = agendaFor(q, busy);
+          for (const d of agenda.days.filter((x) => x.date <= '2026-11-26'))
+            for (const it of d.boxes.b1) if (it.kind === 'ocupado') it.waiting = true;
+          return [200, agenda];
+        },
+        'POST /waitlist/toggle': () => [200, { waiting: false, count: 2 }],
+      }),
+    );
+    renderApp('/agenda/b1?vista=semana');
+    const { user, dialog } = await open(/^Box 1 el Jueves 26 de noviembre de 08:00 a 12:00: ocupado/);
+    expect(screen.getByRole('dialog', { name: 'Dejar de esperar' })).toBeInTheDocument();
+    expect(dialog.getByText(/Ya estás en la lista de espera/)).toBeInTheDocument();
+    expect(dialog.getByText('Del miércoles 25 al jueves 26: 3 horarios')).toBeInTheDocument();
+    await user.click(dialog.getByText('Jueves 26 de noviembre: 2 horarios'));
+    await user.click(dialog.getByRole('button', { name: 'Salir de la lista' }));
+    expect(await screen.findByText('Listo: ya no te avisamos de esos horarios.')).toBeInTheDocument();
+    expect(sent(fetch)).toEqual([
+      { boxId: 'b1', date: '2026-11-26', start: 480, end: 720, on: false, scope: 'dia' },
+    ]);
+  });
+
+  it('mientras se anota no se cierra: si falla se entera ahí', async () => {
+    let finish;
+    const message = 'Ocurrió un error inesperado. Probá de nuevo.';
+    mockApi(
+      tenantApi({
+        'POST /waitlist/toggle': () =>
+          new Promise((done) => (finish = () => done([500, { error: { message } }]))),
+      }),
+    );
+    renderApp('/agenda/b1?vista=semana');
+    const { user, dialog } = await open(/^Box 1 el Viernes 27 de noviembre de 12:00 a 16:00: ocupado/);
+    await user.click(dialog.getByRole('button', { name: 'Avisame si se libera' }));
+    for (const button of dialog.getAllByRole('button', { name: 'Cerrar' })) expect(button).toBeDisabled();
+    await user.keyboard('{Escape}');
+    finish();
+    expect(await dialog.findByRole('alert')).toHaveTextContent(message);
+    for (const button of dialog.getAllByRole('button', { name: 'Cerrar' })) expect(button).toBeEnabled();
+  });
+
+  it('si se liberó mientras elegía, lo dice ahí mismo y no la da por anotada', async () => {
+    const message = 'Ese horario ya se liberó: cerrá esta ventana y reservalo.';
+    mockApi(tenantApi({ 'POST /waitlist/toggle': () => [409, { error: { code: 'CONFLICT', message } }] }));
+    renderApp('/agenda/b1?vista=semana');
+    const { user, dialog } = await open(/^Box 1 el Viernes 27 de noviembre de 12:00 a 16:00: ocupado/);
+    await user.click(dialog.getByText('Cualquiera de esa semana'));
+    await user.click(dialog.getByRole('button', { name: 'Avisame si se libera' }));
+    expect(await dialog.findByRole('alert')).toHaveTextContent(message);
+    expect(screen.queryByText(/^Listo/)).not.toBeInTheDocument();
+  });
+});
+
+describe('el link de un horario que se liberó', () => {
+  const link = '/agenda/b1?dia=2026-11-27&turno=480-720';
+  const where = ({ router }) => router.state.location.pathname + router.state.location.search;
+  const booking = () => screen.findByRole('dialog', { name: 'Reservar turno' });
+  /** La agenda de siempre, con ese día del Box 1 cambiado. */
+  const withDay = (items) => ({
+    'GET /agenda': (_b, q) => {
+      const agenda = agendaFor(q);
+      for (const d of agenda.days) if (d.date === '2026-11-27') d.boxes.b1 = items;
+      return [200, agenda];
+    },
+  });
+
+  it('abre ese turno para reservarlo, una sola vez', async () => {
+    mockApi(tenantApi());
+    const app = renderApp(link);
+    const dialog = await booking();
+    expect(within(dialog).getByText('Viernes 27 de noviembre')).toBeInTheDocument();
+    expect(within(dialog).getByText(/08:00 a 12:00/)).toBeInTheDocument();
+    // Ya no dice el turno, tampoco en el historial: al recargar o volver con «atrás» no se abre otra vez.
+    await waitFor(() => expect(where(app)).toBe('/agenda/b1?dia=2026-11-27'));
+    expect(app.router.state.historyAction).toBe('REPLACE');
+    await userEvent.setup().click(within(dialog).getByRole('button', { name: 'Cerrar' }));
+    await act(() => app.qc.invalidateQueries());
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Viernes 27 de noviembre' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['lo tiene otra', [{ kind: 'ocupado', start: 480, end: 720 }], 'Ese turno ya lo reservó otra persona.'],
+    [
+      'ya lo reservó ella',
+      [
+        {
+          kind: 'reserva',
+          mine: true,
+          start: 480,
+          end: 720,
+          reservation: { id: 'r2', status: 'confirmada' },
+        },
+      ],
+      'Ese turno ya es tuyo: está en Mis reservas.',
+    ],
+    ['ese día ya no se atiende', [], 'Ese horario ya no está disponible.'],
+  ])('si %s, lo dice y se queda en ese día', async (_why, items, message) => {
+    mockApi(tenantApi(withDay(items)));
+    const app = renderApp(link);
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(where(app)).toBe('/agenda/b1?dia=2026-11-27'));
+    expect(screen.getByRole('heading', { level: 2, name: 'Viernes 27 de noviembre' })).toBeInTheDocument();
+  });
+
+  it('si el aviso es viejo, dice que ese horario ya pasó', async () => {
+    mockApi(tenantApi());
+    renderApp('/agenda/b1?dia=2026-11-24&turno=480-720');
+    expect(await screen.findByText('Ese horario ya pasó.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('si ya se veía ese día y no se pudo traer de nuevo, lo dice en vez de decidir con lo de antes', async () => {
+    let down = false;
+    const message = 'No pudimos conectarnos.';
+    mockApi(
+      tenantApi({
+        'GET /agenda': (_b, q) => (down ? [500, { error: { message } }] : [200, agendaFor(q)]),
+      }),
+    );
+    const app = renderApp('/agenda/b1?dia=2026-11-27');
+    await screen.findByRole('button', { name: /^Box 1 de 12:00 a 16:00: ocupado/ });
+    down = true;
+    await act(async () => {
+      app.qc.invalidateQueries({ queryKey: ['agenda'] }); // lo que hace la campanita al tocar el aviso
+      await app.router.navigate('/agenda/b1?dia=2026-11-27&turno=720-960');
+    });
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(screen.queryByText(/ya lo reservó otra persona/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(where(app)).toBe('/agenda/b1?dia=2026-11-27'));
+  });
+
+  it('sin señal espera: al reintentar, lo abre', async () => {
+    let down = true;
+    mockApi(
+      tenantApi({
+        'GET /agenda': (_b, q) =>
+          down ? [500, { error: { message: 'No pudimos conectarnos.' } }] : [200, agendaFor(q)],
+      }),
+    );
+    const app = renderApp(link);
+    const retry = await screen.findByRole('button', { name: 'Reintentar' });
+    expect(where(app)).toBe(link);
+    down = false;
+    await userEvent.setup().click(retry);
+    expect(await booking()).toBeInTheDocument();
+  });
+
+  it('si mientras espera ya está reservando otro, no se lo cambia', async () => {
+    let arrive;
+    let wait = null;
+    mockApi(
+      tenantApi({
+        'GET /agenda': async (_b, q) => {
+          await wait;
+          return [200, agendaFor(q)];
+        },
+      }),
+    );
+    const app = renderApp('/agenda/b1?dia=2026-11-27&vista=semana');
+    const user = userEvent.setup();
+    const other = await screen.findByRole('button', {
+      name: /^Reservar Box 1 el Viernes 27 de noviembre de 16:00 a 20:00/,
+    });
+    wait = new Promise((done) => (arrive = done));
+    await act(async () => {
+      app.qc.invalidateQueries({ queryKey: ['agenda'] });
+      await app.router.navigate('/agenda/b1?dia=2026-11-27&vista=semana&turno=480-720');
+    });
+    await user.click(other);
+    expect(within(await booking()).getByText(/16:00 a 20:00/)).toBeInTheDocument();
+    arrive();
+    await waitFor(() => expect(where(app)).toBe('/agenda/b1?dia=2026-11-27&vista=semana'));
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(within(await booking()).getByText(/16:00 a 20:00/)).toBeInTheDocument();
+  });
+
+  it('si mientras espera se va a otro día, ya no lo abre', async () => {
+    let arrive;
+    const wait = new Promise((done) => (arrive = done));
+    mockApi(
+      tenantApi({
+        'GET /agenda': async (_b, q) => {
+          await wait;
+          return [200, agendaFor(q)];
+        },
+      }),
+    );
+    const app = renderApp(link);
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Día siguiente' }));
+    expect(where(app)).toBe('/agenda/b1?dia=2026-11-28');
+    await act(async () => arrive());
+    expect(await screen.findByRole('button', { name: /^Reservar Box 1 de 08:00/ })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 });
 

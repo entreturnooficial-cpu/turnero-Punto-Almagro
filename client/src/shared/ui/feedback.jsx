@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { HowToAsk } from '../contact/WhatsAppLink.jsx';
 import { Icon } from './Icon.jsx';
 
@@ -77,9 +78,14 @@ export function StatusBadge({ status, label }) {
 
 /** Mensaje de error de un formulario o acción (se lee en voz alta al aparecer). */
 export function FormError({ children }) {
+  const ref = useRef(null);
+  // En un celular, en una ventana larga, quedaba abajo de lo que se ve: parecía que el botón no hacía nada.
+  useEffect(() => {
+    if (children) ref.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [children]);
   if (!children) return null;
   return (
-    <p className="form-error" role="alert">
+    <p className="form-error" role="alert" ref={ref}>
       {children}
       <HowToAsk text={children} />
     </p>

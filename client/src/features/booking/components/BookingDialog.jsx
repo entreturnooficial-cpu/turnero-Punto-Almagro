@@ -5,6 +5,8 @@ import { WhatsAppLink } from '../../../shared/contact/WhatsAppLink.jsx';
 import { Modal } from '../../../shared/ui/Modal.jsx';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { FormError } from '../../../shared/ui/feedback.jsx';
+import { useToast } from '../../../shared/ui/useToast.js';
+import { useMounted } from '../../../shared/hooks/useMounted.js';
 import { photosOf } from '../../../shared/utils/photos.js';
 import {
   addDays,
@@ -110,6 +112,8 @@ export function BookingDialog({ slot, settings, onClose }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
   const book = useBook();
+  const toast = useToast();
+  const mounted = useMounted(); // si la respuesta tardó y cerró la ventana, no se la saca de donde esté
 
   const [step, setStep] = useState(1); // 1, 2 o 'redirect'
   const [weeks, setWeeks] = useState(1);
@@ -261,18 +265,18 @@ export function BookingDialog({ slot, settings, onClose }) {
           deposit: payType === 'sena' ? q.deposit : undefined,
         });
         setCreated(res.reservations);
-        if (!res.checkout) {
-          const { holdUntil } = res.reservations[0];
-          const until = holdUntil ? ` hasta las ${fmtTime(holdUntil)}` : '';
-          throw new Error(
-            `Te guardamos ${res.reservations.length > 1 ? 'los turnos' : 'el turno'}${until}, pero no pudimos abrir Mercado Pago. Probá de nuevo.`,
-          );
-        }
+        const { holdUntil } = res.reservations[0];
+        const [what, pay] = res.reservations.length > 1 ? ['los turnos', 'pagalos'] : ['el turno', 'pagalo'];
+        const kept = `Te guardamos ${what}${holdUntil ? ` hasta las ${fmtTime(holdUntil)}` : ''}`;
+        if (!mounted.current)
+          return toast(`${kept}: ${pay} desde Mis reservas.`, { kind: 'info', long: true });
+        if (!res.checkout) throw new Error(`${kept}, pero no pudimos abrir Mercado Pago. Probá de nuevo.`);
         setStep('redirect');
         return openCheckout(res.checkout, navigate);
       }
       setStep('redirect');
-      return openCheckout(await paymentsApi.checkoutForBooking(created[0].id), navigate);
+      const checkout = await paymentsApi.checkoutForBooking(created[0].id);
+      return mounted.current && openCheckout(checkout, navigate);
     } catch (err) {
       setStep(2);
       if (err.code === 'PRIVACY_REQUIRED') {
@@ -310,10 +314,11 @@ export function BookingDialog({ slot, settings, onClose }) {
     }
   }
 
-  // «Atrás» vuelve un paso o cierra la ventana. Mientras reserva, no hace nada; yendo a pagar, tiene que poder irse.
+  // «Atrás» vuelve un paso o cierra la ventana. Yendo a pagar lleva a Mis reservas: si Mercado Pago no abre, el navegador deja
+  // de ir, y ahí está lo que quedó guardado con su botón para pagarlo.
   const back = () => {
-    if (busy) return;
-    if (step === 2 && !created) setStep(1);
+    if (step === 'redirect') navigate('/mis-reservas');
+    else if (step === 2 && !created) setStep(1);
     else onClose();
   };
 
@@ -685,8 +690,9 @@ export function BookingDialog({ slot, settings, onClose }) {
       <Modal
         open
         title="Reservar turno"
-        onClose={busy || step === 'redirect' ? undefined : onClose}
-        onBack={step !== 'redirect' && back}
+        onClose={step === 'redirect' ? undefined : onClose}
+        onBack={back}
+        busy={busy}
         className="bk-modal"
         autoFocus={false}
       >

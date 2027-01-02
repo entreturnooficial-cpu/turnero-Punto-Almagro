@@ -4,8 +4,9 @@ import { Icon } from './Icon.jsx';
 import { ToastContext } from './useToast.js';
 
 /**
- * Avisos cortos abajo de la pantalla. toast(mensaje, { kind: 'ok' | 'error', undo }) — con undo
- * aparece el botón "Deshacer" y el aviso dura más.
+ * Avisos cortos abajo de la pantalla. toast(mensaje, { kind: 'ok' | 'error', undo, long }) — con undo
+ * aparece el botón "Deshacer" y el aviso dura más. long: dice algo que hay que alcanzar a leer; dura como los errores.
+ * Al tocar uno se va, salvo el que trae «Deshacer».
  */
 export function ToastProvider({ children }) {
   const [items, setItems] = useState([]);
@@ -17,11 +18,12 @@ export function ToastProvider({ children }) {
   }, []);
 
   const toast = useCallback(
-    (message, { kind = 'ok', undo } = {}) => {
+    (message, { kind = 'ok', undo, long = kind === 'error' } = {}) => {
       const id = ++seq.current;
       setItems((list) => [...list.slice(-1), { id, message, kind, undo }]); // como mucho dos a la vez
-      // Los errores suelen ser más largos y hay que alcanzar a leerlos.
-      setTimeout(() => dismiss(id), undo ? 6000 : kind === 'error' ? 8000 : 3000);
+      // Los errores suelen ser más largos y hay que alcanzar a leerlos: uno de varios renglones, más todavía.
+      const toRead = Math.max(8000, String(message).length * 60);
+      setTimeout(() => dismiss(id), undo ? 6000 : long ? toRead : 3000);
     },
     [dismiss],
   );
@@ -36,7 +38,11 @@ export function ToastProvider({ children }) {
         createPortal(
           <div id="toasts" role="status" aria-live="polite">
             {items.map((t) => (
-              <div key={t.id} className={`toast ${t.kind}${t.out ? ' out' : ''}`}>
+              <div
+                key={t.id}
+                className={`toast ${t.kind}${t.out ? ' out' : ''}`}
+                onClick={t.undo ? undefined : () => dismiss(t.id)}
+              >
                 {t.kind === 'ok' && <Icon name="check" size={18} />}
                 {t.kind === 'info' && <Icon name="info" size={18} />}
                 <span>{t.message}</span>

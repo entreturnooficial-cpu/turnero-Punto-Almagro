@@ -11,6 +11,7 @@ export function FreeSlotDialog({ slot, onClose, onBook, onBlock, onRemoveWindow,
       open
       title={`${slot.box.name} · ${range(slot.start, slot.end)}`}
       onClose={onClose}
+      busy={busy}
       autoFocus={false}
     >
       <p>
@@ -18,14 +19,14 @@ export function FreeSlotDialog({ slot, onClose, onBook, onBlock, onRemoveWindow,
         hacer?
       </p>
       <div className="action-list">
-        <button type="button" className="action-item" onClick={onBook}>
+        <button type="button" className="action-item" onClick={onBook} disabled={busy}>
           <Icon name="users" size={22} />
           <span>
             <strong>Reservar para un profesional</strong>
             <small>Por ejemplo, alguien que te pagó en efectivo o te escribió</small>
           </span>
         </button>
-        <button type="button" className="action-item" onClick={onBlock}>
+        <button type="button" className="action-item" onClick={onBlock} disabled={busy}>
           <Icon name="lock" size={22} />
           <span>
             <strong>Lo uso yo</strong>
@@ -34,7 +35,7 @@ export function FreeSlotDialog({ slot, onClose, onBook, onBlock, onRemoveWindow,
         </button>
         {slot.windowId && (
           <button type="button" className="action-item" onClick={onRemoveWindow} disabled={busy}>
-            <Icon name="refresh" size={22} />
+            {busy ? <span className="spinner" aria-hidden="true" /> : <Icon name="refresh" size={22} />}
             <span>
               <strong>Quitar publicación</strong>
               <small>Este horario extra deja de ofrecerse</small>
@@ -54,10 +55,11 @@ export function BlockDetailDialog({ slot, onClose, onRelease, busy, error }) {
       open
       title={`Uso propio · ${slot.box.name}`}
       onClose={onClose}
+      busy={busy}
       autoFocus={false}
       footer={
         <>
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
+          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>
             Cerrar
           </button>
           {slot.recurring ? (

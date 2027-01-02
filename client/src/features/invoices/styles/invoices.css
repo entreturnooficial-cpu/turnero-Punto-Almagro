@@ -44,12 +44,94 @@
   align-items: flex-start;
   gap: 4px;
 }
-/* Otras facturas que ya tienen turnos de las fechas elegidas: el número no se corta en dos renglones. */
+/* Otras facturas que ya tienen turnos de las fechas elegidas (el número no se corta en dos renglones), y los que quedaron
+   sin facturar. */
 .invoice-billed {
   margin-top: 8px;
 }
+.invoice-billed > span {
+  flex: 1 1 240px;
+}
 .invoice-billed .nowrap {
   white-space: nowrap;
+}
+/* Al elegir las fechas de una baja hasta su fila: que no quede debajo de la barra. */
+.invoice-table tr {
+  scroll-margin-top: 76px;
+}
+/* «Facturar a todas»: el botón y quiénes quedan afuera. */
+.bill-all {
+  display: grid;
+  gap: 8px;
+}
+/* Su ventana: una por renglón, con lo que se le factura o cómo salió. */
+.bill-note {
+  margin-bottom: 6px;
+}
+.bill-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bill-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.bill-list.marked li {
+  grid-template-columns: 20px minmax(0, 1fr) auto;
+}
+.bill-what {
+  grid-column: 1 / -1;
+}
+.marked .bill-what {
+  grid-column: 2 / -1;
+}
+.bill-list li:last-child {
+  border-bottom: 0;
+}
+.bill-list .nowrap {
+  white-space: nowrap;
+}
+.bill-amount {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.bill-mark {
+  display: grid;
+  place-items: center;
+  height: 22px;
+  color: var(--ok);
+}
+.bill-mark.bad {
+  color: var(--warn);
+}
+.bill-mark .spinner {
+  width: 18px;
+  height: 18px;
+  border-width: 2px;
+}
+/* Arriba de los botones: así queda a la vista con la lista larga. */
+.bill-total {
+  flex: 1 0 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+  font-size: 1.1rem;
+}
+.bill-progress {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* Mientras se hacen no se cierra: la cruz no se muestra. */
+.bill-all-dialog.busy .modal-head .icon-btn {
+  visibility: hidden;
 }
 /* El cartel de «Facturar»: cuánto, a quién y las horas de cada espacio y de cada máquina. */
 .invoice-confirm ul {
@@ -81,6 +163,42 @@
 }
 .credit-notes.panel {
   margin-bottom: 16px;
+}
+
+/* Mis reservas → «Mis facturas»: una por renglón, con su PDF. */
+.my-invoices-title {
+  scroll-margin-top: 76px; /* al llegar desde el mail baja hasta acá: que no quede debajo de la barra */
+}
+.my-invoices-title:focus {
+  outline: none; /* el foco es para que lo diga el lector: no es un botón */
+}
+.my-invoices {
+  margin: 0;
+  padding: 0 16px;
+  list-style: none;
+  border-radius: var(--radius);
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.my-invoices li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 12px 0;
+}
+.my-invoices li + li {
+  border-top: 1px solid var(--line);
+}
+.my-invoices li > div:first-child {
+  flex: 1 1 150px;
+}
+.my-invoices .nowrap {
+  white-space: nowrap;
+}
+.my-invoices + .btn {
+  margin-top: 10px;
 }
 
 /*
@@ -126,5 +244,20 @@
   }
   .invoice-table .invoice-cell {
     grid-column: 1 / -1;
+  }
+  .my-invoices .btn,
+  .my-invoices + .btn {
+    min-height: 44px;
+  }
+}
+/* En un celular el botón de todas no entra en un renglón: el monto va abajo, sin el puntito. */
+@container app (max-width: 440px) {
+  .bill-all .btn {
+    flex-direction: column;
+    gap: 0;
+    line-height: 1.35;
+  }
+  .bill-dot {
+    display: none;
   }
 }

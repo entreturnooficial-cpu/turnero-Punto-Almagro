@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach, vi } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { mockApi, renderApp } from '../../test/renderApp.jsx';
 import { adminApi } from '../../test/admin-fixtures.js';
@@ -76,13 +76,17 @@ describe('Ajustes → Mercado Pago', () => {
 
   it('al volver de Mercado Pago avisa cómo salió', async () => {
     mockApi(adminApi({ 'GET /payments/mp/account': () => [200, connected] }));
-    renderApp('/admin/ajustes?mp=conectada');
+    const { router } = renderApp('/admin/ajustes?mp=conectada');
     expect(await screen.findByText('Listo: tu Mercado Pago quedó conectado.')).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.search).toBe('')); // al recargar no lo dice de nuevo
   });
 
   it('si la vuelta trae un error, lo muestra', async () => {
     mockApi(adminApi());
-    renderApp('/admin/ajustes?mp=error&motivo=No+se+autoriz%C3%B3+la+cuenta+de+Mercado+Pago.');
+    const { router } = renderApp(
+      '/admin/ajustes?mp=error&motivo=No+se+autoriz%C3%B3+la+cuenta+de+Mercado+Pago.',
+    );
     expect(await screen.findByText('No se autorizó la cuenta de Mercado Pago.')).toBeInTheDocument();
+    await waitFor(() => expect(router.state.location.search).toBe(''));
   });
 });

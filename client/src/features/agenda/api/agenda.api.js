@@ -26,5 +26,6 @@ export const agendaApi = {
     return byDate;
   },
 
-  toggleWait: (slot) => api.post('/waitlist/toggle', slot).then((r) => r.waiting),
+  /** Anotarse o salir de un horario o, con scope 'dia' o 'semana', de todos: { waiting, count }. */
+  toggleWait: (slot) => api.post('/waitlist/toggle', slot),
 };

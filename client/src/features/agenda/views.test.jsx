@@ -56,7 +56,7 @@ describe('Reservar por semana', () => {
     await user.click(
       screen.getByRole('button', { name: /^Box 1 el Jueves 26 de noviembre de 12:00 a 16:00: ocupado/ }),
     );
-    expect(screen.getByRole('dialog', { name: 'Horario ocupado' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: '¿Qué horario te sirve?' })).toBeInTheDocument();
     unmount();
 
     renderApp('/agenda/b2'); // sin haber elegido, se abre por semana

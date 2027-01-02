@@ -10,6 +10,9 @@ export function formValues(form) {
 
 export const looksLikeEmail = (v) => /^\S+@\S+\.\S+$/.test(v);
 export const MIN_PASSWORD = 8;
+/** Qué le falta a ese teléfono (null si está bien). La misma regla que la API. */
+export const phoneProblem = (v) =>
+  v.replace(/\D/g, '').length < 8 ? 'Revisá el teléfono: tiene que tener al menos 8 números.' : null;
 
 /**
  * Marca un campo con error (aria-invalid) y le pasa el foco, para que se sepa cuál corregir.

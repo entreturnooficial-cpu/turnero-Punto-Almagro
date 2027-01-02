@@ -17,6 +17,10 @@
 .notif-list li:last-child {
   border-bottom: 0;
 }
+.notif-list li > span {
+  min-width: 0;
+  overflow-wrap: anywhere; /* un nombre larguísimo sin espacios sacaba la ventana de la pantalla */
+}
 .notif-list li.unread > span {
   font-weight: 700;
 }
@@ -34,6 +38,30 @@
   color: var(--muted);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+/* Con su botón: el texto arriba, a lo ancho; abajo, el botón y la hora al costado. */
+.notif-list .has-link {
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 8px;
+}
+.notif-list .has-link > span {
+  flex-basis: 100%;
+  text-wrap: pretty; /* que no quede una «h» sola en el segundo renglón */
+}
+/* En los leídos es un texto: se toca en todo el alto del botón, sin separarse tanto de lo que dice el aviso. */
+.notif-list .link-btn {
+  min-height: 34px;
+  margin-block: -6px;
+}
+@container app (max-width: 720px) {
+  .notif-list .btn,
+  .notif-list .link-btn {
+    min-height: 44px;
+  }
+  .notif-list .link-btn {
+    margin-block: -9px;
+  }
 }
 .mail-note {
   margin-bottom: 12px;
@@ -89,4 +117,10 @@
   font-family: var(--font);
   font-size: 0.9rem;
   border-radius: 0 0 12px 12px;
+}
+.mail-files {
+  padding: 10px 14px;
+  border-top: 1px solid var(--line);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
 }

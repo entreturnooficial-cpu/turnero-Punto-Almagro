@@ -1,10 +1,18 @@
-import { useRef } from 'react';
-import { Link, Navigate, useLocation } from 'react-router';
+import { useEffect, useRef } from 'react';
+import { Link, Navigate, useLocation, useNavigationType } from 'react-router';
 import { EmptyState, ErrorState, PageLoader } from '../../../shared/ui/feedback.jsx';
 import { useFill } from '../../../shared/hooks/useFill.js';
 import { useNow } from '../../../shared/hooks/useNow.js';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
-import { firstName, hoursLabel, money, shortRange } from '../../../shared/utils/format.js';
+import { useToast } from '../../../shared/ui/useToast.js';
+import {
+  firstName,
+  fmtDateShort,
+  hoursLabel,
+  money,
+  shortRange,
+  today,
+} from '../../../shared/utils/format.js';
 import { useSession } from '../../auth/index.js';
 import { equipment } from '../../boxes/index.js';
 import { priceForBox, useSettings } from '../../settings/index.js';
@@ -33,7 +41,7 @@ function Screen({ children }) {
  * cómo volver a pedir los precios, si no cargaron. seeks: interesa el próximo turno libre (view.next), aunque falte mucho.
  */
 function BoxesPage({ base, title, aside, Plate, says, factsOf, retryPrices, foot, seeks = false }) {
-  const { search } = useLocation();
+  const { search, state, key } = useLocation();
   useNow(60_000); // si la pestaña queda abierta, a la mañana siguiente «hoy» es otro día
   const upcoming = useUpcoming();
   const agenda = upcoming.data;
@@ -42,6 +50,21 @@ function BoxesPage({ base, title, aside, Plate, says, factsOf, retryPrices, foot
   const next = useNextFree(upcoming, seeks ? (boxes ?? []).map((b) => b.id) : []);
   const viewOf = (box) => agenda && { ...outlook(agenda, box.id), ...(seeks && { next: next[box.id] }) };
   useTitle('Agenda');
+
+  // Un aviso de horarios que se liberaron en varios trae acá: si ya estaba en esta pantalla, no se veía ningún cambio. Solo al
+  // tocarlo (no al recargar ni al volver), y si el día no pasó.
+  const toast = useToast();
+  const tapped = useNavigationType() !== 'POP';
+  const freed =
+    seeks && tapped && state?.notice && boxes?.length > 1 && new URLSearchParams(search).get('dia');
+  useEffect(() => {
+    if (!freed || freed < today()) return;
+    const from = fmtDateShort(freed).toLowerCase();
+    toast(`Esos horarios son de más de un consultorio: elegí uno y se abre desde el ${from}.`, {
+      kind: 'info',
+      long: true,
+    });
+  }, [freed, key, toast]);
 
   if (!boxes) {
     if (!failed) return <PageLoader />;

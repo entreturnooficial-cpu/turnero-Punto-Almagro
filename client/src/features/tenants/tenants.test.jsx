@@ -150,6 +150,25 @@ describe('profesionales', () => {
       expect(await row.findByText('$5.000')).toBeInTheDocument();
     });
 
+    it('mientras se guarda no se cierra', async () => {
+      const { row, user } = await open(100);
+      await user.click(row.getByRole('button', { name: 'Cambiar el precio arreglado con Laura Gómez' }));
+      const answer = globalThis.fetch;
+      let finish;
+      const wait = new Promise((done) => (finish = done));
+      vi.stubGlobal('fetch', async (...args) => {
+        if (args[1]?.method === 'PATCH') await wait;
+        return answer(...args);
+      });
+      await user.click(dialog().getByRole('button', { name: 'Sacar el arreglo' }));
+      for (const name of ['Cerrar', 'Cancelar'])
+        expect(dialog().getByRole('button', { name })).toBeDisabled();
+      await user.keyboard('{Escape}');
+      expect(dialog().getByLabelText('Precio por hora ($)')).toBeInTheDocument();
+      finish();
+      expect(await screen.findByText(/^Se sacó el arreglo/)).toBeInTheDocument();
+    });
+
     it('se saca, y vuelve a pagar lo de siempre', async () => {
       const { row, sent, user } = await open(100);
       expect(row.getByText('$100')).toBeInTheDocument();

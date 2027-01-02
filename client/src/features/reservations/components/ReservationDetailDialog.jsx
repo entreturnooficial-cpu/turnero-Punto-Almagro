@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Modal } from '../../../shared/ui/Modal.jsx';
 import { ErrorState, FormError, Spinner, StatusBadge } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { useBoxes } from '../../boxes/index.js';
-import { isRented, machineLabel } from '../../settings/index.js';
+import { isRented, machineLabel, useSettings } from '../../settings/index.js';
 import { fmtDateShort, isPast, money, range } from '../../../shared/utils/format.js';
 import { RemoveMachineDialog } from './RemoveMachineDialog.jsx';
 import { RescheduleDialog } from './RescheduleDialog.jsx';
@@ -12,9 +12,17 @@ import {
   useAdminCancel,
   useMarkRefunded,
   useRegisterBalance,
+  useRemoveLate,
   useReservation,
 } from '../hooks/useAdminReservations.js';
-import { isActive, payLabel, refundParts, reservationText, statusKey } from '../utils/reservations.js';
+import {
+  isActive,
+  payLabel,
+  refundParts,
+  reservationText,
+  ruleForAdmin,
+  statusKey,
+} from '../utils/reservations.js';
 
 /** Lo que respondió la profesional cuando la pasaron de box por un imprevisto. */
 const BOX_ANSWER = {
@@ -36,42 +44,66 @@ function refundHow(r) {
   return mp ? 'Vuelve solo por Mercado Pago: no tenés que hacer nada.' : null;
 }
 
+/** De lo que se devuelve de una cancelada, lo que no le toca a ella: lo que ya se devolvió y lo de Mercado Pago. */
+function notHers({ cancel, refundLeft }) {
+  if (!refundLeft || cancel.refunded) return [];
+  const { own, failed, done = 0 } = refundLeft;
+  const going = cancel.refund - own - failed - done;
+  return [
+    done > 0 && `${money(done)} ya se devolvieron.`,
+    going > 0 && `${money(going)} vuelven solos por Mercado Pago.`,
+    failed > 0 &&
+      `Mercado Pago todavía no pudo devolver ${money(failed)}: lo sigue intentando solo. Está en Pagos, en «Devoluciones».`,
+  ].filter(Boolean);
+}
+
 /**
  * Detalle de una reserva para la administradora, con lo que se puede hacer según su estado:
  * registrar un saldo cobrado en efectivo, cambiar de día, quitar una máquina alquilada por horas,
- * cancelar (devuelve todo) o marcar la devolución.
+ * cancelar (devuelve todo) o marcar la devolución. Una que cargó ella y ya empezó no se puede cancelar: si fue un error, se
+ * saca. Mientras se hace, no se cierra: se iba sin saber cómo había salido.
  */
 export function ReservationDetailDialog({ id, onClose }) {
   const query = useReservation(id);
   const boxes = useBoxes();
+  const canCharge = useSettings().data?.canCharge !== false; // sin el Mercado Pago conectado no lo pueden pagar por ahí
   const balance = useRegisterBalance();
   const cancel = useAdminCancel();
   const refunded = useMarkRefunded();
+  const removeLate = useRemoveLate();
   const toast = useToast();
-  const [asked, setAsked] = useState('view'); // view | balance | cancel | refunded
+  const [asked, setAsked] = useState('view'); // view | balance | cancel | refunded | remove
   const [moving, setMoving] = useState(false);
   const [removing, setRemoving] = useState(null); // la máquina alquilada que se quita
   const [termsOpen, setTermsOpen] = useState(false);
 
   const r = query.data;
-  const busy = balance.isPending || cancel.isPending || refunded.isPending;
-  const error = balance.error ?? cancel.error ?? refunded.error;
+  const toReturn = (!r?.cancel?.refunded && r?.refundLeft?.own) || 0; // lo que le toca devolver a ella
+  const mutations = [balance, cancel, refunded, removeLate];
+  const busy = mutations.some((m) => m.isPending);
+  const error = mutations.find((m) => m.error)?.error;
   const tenantName = r?.tenant?.name ?? 'el profesional';
   const boxName = (id) => boxes.data?.find((b) => b.id === id)?.name;
-  const done = (msg) => {
-    toast(msg);
+  const done = (msg, options) => {
+    toast(msg, options);
     onClose();
   };
   // Cada paso empieza sin el error del anterior.
   const setMode = (next) => {
-    [balance, cancel, refunded].forEach((m) => m.reset());
+    mutations.forEach((m) => m.reset());
     setAsked(next);
   };
   // Si cambió mientras miraba (la canceló la profesional, pagó el saldo), vuelve al detalle, con lo de ahora.
   const possible = {
     balance: r?.status === 'confirmada' && r.paid < r.total,
     cancel: r && isActive(r) && !isPast(r.date, r.start),
-    refunded: r?.status === 'cancelada' && r.cancel?.refund > 0 && !r.cancel.refunded,
+    refunded: toReturn > 0,
+    // Si pagó por Mercado Pago, el turno es suyo: no fue un error.
+    remove:
+      r?.byAdmin &&
+      r.status === 'confirmada' &&
+      isPast(r.date, r.start) &&
+      !r.payments?.some((p) => p.method === 'mp'),
   };
   const mode = busy || possible[asked] ? asked : 'view';
 
@@ -97,7 +129,9 @@ export function ReservationDetailDialog({ id, onClose }) {
           <p>
             ¿Confirmás que {tenantName} te pagó en efectivo el saldo de <strong>{money(owed)}</strong>?
           </p>
-          <p className="muted small">Si no, puede pagarlo por Mercado Pago desde Mis reservas.</p>
+          {canCharge && (
+            <p className="muted small">Si no, puede pagarlo por Mercado Pago desde Mis reservas.</p>
+          )}
         </>
       );
       footer = (
@@ -114,6 +148,7 @@ export function ReservationDetailDialog({ id, onClose }) {
               )
             }
           >
+            {busy && <span className="spinner" aria-hidden="true" />}
             Registrar
           </button>
         </>
@@ -151,6 +186,7 @@ export function ReservationDetailDialog({ id, onClose }) {
               )
             }
           >
+            {busy && <span className="spinner" aria-hidden="true" />}
             Cancelar reserva
           </button>
         </>
@@ -159,8 +195,11 @@ export function ReservationDetailDialog({ id, onClose }) {
       body = (
         <>
           <p>
-            ¿Ya le devolviste <strong>{money(r.cancel.refund)}</strong> a {tenantName}?
+            ¿Ya le devolviste <strong>{money(toReturn)}</strong> a {tenantName}?
           </p>
+          {notHers(r).map((text) => (
+            <p key={text}>Aparte, {text}</p>
+          ))}
           <p className="muted small">Le llega un mail para avisarle. No se puede deshacer.</p>
         </>
       );
@@ -174,11 +213,48 @@ export function ReservationDetailDialog({ id, onClose }) {
             onClick={() =>
               refunded.mutate(r.id, {
                 onSuccess: () =>
-                  done(`Devolución de ${money(r.cancel.refund)} registrada. Se le avisó a ${tenantName}.`),
+                  done(`Devolución de ${money(toReturn)} registrada. Se le avisó a ${tenantName}.`),
               })
             }
           >
+            {busy && <span className="spinner" aria-hidden="true" />}
             Sí, ya la devolví
+          </button>
+        </>
+      );
+    } else if (mode === 'remove') {
+      // De los pagos y no de «paid»: si lo pasó a uno más barato, ahí ya está descontado lo que le iba a devolver.
+      const noted = (r.payments ?? []).reduce((sum, p) => sum + p.amount, 0);
+      body = (
+        <>
+          <p>
+            <strong>{reservationText(r)}</strong> de {tenantName}.
+          </p>
+          <p>
+            Sale de la agenda, del Resumen y de lo que falta facturar.
+            {noted > 0 && ` Los ${money(noted)} en efectivo que le anotaste dejan de contar.`} A {tenantName}{' '}
+            le llega un mail.
+          </p>
+        </>
+      );
+      footer = (
+        <>
+          {back}
+          <button
+            type="button"
+            className="btn btn-danger"
+            disabled={busy}
+            onClick={() =>
+              removeLate.mutate(r.id, {
+                onSuccess: ({ mailed }) =>
+                  mailed === false
+                    ? done('Turno sacado, pero el mail no salió: avisale vos.', { kind: 'error' })
+                    : done('Turno sacado. Se le avisó por mail.'),
+              })
+            }
+          >
+            {busy && <span className="spinner" aria-hidden="true" />}
+            Sacar este turno
           </button>
         </>
       );
@@ -263,8 +339,10 @@ export function ReservationDetailDialog({ id, onClose }) {
               <>
                 <dt>Cancelación</dt>
                 <dd>
-                  {r.cancel.rule} Devolución: {money(r.cancel.refund)}
+                  {ruleForAdmin(r.cancel.rule)} Devolución: {money(r.cancel.refund)}
                   {r.cancel.refund > 0 && (r.cancel.refunded ? ' (ya devuelta)' : ' (pendiente)')}.
+                  {notHers(r).length > 0 &&
+                    ` ${[toReturn > 0 && `${money(toReturn)} se los devolvés vos.`, ...notHers(r)].filter(Boolean).join(' ')}`}
                 </dd>
               </>
             )}
@@ -286,7 +364,7 @@ export function ReservationDetailDialog({ id, onClose }) {
                   {range(m.from.start, m.from.end)}.
                   {m.price &&
                     ` El precio pasó de ${money(m.price.from)} a ${money(m.price.to)}${
-                      m.price.refund ? ` (a devolver: ${money(m.price.refund)})` : ''
+                      m.price.refund ? ` (${money(m.price.refund)} de diferencia a su favor)` : ''
                     }.`}
                 </p>
               ))}
@@ -329,13 +407,24 @@ export function ReservationDetailDialog({ id, onClose }) {
             Cancelar reserva
           </button>,
         );
-      footer = actions.length ? (
-        actions
-      ) : (
-        <button type="button" className="btn btn-ghost" onClick={onClose}>
-          Cerrar
-        </button>
-      );
+      if (!actions.length)
+        actions.push(
+          <button key="close" type="button" className="btn btn-ghost" onClick={onClose}>
+            Cerrar
+          </button>,
+        );
+      if (possible.remove)
+        actions.push(
+          <button
+            key="remove"
+            type="button"
+            className="btn btn-danger-ghost"
+            onClick={() => setMode('remove')}
+          >
+            Sacar este turno
+          </button>,
+        );
+      footer = actions;
     }
   }
 
@@ -343,14 +432,16 @@ export function ReservationDetailDialog({ id, onClose }) {
     balance: 'Registrar pago del saldo',
     cancel: 'Cancelar reserva',
     refunded: 'Registrar la devolución',
+    remove: 'Sacar este turno',
   };
   return (
     <Modal
       open={Boolean(id)}
       title={titles[mode] ?? (r ? `Reserva de ${tenantName}` : 'Reserva')}
       onClose={onClose}
+      busy={busy}
       autoFocus={false}
-      footer={footer}
+      footer={footer && <Fragment key={mode}>{footer}</Fragment>}
     >
       {body}
       <FormError>{error?.message}</FormError>

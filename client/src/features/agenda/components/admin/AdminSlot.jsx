@@ -1,6 +1,18 @@
 import { Icon } from '../../../../shared/ui/Icon.jsx';
 import { machineLabel } from '../../../settings/index.js';
-import { firstName, isPast, money, range, shortRange } from '../../../../shared/utils/format.js';
+import {
+  daysBetween,
+  firstName,
+  fmtDate,
+  isPast,
+  money,
+  range,
+  shortRange,
+  today,
+} from '../../../../shared/utils/format.js';
+
+/** Hasta cuántos días para atrás se puede cargar un turno que ya pasó. Lo mismo que controla el servidor. */
+const LATE_DAYS = 365;
 
 /** Etiqueta corta del estado de pago de una reserva para la agenda. */
 function payTag(res) {
@@ -11,20 +23,23 @@ function payTag(res) {
 
 /**
  * Qué hace cada bloque de la agenda de la administradora: reserva (ver detalle), uso propio
- * (liberar), sin publicar (publicar) o libre (reservar para alguien, bloquear o quitar publicación).
+ * (liberar), sin publicar (publicar) o libre (reservar para alguien, bloquear o quitar publicación). Uno que ya empezó o
+ * ya pasó y quedó vacío: cargar quién lo usó. null: no se toca.
  */
-function actionFor(item) {
+function actionFor(item, date) {
   if (item.kind === 'reserva') return 'reservation';
   if (item.kind === 'bloqueo') return 'block';
-  if (item.kind === 'hueco') return 'gap';
-  return item.past ? null : 'free';
+  if (item.kind === 'hueco') return isPast(date, item.start) ? null : 'gap';
+  if (!item.past) return 'free';
+  return daysBetween(date, today()) <= LATE_DAYS ? 'late' : null;
 }
 
 /** Un bloque en la vista por día. */
 export function AdminSlot({ item, box, date, pos, onAction }) {
   const cls = `slot${pos.compact ? ' compact' : ''}`;
   const time = <span className="slot-time">{shortRange(item.start, item.end)}</span>;
-  const act = () => onAction(actionFor(item), item, box, date);
+  const action = actionFor(item, date);
+  const act = () => onAction(action, item, box, date);
   const where = `${box.name} de ${range(item.start, item.end)}`;
 
   if (item.kind === 'reserva') {
@@ -70,13 +85,28 @@ export function AdminSlot({ item, box, date, pos, onAction }) {
       </button>
     );
   }
-  if (item.kind === 'hueco') {
-    if (isPast(date, item.start))
-      return (
-        <div className={`${cls} slot-past`} style={pos.style}>
-          {time}
-        </div>
-      );
+  if (!action)
+    return (
+      <div className={`${cls} slot-past`} style={pos.style}>
+        {time}
+      </div>
+    );
+  if (action === 'late')
+    return (
+      <button
+        type="button"
+        className={`${cls} slot-late`}
+        style={pos.style}
+        onClick={act}
+        aria-label={`Cargar turno en ${where}`}
+      >
+        {time}
+        <span className="slot-cta">
+          + <i>Cargar{pos.compact ? '' : ' turno'}</i>
+        </span>
+      </button>
+    );
+  if (action === 'gap')
     return (
       <button
         type="button"
@@ -91,13 +121,6 @@ export function AdminSlot({ item, box, date, pos, onAction }) {
           Publicar
         </span>
       </button>
-    );
-  }
-  if (item.past)
-    return (
-      <div className={`${cls} slot-past`} style={pos.style}>
-        {time}
-      </div>
     );
   return (
     <button
@@ -117,7 +140,8 @@ export function AdminSlot({ item, box, date, pos, onAction }) {
 /** Una ficha en la vista semanal: mismas acciones que en la vista por día. */
 export function WeekChip({ item, box, date, onAction }) {
   const t = <b>{shortRange(item.start, item.end)}</b>;
-  const act = () => onAction(actionFor(item), item, box, date);
+  const action = actionFor(item, date);
+  const act = () => onAction(action, item, box, date);
   if (item.kind === 'reserva') {
     const pending = item.reservation.status === 'pendiente_pago';
     return (
@@ -133,9 +157,22 @@ export function WeekChip({ item, box, date, onAction }) {
         {t}Vos
       </button>
     );
-  const past = item.kind === 'hueco' ? isPast(date, item.start) : item.past;
-  if (past) return <span className="chip chip-past">{t}</span>;
-  if (item.kind === 'hueco')
+  if (!action) return <span className="chip chip-past">{t}</span>;
+  if (action === 'late')
+    return (
+      <button
+        type="button"
+        className="chip chip-past chip-late"
+        onClick={act}
+        aria-label={`Cargar turno en ${box.name} el ${fmtDate(date)} de ${range(item.start, item.end)}`}
+      >
+        {t}
+        <span>
+          + <i>Cargar</i>
+        </span>
+      </button>
+    );
+  if (action === 'gap')
     return (
       <button type="button" className="chip chip-gap" onClick={act}>
         {t}Publicar

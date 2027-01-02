@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
+import { WhatsAppLink } from '../../../shared/contact/WhatsAppLink.jsx';
 import { Modal } from '../../../shared/ui/Modal.jsx';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { EmptyState, ErrorState, FormError, Spinner } from '../../../shared/ui/feedback.jsx';
@@ -89,6 +90,17 @@ export function RentMachineDialog({ machine, onClose }) {
         </p>
       </div>
     );
+  } else if (settings?.canCharge === false) {
+    // Sin Mercado Pago conectado no se puede pagar: se dice antes de que elija el turno y las horas.
+    body = (
+      <p>
+        Por ahora los equipos no se pueden alquilar desde acá. Si necesitás este, hablalo con la
+        administración.{' '}
+        <WhatsAppLink className="inline-link" about={`Te escribo por el equipo «${machine.name}».`}>
+          Escribirle por WhatsApp
+        </WhatsAppLink>
+      </p>
+    );
   } else if (mine.isPending) {
     body = <Spinner label="Buscando tus turnos…" />;
   } else if (mine.error) {
@@ -147,7 +159,9 @@ export function RentMachineDialog({ machine, onClose }) {
     <Modal
       open
       title={`Alquilar ${machine.name}`}
-      onClose={leaving ? undefined : onClose}
+      onClose={rent.isSuccess ? undefined : onClose}
+      onBack={onClose} // yendo a pagar, también: si Mercado Pago no abre, con «atrás» el navegador deja de ir
+      busy={rent.isPending}
       className="bk-modal"
       autoFocus={false}
     >

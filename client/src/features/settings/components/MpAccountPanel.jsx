@@ -5,6 +5,7 @@ import { ConfirmDialog } from '../../../shared/ui/Modal.jsx';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { ErrorState, FormError, Spinner } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
+import { useDropParam } from '../../../shared/hooks/useDropParam.js';
 import { leavePage } from '../../../shared/utils/leavePage.js';
 import { mpAccountApi } from '../api/mp-account.api.js';
 import { MP_ACCOUNT_KEY, useMpAccount } from '../hooks/useMpAccount.js';
@@ -17,7 +18,8 @@ import './mp-notice.css';
 export function MpAccountPanel() {
   const qc = useQueryClient();
   const toast = useToast();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
+  const drop = useDropParam();
   const [confirmOff, setConfirmOff] = useState(false);
   const status = useMpAccount();
   const connect = useMutation({ mutationFn: mpAccountApi.connect, onSuccess: (url) => leavePage(url) });
@@ -36,16 +38,8 @@ export function MpAccountPanel() {
     if (!back) return;
     if (back === 'conectada') toast('Listo: tu Mercado Pago quedó conectado.');
     else toast(params.get('motivo') || 'No se pudo conectar Mercado Pago.', { kind: 'error' });
-    setParams(
-      (p) => {
-        const next = new URLSearchParams(p);
-        next.delete('mp');
-        next.delete('motivo');
-        return next;
-      },
-      { replace: true },
-    );
-  }, [back, params, setParams, toast]);
+    drop('mp', 'motivo');
+  }, [back, params, drop, toast]);
 
   const s = status.data;
   const acc = s?.account;

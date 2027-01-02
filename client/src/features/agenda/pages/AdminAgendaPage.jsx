@@ -1,16 +1,17 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { Icon } from '../../../shared/ui/Icon.jsx';
 import { ErrorState } from '../../../shared/ui/feedback.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
-import { isPast, range } from '../../../shared/utils/format.js';
+import { addMonths, isPast, monthName, needsYear, range, today } from '../../../shared/utils/format.js';
 import { useSettings } from '../../settings/index.js';
 import { BoxInfoDialog, boxStyle } from '../../boxes/index.js';
 import { ReservationDetailDialog } from '../../reservations/index.js';
 import { agendaApi } from '../api/agenda.api.js';
 import { useAgendaNav } from '../hooks/useAgendaNav.js';
 import { useUpcoming, useViewAgenda } from '../hooks/useAgenda.js';
+import { useTurnFromLink } from '../hooks/useTurnFromLink.js';
 import { ALL, useBoxHere } from '../hooks/useBoxHere.js';
 import {
   useAddBlock,
@@ -36,6 +37,22 @@ import { useTitle } from '../../../shared/hooks/useTitle.js';
 const BASE = '/admin/agenda';
 const HELP = 'Tocá cualquier bloque para ver o cambiar. Los profesionales solo ven «Ocupado».';
 const TWICE = 500; // dos toques en el mismo lugar más seguidos que esto, en milisegundos, son uno solo
+const SOON = 3000; // si la agenda tardó más que esto, ya está en otra cosa: no se la lleva a otro consultorio
+
+/** El aviso después de reservar para alguien o de cargar un turno que ya pasó: toast(...bookedNotice(…)). */
+function bookedNotice({ late, slot }, tenant, { mailed, invoiced }) {
+  const failed = mailed === false;
+  const done = `${late ? 'Turno cargado' : 'Reserva cargada'} para ${tenant?.name ?? 'el profesional'}`;
+  const text = [done + (failed ? ', pero el mail no salió: avisale vos.' : '. Se le avisó por mail.')];
+  if (invoiced)
+    text.push('Ya le habías facturado esos días: este turno va en otra factura, desde Facturación.');
+  // Facturación abre en el mes pasado: uno de antes no lo iba a ver.
+  else if (late && slot.date < addMonths(today(), -1))
+    text.push(
+      `Para facturarlo, elegí ${monthName(Number(slot.date.slice(5, 7)) - 1)}${needsYear(slot.date) ? ` de ${slot.date.slice(0, 4)}` : ''} en Facturación.`,
+    );
+  return [text.join(' '), { kind: failed ? 'error' : 'ok', long: failed || text.length > 1 }];
+}
 
 /**
  * Agenda de la administradora, de un box o de todos juntos: ve quién reservó, bloquea, publica ratos libres y reserva
@@ -55,10 +72,22 @@ export function AdminAgendaPage() {
   const blockDayAgain = useBlockDayAgain();
   const addWindow = useAddWindow();
   const removeWindow = useRemoveWindow();
-  const [dialog, setDialog] = useState(null);
+  const [dialog, showDialog] = useState(null);
+  const current = useRef(null); // la ventana de ahora, para lo que llega tarde: true si ya se fue de esta pantalla
+  const setDialog = (next) => {
+    current.current = typeof next === 'function' ? next(current.current) : next;
+    showDialog(current.current);
+  };
+  useEffect(() => {
+    current.current = null;
+    return () => {
+      current.current = true;
+    };
+  }, []);
   const [boxInfo, setBoxInfo] = useState(null);
   const lastGap = useRef(null); // el último rato que tocó para publicar, y cuándo
   const close = () => setDialog(null);
+  useTurnFromLink((id) => setDialog({ type: 'reservation', id })); // el link de un aviso o de un mail abre esa reserva
   const s = settings.data;
   const {
     all,
@@ -91,6 +120,7 @@ export function AdminAgendaPage() {
   const unpublish = async (win) => {
     try {
       await removeWindow.mutateAsync(win.id);
+      lastGap.current = null; // se puede volver a publicar
       toast('Publicación quitada.');
     } catch (err) {
       fail(err);
@@ -106,14 +136,22 @@ export function AdminAgendaPage() {
           undo: () => unpublish(win),
         });
       },
-      onError: fail,
+      onError: (err) => {
+        lastGap.current = null; // se puede probar de nuevo enseguida
+        fail(err);
+      },
     });
 
   const onAction = (action, item, box, date) => {
     // Dos toques en «Publicar» son uno: el segundo chocaría con el primero, o caería en el turno recién publicado.
     const place = `${box.id} ${date} ${item.start}`;
     const last = lastGap.current;
-    if (last?.place === place && (addWindow.isPending || performance.now() - last.at < TWICE)) return;
+    // También mientras se trae la agenda: con poca señal el hueco sigue a la vista un rato, ya publicado.
+    const waiting =
+      addWindow.isPending ||
+      (action === 'gap' && agenda.isFetching) ||
+      performance.now() - (last?.at ?? 0) < TWICE;
+    if (last?.place === place && waiting) return;
     const slot = { box, date, start: item.start, end: item.end };
     // Cada ventana empieza sin el error que haya dejado la anterior.
     removeBlock.reset();
@@ -125,6 +163,7 @@ export function AdminAgendaPage() {
         slot: { ...slot, note: item.note, blockId: item.blockId, recurring: item.recurring },
       });
     if (action === 'free') setDialog({ type: 'free', slot: { ...slot, windowId: item.windowId } });
+    if (action === 'late') setDialog({ type: 'book', late: true, slot });
     if (action === 'gap') {
       lastGap.current = { place, at: performance.now() };
       publish({ boxId: box.id, date, start: item.start, end: item.end });
@@ -160,23 +199,26 @@ export function AdminAgendaPage() {
         }
       },
     });
-    // Ofrecer publicar los ratos que quedaron libres ese día.
+    close();
+    const since = performance.now();
+    // Ofrecer publicar los ratos que quedaron libres ese día. Con poca señal tarda: si mientras tanto abrió otra ventana o se
+    // fue a otra pantalla, no se la pisa.
+    let gaps = [];
+    let box;
     try {
       const day = await agendaApi.range(values.date, values.date);
-      const gaps = (day.days[0]?.boxes[values.boxId] ?? []).filter(
+      box = day.boxes.find((b) => b.id === values.boxId);
+      gaps = (day.days[0]?.boxes[values.boxId] ?? []).filter(
         (it) => it.kind === 'hueco' && !isPast(values.date, it.start),
       );
-      const box = day.boxes.find((b) => b.id === values.boxId);
-      if (gaps.length && box) {
-        const onLeave = isHere(ids) ? undefined : goShow;
-        setDialog({ type: 'gaps', box, date: values.date, gaps, published: [], onLeave });
-        return;
-      }
     } catch {
       // Sin saber qué quedó libre, no se ofrece nada.
     }
-    close();
-    if (!isHere(ids)) goShow();
+    if (current.current) return;
+    if (gaps.length && box) {
+      const onLeave = isHere(ids) ? undefined : goShow;
+      setDialog({ type: 'gaps', box, date: values.date, gaps, published: [], onLeave });
+    } else if (!isHere(ids) && performance.now() - since < SOON) goShow();
   }
 
   const onPublishedWindow = (win, values) => {
@@ -295,7 +337,8 @@ export function AdminAgendaPage() {
             ['res', 'Reservado'],
             ['pending', 'Pago por verificar'],
             ['block', 'Uso propio'],
-            ['gap', 'Sin publicar'],
+            // En un día que ya pasó, lo punteado es lo que nadie usó.
+            ['gap', nav.view === 'dia' && nav.day < today() ? 'Vacío' : 'Sin publicar'],
           ]}
         />
       )}
@@ -339,12 +382,14 @@ export function AdminAgendaPage() {
       )}
       {dialog?.type === 'book' && s && (
         <AdminBookDialog
-          slot={dialog.slot}
+          // El consultorio como está ahora: si le cambió el precio con la ventana abierta, se ve el nuevo.
+          slot={{ ...dialog.slot, box: boxes.find((b) => b.id === dialog.slot.box.id) ?? dialog.slot.box }}
           settings={s}
+          late={dialog.late}
           onClose={close}
-          onDone={(tenant) => {
+          onDone={(tenant, result) => {
             close();
-            toast(`Reserva cargada para ${tenant?.name ?? 'el profesional'}. Se le avisó por mail.`);
+            toast(...bookedNotice(dialog, tenant, result));
           }}
         />
       )}

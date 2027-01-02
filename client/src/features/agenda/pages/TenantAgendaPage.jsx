@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { ErrorState } from '../../../shared/ui/feedback.jsx';
+import { useToast } from '../../../shared/ui/useToast.js';
 import {
   addDays,
   fmtDate,
   hoursLabel,
+  isPast,
   money,
   monthRange,
   shortRange,
@@ -15,7 +17,8 @@ import { priceForBox, useSettings } from '../../settings/index.js';
 import { boxStyle } from '../../boxes/index.js';
 import { BookingDialog } from '../../booking/index.js';
 import { useAgendaNav } from '../hooks/useAgendaNav.js';
-import { useNextFree, useUpcoming, useViewAgenda } from '../hooks/useAgenda.js';
+import { slotState, useNextFree, useUpcoming, useViewAgenda } from '../hooks/useAgenda.js';
+import { useTurnFromLink } from '../hooks/useTurnFromLink.js';
 import { useBoxHere } from '../hooks/useBoxHere.js';
 import { BoxGone, BoxShow } from '../components/BoxShow.jsx';
 import { DayCalendar, Legend } from '../components/DayCalendar.jsx';
@@ -28,6 +31,7 @@ import { BookingHint } from '../components/BookingHint.jsx';
 import { FullNote } from '../components/FullNote.jsx';
 import { nextText } from '../utils/one-box.js';
 import { tenantEvent } from '../utils/month-events.js';
+import { waitScopes } from '../utils/wait-scopes.js';
 import { useTitle } from '../../../shared/hooks/useTitle.js';
 
 /**
@@ -40,6 +44,14 @@ function lastBookableIfBeyond({ view, day, weekStart }, settings) {
   return shownTo > last ? last : null;
 }
 
+/** Por qué no se abre el turno que pide el link de un aviso, según cómo está ahora (slotState). */
+const WHY_NOT = {
+  pasado: 'Ese horario ya pasó.',
+  ocupado: 'Ese turno ya lo reservó otra persona.',
+  tuyo: 'Ese turno ya es tuyo: está en Mis reservas.',
+  no: 'Ese horario ya no está disponible.',
+};
+
 /** Reservar en un box: sus fotos, qué tiene y sus horarios por día, semana o mes. */
 export function TenantAgendaPage() {
   const navigate = useNavigate();
@@ -51,6 +63,7 @@ export function TenantAgendaPage() {
   const next = useNextFree(upcoming, [boxId])[boxId];
   const [booking, setBooking] = useState(null);
   const [waiting, setWaiting] = useState(null);
+  const toast = useToast();
   const s = settings.data;
   const lastBookable = lastBookableIfBeyond(nav, s);
   useTitle(box?.name ?? 'Reservar');
@@ -81,9 +94,30 @@ export function TenantAgendaPage() {
         extra: it.extra,
       }),
     onMine: () => navigate('/mis-reservas'),
-    onWait: (it, on, date) =>
-      setWaiting({ box: on, date, start: it.start, end: it.end, waiting: it.waiting }),
+    onWait: (it, on, date) => {
+      const slot = { box: on, date, start: it.start, end: it.end, waiting: it.waiting };
+      setWaiting({ ...slot, scopes: waitScopes(agenda, slot) });
+    },
   };
+
+  // El aviso de un horario que se liberó abre ese turno (?turno=480-720), si sigue libre. Se fija en la agenda recién
+  // traída: en la que estaba guardada puede seguir ocupado. Si no cargó ninguna, espera a que reintente. Y si mientras tanto
+  // ya está reservando otro, no se lo cambia: terminaba pagando un horario que no había elegido.
+  const arrived = query.data && !query.isFetching && !query.isPlaceholderData;
+  useTurnFromLink(
+    (turn) => {
+      if (booking) return undefined;
+      if (query.error) return toast(query.error.message, { kind: 'error' });
+      const [start, end] = turn.split('-').map(Number);
+      const day = agenda.days.find((d) => d.date === nav.day);
+      const state = isPast(nav.day, start) ? 'pasado' : slotState(day, boxId, start, end);
+      if (state !== 'libre') return toast(WHY_NOT[state], { kind: state === 'tuyo' ? 'info' : 'error' });
+      const item = day.boxes[boxId].find((it) => it.start === start && it.end === end);
+      setWaiting(null);
+      return actions.onBook(item, box, nav.day);
+    },
+    Boolean(box && arrived),
+  );
 
   if (missing) return <BoxGone to="/agenda" />;
   const prices = upcoming.data ?? query.data;

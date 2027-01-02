@@ -26,7 +26,7 @@ const bookedTitle = (n) =>
 
 /**
  * Lo que cambia en la vuelta de Mercado Pago según qué se pagó:
- *  - title y text: cuando se acreditó (n: cuántos turnos eran);
+ *  - title y text: cuando se acreditó (rs: los turnos que siguen en pie);
  *  - applied: si lo que se acreditó ya pasó a la reserva (son segundos, salvo que el servidor se haya cortado justo);
  *  - pending: si lo que no se pudo pagar todavía se puede pagar;
  *  - failed: qué se dice si no se aprobó y se puede probar de nuevo;
@@ -36,8 +36,8 @@ const bookedTitle = (n) =>
 const RESULT = {
   // Una reserva sin pagar, mientras dure el plazo: también si el turno acaba de empezar.
   reserva: {
-    title: (n) => (n > 1 ? `¡${n} turnos reservados!` : '¡Turno reservado!'),
-    text: 'Te mandamos la confirmación por mail.',
+    title: (rs) => (rs.length > 1 ? `¡${rs.length} turnos reservados!` : '¡Turno reservado!'),
+    text: () => 'Te mandamos la confirmación por mail.',
     applied: (_checkout, rs) => !rs.some(isUnpaid),
     pending: (r, _checkout, now) => isHeld(r, now),
     failed: (rs) =>
@@ -47,8 +47,12 @@ const RESULT = {
   },
   // El saldo se puede pagar también después del turno.
   saldo: {
-    title: () => '¡Saldo pagado!',
-    text: 'Ya está todo abonado.',
+    // Si mientras pagaba el turno pasó a salir más, todavía le falta la diferencia.
+    title: ([r]) => (r?.balance > 0 ? '¡Recibimos tu pago!' : '¡Saldo pagado!'),
+    text: ([r]) =>
+      r?.balance > 0
+        ? `Todavía quedan ${money(r.balance)} por pagar: el precio del turno cambió.`
+        : 'Ya está todo abonado.',
     applied: isSettled,
     pending: (r) => isConfirmed(r) && r.balance > 0,
     failed: () => 'Mercado Pago no aprobó el pago del saldo. Podés intentarlo de nuevo.',
@@ -58,7 +62,7 @@ const RESULT = {
   // La máquina no se suma al turno hasta que se paga: si no se aprueba, el turno queda como estaba.
   maquina: {
     title: () => '¡Equipo alquilado!',
-    text: 'Lo sumamos a tu turno. Te mandamos el detalle por mail.',
+    text: () => 'Lo sumamos a tu turno. Te mandamos el detalle por mail.',
     applied: isSettled,
     pending: (r, { rental }) => isConfirmed(r) && !hasRental(r, rental),
     failed: () => 'Mercado Pago no aprobó el pago y el equipo no quedó alquilado. Tu turno sigue igual.',
@@ -95,7 +99,7 @@ function returnedBooking({ amount }, rs) {
 function returnedBalance({ amount }, r) {
   const got = `Recibimos tu pago de ${money(amount)}, pero`;
   const why = !isConfirmed(r)
-    ? 'ya no hacía falta: esa reserva ya estaba cancelada'
+    ? `ya no hacía falta: ${r.late ? 'ese turno se había anotado por error' : 'esa reserva ya estaba cancelada'}`
     : r.balance > 0
       ? 'el precio de ese turno cambió mientras pagabas'
       : 'ya no hacía falta: el saldo de ese turno ya estaba pagado';

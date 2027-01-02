@@ -14,5 +14,10 @@ export const adminAgendaApi = {
   blockDayAgain: (id, date) => api.post(`/agenda/blocks/${id}/days`, { date }).then((r) => r.block),
   addWindow: (body) => api.post('/agenda/windows', body).then((r) => r.window),
   removeWindow: (id) => api.delete(`/agenda/windows/${id}`),
-  adminBook: (body) => api.post('/bookings/admin', body).then((r) => r.reservation),
+  /**
+   * Devuelve { reservation, mailed, invoiced }. late: para cargar un turno que ya empezó o ya pasó; total y deposit: lo que
+   * se le mostró que sale (si ya no es eso, no se guarda); mailed: si salió el mail; invoiced: si esa fecha ya se le había
+   * facturado.
+   */
+  adminBook: (body) => api.post('/bookings/admin', body),
 };

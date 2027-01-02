@@ -21,6 +21,8 @@ export const adminReservationsApi = {
   get: (id) => api.get(`/bookings/${id}`).then((r) => r.reservation),
   registerBalance: (id, method) => api.post(`/bookings/${id}/balance`, { method }),
   markRefunded: (id) => api.post(`/bookings/${id}/refunded`),
+  /** Saca un turno que cargó ella por error y que ya empezó. Devuelve también si salió el mail (mailed). */
+  removeLate: (id) => api.post(`/bookings/${id}/remove-late`),
   boxPrices: (id) => api.get(`/bookings/${id}/box-prices`).then((r) => r.prices),
   reschedule: (id, to) => api.post(`/bookings/${id}/reschedule`, to).then((r) => r.reservation),
   termsText: (version) => api.get(`/settings/terms/${version}`),

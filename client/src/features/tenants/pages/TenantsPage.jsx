@@ -4,6 +4,7 @@ import { ErrorState, PageLoader, StatusBadge } from '../../../shared/ui/feedback
 import { ConfirmDialog } from '../../../shared/ui/Modal.jsx';
 import { useToast } from '../../../shared/ui/useToast.js';
 import { money } from '../../../shared/utils/format.js';
+import { matches } from '../../../shared/utils/search.js';
 import { ReservationDetailDialog } from '../../reservations/index.js';
 import { useSetUserStatus, useTenants } from '../hooks/useTenants.js';
 import { AgreedPrice } from '../components/AgreedPrice.jsx';
@@ -32,18 +33,8 @@ const accountStatus = (s) => (s === 'pendiente' ? 'pendiente_cuenta' : s);
 
 /** Con más que estas en la lista, aparece el buscador. */
 const MANY = 10;
-const plain = (text) =>
-  String(text ?? '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase();
-/** ¿Está todo lo buscado en su nombre, su mail o su profesión? Sin importar tildes ni mayúsculas. */
-function matches(u, query) {
-  const about = plain(`${u.name} ${u.email} ${u.profession}`);
-  return plain(query)
-    .split(/\s+/)
-    .every((word) => about.includes(word));
-}
+/** Dónde se busca: el nombre, el mail o la profesión. */
+const about = (u) => `${u.name} ${u.email} ${u.profession ?? ''}`;
 
 /** Profesionales: aprobar las solicitudes nuevas y gestionar las cuentas. */
 export function TenantsPage() {
@@ -76,7 +67,7 @@ export function TenantsPage() {
   const pending = all.filter((u) => u.status === 'pendiente');
   const others = all.filter((u) => u.status !== 'pendiente');
   const searching = others.length > MANY;
-  const shown = searching ? others.filter((u) => matches(u, query)) : others;
+  const shown = searching ? others.filter((u) => matches(about(u), query)) : others;
   const ahead = asking?.user.activeReservations;
 
   return (

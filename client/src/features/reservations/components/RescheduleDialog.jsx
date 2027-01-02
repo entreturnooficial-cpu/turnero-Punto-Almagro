@@ -33,7 +33,7 @@ function movesText(left, used) {
  * reglas (cuántas veces, hasta cuántos días antes, el box) las aplica la API. movesLeft: los cambios que le quedan.
  * Si ella lo pasa de box por un imprevisto, a la profesional se le pregunta si le sirve (needsAnswer). Si no le
  * sirve, acá elige otro día en el box nuevo o en el que había elegido, que vuelve al precio que tenía. También si la
- * vuelve ahí la administradora antes de que responda.
+ * vuelve ahí la administradora antes de que responda. Mientras se cambia no se cierra: se iba sin saber si había salido.
  */
 export function RescheduleDialog({ reservation: r, onClose, isAdmin = false, movesLeft }) {
   const toast = useToast();
@@ -151,10 +151,11 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false, mov
       open
       title="Cambiar de día"
       onClose={onClose}
+      busy={move.isPending}
       autoFocus={false}
       footer={
         <>
-          <button type="button" className="btn btn-ghost" onClick={onClose}>
+          <button type="button" className="btn btn-ghost" onClick={onClose} disabled={move.isPending}>
             Volver
           </button>
           <button
@@ -183,7 +184,8 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false, mov
       </p>
       {own && (
         <p className="small muted">
-          Elegí el día que te sirva: no te gasta los cambios de día que tenés. Lo que pagaste sigue valiendo.
+          Elegí el día que te sirva: no te gasta los cambios de día que tenés.
+          {r.paid > 0 && ' Lo que pagaste sigue valiendo.'}
         </p>
       )}
       {!isAdmin && !own && movesLeft > 0 && (
@@ -193,9 +195,9 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false, mov
       )}
       {!isAdmin && !own && (
         <p className="small muted">
-          Lo que pagaste sigue valiendo. Si después cancelás, la devolución se cuenta desde la fecha más
-          temprana que tuvo el turno. El cambio es dentro del mismo consultorio; si necesitás otro, pedíselo a
-          la administración.{' '}
+          {r.paid > 0 &&
+            'Lo que pagaste sigue valiendo. Si después cancelás, la devolución se cuenta desde la fecha más temprana que tuvo el turno. '}
+          El cambio es dentro del mismo consultorio; si necesitás otro, pedíselo a la administración.{' '}
           <WhatsAppLink
             className="inline-link"
             about={`Quiero pasar este turno a otro consultorio: ${reservationText(r)}.`}
@@ -235,6 +237,7 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false, mov
                     type="radio"
                     name="move"
                     checked={pick ? key(pick) === key(o) : false}
+                    disabled={move.isPending}
                     onChange={() => choose(o)}
                   />
                   {o.box.name} · {range(o.start, o.end)}
@@ -338,7 +341,7 @@ export function RescheduleDialog({ reservation: r, onClose, isAdmin = false, mov
             {asks && why && (
               <p className="small muted">
                 {why === 'box'
-                  ? `Le llega un mail a ${who} para que confirme el cambio, elija otro día o cancele con devolución completa.`
+                  ? `Le llega un mail a ${who} para que confirme el cambio, elija otro día o cancele con devolución completa. ${r.box?.name ?? 'El otro consultorio'} queda libre a esa hora: si no se puede usar, bloquealo con «Lo uso yo».`
                   : `Le llega un mail a ${who} con el detalle.`}
               </p>
             )}

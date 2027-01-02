@@ -76,12 +76,10 @@ export function PaymentResultPage() {
     );
   }
   if (checkout.status === 'aprobado' && !waiting) {
+    const kept = reservations.filter((r) => r.status !== 'cancelada');
     return (
-      <ResultLayout
-        kind="ok"
-        title={result.title(reservations.filter((r) => r.status !== 'cancelada').length)}
-      >
-        <p>{result.text}</p>
+      <ResultLayout kind="ok" title={result.title(kept)}>
+        <p>{result.text(kept)}</p>
         {summary}
       </ResultLayout>
     );

@@ -96,6 +96,19 @@ describe('liberar un horario', () => {
 });
 
 describe('cuando algo no sale', () => {
+  it('el motivo se lleva a la vista: en el celular quedaba abajo y parecía que el botón no andaba', async () => {
+    const show = vi.fn();
+    window.HTMLElement.prototype.scrollIntoView = show;
+    const { user, dialog } = await open({
+      'DELETE /agenda/blocks/k1': fails(404, 'Ese bloqueo ya no existe.'),
+    });
+    show.mockClear();
+    await user.click(dialog().getByRole('button', { name: 'Liberar horario' }));
+    const alert = await dialog().findByRole('alert');
+    expect(show.mock.contexts).toContain(alert);
+    delete window.HTMLElement.prototype.scrollIntoView;
+  });
+
   it('se trae la agenda de nuevo, y la ventana que sigue empieza sin ese error', async () => {
     const { fetch, user, dialog } = await open({
       'DELETE /agenda/blocks/k1': fails(404, 'Ese bloqueo ya no existe.'),

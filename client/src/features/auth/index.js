@@ -20,4 +20,5 @@ export { PrivacyPage } from './pages/PrivacyPage.jsx';
 export { PrivacyDialog, PrivacyText } from './components/PrivacyNotice.jsx';
 export { usePrivacy } from './hooks/usePrivacy.js';
 export { isValidCuit, formatCuit, IVA_OPTIONS } from './utils/cuit.js';
+export { phoneProblem } from './utils/forms.js';
 export { authApi } from './api/auth.api.js';

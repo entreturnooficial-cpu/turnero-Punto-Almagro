@@ -54,6 +54,28 @@ describe('bloqueos semanales y de varios boxes', () => {
     });
   });
 
+  it('mientras se guarda no se cierra: si fallaba, no se enteraba', async () => {
+    let finish;
+    mockApi(
+      adminApi({
+        'POST /agenda/blocks': () =>
+          new Promise((done) => {
+            finish = () => done([409, { error: { code: 'CONFLICT', message: 'Ahí ya hay una reserva.' } }]);
+          }),
+      }),
+    );
+    renderApp('/admin/agenda/todos');
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole('button', { name: 'Lo uso yo' }));
+    const form = within(screen.getByRole('dialog', { name: 'Bloquear horario' }));
+    await user.click(form.getByRole('button', { name: 'Bloquear' }));
+    for (const name of ['Cerrar', 'Cancelar']) expect(form.getByRole('button', { name })).toBeDisabled();
+    await user.keyboard('{Escape}');
+    finish();
+    expect(await form.findByRole('alert')).toHaveTextContent('Ahí ya hay una reserva.');
+    expect(form.getByRole('button', { name: 'Cancelar' })).toBeEnabled();
+  });
+
   it('de un bloqueo semanal se puede liberar solo ese día', async () => {
     const fetch = mockApi(
       adminApi({

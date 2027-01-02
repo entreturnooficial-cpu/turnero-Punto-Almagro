@@ -378,7 +378,7 @@ button.slot:active {
   background: repeating-linear-gradient(135deg, var(--busy) 0 6px, var(--busy-stripe) 6px 12px);
   color: var(--busy-text);
 }
-/* Pasado: liso (los punteados son "Sin publicar"). */
+/* Pasado: liso. Los punteados se tocan: «Sin publicar» y los que ya pasaron y se pueden cargar (slot-late). */
 .slot-past {
   background: var(--surface-2);
   border: 1.5px solid var(--line);
@@ -400,19 +400,33 @@ button.slot:active {
   border-color: color-mix(in srgb, var(--own) 40%, transparent);
   color: var(--own);
 }
-.slot-gap {
+:is(.slot-gap, .slot-late) {
   background: transparent;
   border: 1.5px dashed var(--muted);
   color: var(--muted);
 }
+.slot-late {
+  background: var(--surface-2);
+}
 @media (hover: hover) {
-  .slot-gap:hover {
+  :is(.slot-gap, .slot-late):hover {
     border-color: var(--accent);
     color: var(--accent);
   }
 }
-.slot-gap .slot-cta {
+:is(.slot-gap, .slot-late) .slot-cta {
   color: var(--accent);
+}
+/* Texto corrido: en una columna angosta baja de renglón en vez de cortarse. */
+.slot-late .slot-cta {
+  display: block;
+}
+.slot-late.compact .slot-cta {
+  display: block;
+  margin-top: 0;
+}
+.slot-late i {
+  font-style: normal;
 }
 .slot-res .tag {
   background: color-mix(in srgb, var(--accent-ink) 22%, transparent);
@@ -459,6 +473,42 @@ button.slot-busy:focus-visible .slot-cta,
 }
 .wait-box .ico {
   color: var(--accent);
+}
+.wait-box,
+.wait-note {
+  overflow-wrap: anywhere; /* un nombre larguísimo de consultorio sacaba la ventana de la pantalla */
+}
+.wait-box + .form-error,
+.wait-scopes + .form-error {
+  margin-top: 12px;
+}
+/* ¿Ese horario, todos los de ese día o los de esa semana? */
+.wait-scopes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+.wait-scopes .check-card {
+  align-items: center;
+}
+.wait-scopes .check-card input {
+  margin: 0;
+}
+.wait-scopes .check-card:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.wait-scopes strong,
+.wait-scopes small {
+  display: block;
+}
+.wait-scopes strong {
+  font-size: 0.95rem;
+}
+.wait-scopes small {
+  color: var(--muted);
+  font-size: 0.85rem;
 }
 
 @container app (max-width: 720px) {
@@ -533,6 +583,10 @@ button.slot-busy:focus-visible .slot-cta,
     font-size: 0.7rem;
   }
   .slot-cta .ico {
+    display: none;
+  }
+  /* Con más de cuatro consultorios, «Cargar» no entra en la columna: queda el «+». */
+  .tl-body:has(> .tl-col:nth-child(6)) .slot-late i {
     display: none;
   }
   .slot-sub {

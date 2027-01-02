@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { useBlocker } from 'react-router';
+import { useBlocker, useLocation, useNavigate } from 'react-router';
 import { Icon } from './Icon.jsx';
 
 /** Modales abiertos, del más viejo al más nuevo: solo el de arriba atiende Escape y Tab. */
@@ -8,6 +8,24 @@ const stack = [];
 
 /** Quien hace doble clic para abrirla, con el segundo toca el fondo: recién después de este rato, cierra. */
 const DOUBLE = 500;
+
+/** Cuánto se espera a que termine de guardar antes de dejar cerrarla igual. */
+const LIMIT = 20_000;
+
+/** Con dos toques seguidos en lo que la cierra, el segundo cae en lo de atrás: cuánto después y a cuántos píxeles. */
+const AGAIN = { ms: 400, px: 30 };
+
+/** Un momento, ese mismo lugar (tap) no hace nada: abría otra ventana o entraba a un consultorio. El teclado y lo demás, sí. */
+function ignoreSecondTap(tap) {
+  const ignore = (e) => {
+    if (!e.isTrusted || !e.detail) return; // con Enter, detail es 0
+    if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > AGAIN.px) return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  document.addEventListener('click', ignore, true);
+  setTimeout(() => document.removeEventListener('click', ignore, true), AGAIN.ms);
+}
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -19,6 +37,14 @@ function BackCloses({ onBack }) {
   useEffect(() => {
     backRef.current = onBack;
   });
+  // Recién abierta la página no hay otra nuestra antes: «atrás» se iba sin pasar por el freno. Con una entrada igual, no.
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  useEffect(() => {
+    const { history, location } = window; // la dirección de verdad: la del enrutador puede venir un paso atrás (?turno=)
+    if (history.state?.idx === 0 && location.pathname === pathname)
+      navigate(pathname + location.search + location.hash, { state: history.state.usr });
+  }, [navigate, pathname]);
   useEffect(() => {
     if (blocker.state !== 'blocked') return;
     blocker.reset();
@@ -28,15 +54,35 @@ function BackCloses({ onBack }) {
 }
 
 /**
+ * Mientras se guarda no se cierra: cerrarla no frenaba nada, y si fallaba no se enteraba. Pero si se quedó sin señal en el
+ * medio la respuesta puede no llegar nunca: pasado el límite, sí.
+ */
+function useLocked(busy) {
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!busy) return undefined;
+    const timer = setTimeout(() => setLate(true), LIMIT);
+    return () => {
+      clearTimeout(timer);
+      setLate(false);
+    };
+  }, [busy]);
+  return busy && !late;
+}
+
+/**
  * Ventana modal (en el celular se abre como hoja desde abajo). Cierra con Escape o tocando afuera,
  * y mantiene el foco adentro mientras está abierta. onBack: qué hace «atrás», si no es cerrarla (false: nada; la
- * pregunta por lo que no se guardó ya frena la salida, y dos frenos juntos no dejaban salir).
+ * pregunta por lo que no se guardó ya frena la salida, y dos frenos juntos no dejaban salir). busy: está guardando, no se
+ * cierra de ninguna manera. Los botones del pie no toman toques apenas aparecen (base.css): si cambian con la ventana
+ * abierta, el pie lleva una key, así vuelve a empezar.
  */
 export function Modal({
   open,
   title,
-  onClose,
-  onBack = onClose,
+  onClose: close,
+  onBack: back = close,
+  busy = false,
   children,
   footer,
   wide = false,
@@ -44,6 +90,9 @@ export function Modal({
   autoFocus = true,
   stacked = false,
 }) {
+  const locked = useLocked(busy);
+  const onClose = locked ? undefined : close;
+  const onBack = locked ? () => {} : back;
   const ref = useRef(null);
   const openedAt = useRef(0);
   const titleId = useId();
@@ -75,23 +124,40 @@ export function Modal({
       }
       if (e.key === 'Tab' && modal) {
         const items = [...modal.querySelectorAll(FOCUSABLE)];
-        if (!items.length) return;
+        // Con todo apagado (mientras se guarda) tampoco se sale a la página de atrás.
+        if (!items.length) {
+          e.preventDefault();
+          modal.focus();
+          return;
+        }
         const first = items[0];
         const last = items.at(-1);
-        if (e.shiftKey && document.activeElement === first) {
+        const at = document.activeElement;
+        // Recién abierta el foco puede estar en la ventana misma, o afuera si el botón que se tocó ya no está.
+        const out = !modal.contains(at);
+        if (e.shiftKey && (at === first || at === modal || out)) {
           e.preventDefault();
           last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
+        } else if (!e.shiftKey && (at === last || out)) {
           e.preventDefault();
           first.focus();
         }
       }
     };
+    let tap = null;
+    const onTap = (e) => {
+      tap = { x: e.clientX, y: e.clientY };
+    };
     document.addEventListener('keydown', onKey);
+    document.addEventListener('pointerdown', onTap, true);
     return () => {
       document.removeEventListener('keydown', onKey);
+      document.removeEventListener('pointerdown', onTap, true);
       stack.splice(stack.indexOf(token), 1);
-      if (!stack.length) document.body.classList.remove('no-scroll');
+      if (!stack.length) {
+        document.body.classList.remove('no-scroll');
+        if (tap) ignoreSecondTap(tap);
+      }
       previous?.focus?.();
     };
   }, [open, autoFocus]);
@@ -115,7 +181,13 @@ export function Modal({
       >
         <header className="modal-head">
           <h2 id={titleId}>{title}</h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Cerrar">
+          <button
+            type="button"
+            className="icon-btn"
+            onClick={onClose}
+            disabled={!onClose}
+            aria-label="Cerrar"
+          >
             <Icon name="close" />
           </button>
         </header>
@@ -127,7 +199,10 @@ export function Modal({
   );
 }
 
-/** Confirmación simple: "¿Seguro?" con Volver y la acción. okDisabled frena solo la acción. */
+/**
+ * Confirmación simple: "¿Seguro?" con Volver y la acción. okDisabled frena solo la acción. No arranca parada en la acción:
+ * con Enter dos veces seguidas se confirmaba sin llegar a leer. Mientras se hace (busy) no se cierra.
+ */
 export function ConfirmDialog({
   open,
   title,
@@ -137,6 +212,7 @@ export function ConfirmDialog({
   onOk,
   onClose,
   onBack,
+  autoFocus = false,
   danger = false,
   busy = false,
   okDisabled = false,
@@ -147,6 +223,8 @@ export function ConfirmDialog({
       title={title}
       onClose={onClose}
       onBack={onBack}
+      busy={busy}
+      autoFocus={autoFocus}
       footer={
         <>
           <button type="button" className="btn btn-ghost" onClick={onClose} disabled={busy}>

@@ -116,7 +116,7 @@ export function SummaryPage() {
             <Kpi
               label={`Ingresos de ${st.monthLabel}`}
               value={money(st.income)}
-              sub="Pagos confirmados, sin devoluciones"
+              sub={`De los turnos de ${st.monthLabel}. Lo que entró en el mes, en Pagos.`}
             />
             <Kpi label="Reservas del mes" value={st.count} />
             <Kpi

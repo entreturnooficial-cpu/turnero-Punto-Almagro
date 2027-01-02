@@ -46,7 +46,7 @@ describe('pagos', () => {
     ).toBeInTheDocument();
   });
 
-  it('registra el pago de un saldo en efectivo', async () => {
+  it('registra el pago de un saldo en efectivo desde el detalle del turno', async () => {
     const balance = stats().balances[0];
     const fetch = mockApi(
       adminApi({
@@ -56,7 +56,7 @@ describe('pagos', () => {
     );
     renderApp('/admin/pagos');
     const user = userEvent.setup();
-    await user.click(await screen.findByRole('button', { name: 'Registrar pago' }));
+    await user.click(await screen.findByRole('button', { name: 'Vie 27/11, 8 a 12 h · Box 1' }));
     const dialog = await screen.findByRole('dialog', { name: 'Reserva de Laura Gómez' });
     await user.click(
       await within(dialog).findByRole('button', { name: 'Registrar saldo cobrado en efectivo' }),

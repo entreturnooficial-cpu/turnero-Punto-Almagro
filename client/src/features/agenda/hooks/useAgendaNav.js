@@ -49,6 +49,7 @@ export function useAgendaNav(first, storageKey) {
       setParams(
         (p) => {
           const next = new URLSearchParams(p);
+          next.delete('turno'); // era de ese día (hooks/useTurnFromLink.js)
           const isToday = nextDay === today();
           if (isToday) next.delete('dia');
           else next.set('dia', nextDay);
